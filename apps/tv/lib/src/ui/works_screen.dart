@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/providers.dart';
 import '../data/watch.dart';
 import 'category_browser.dart';
+import 'edit_actions.dart';
 import 'focus_tile.dart';
 import 'work_screen.dart';
 
@@ -197,10 +198,45 @@ class PosterGrid extends ConsumerWidget {
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(builder: (_) => WorkScreen(item: item)),
           ),
+          onLongPress: () => _actions(context, ref, item),
         );
       },
     );
   }
+}
+
+/// Long press, right click or OK held on a poster: what can be done without
+/// opening the page.
+Future<void> _actions(BuildContext context, WidgetRef ref, CatalogItem item) {
+  final store = ref.read(catalogStoreProvider);
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final favorite = store.isFavorite(item.sourceId, item.kind, item.groupKey);
+  final progress = store.progressOfWork(item.sourceId, item.groupKey);
+  final started = progress.values.any((p) => !p.finished);
+  void changed(String message) {
+    ref.read(userDataRevisionProvider.notifier).bump();
+    messenger?.showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  return showActions(context, item.tmdb?.title ?? item.title, [
+    EditAction(
+      favorite ? Icons.star : Icons.star_border,
+      favorite ? 'Retirer des favoris' : 'Ajouter aux favoris',
+      () {
+        store.setFavorite(item.sourceId, item.kind, item.groupKey, !favorite);
+        changed(favorite ? 'Retiré des favoris' : 'Ajouté aux favoris');
+      },
+    ),
+    // An abandoned film or series leaves « En cours » (its positions are
+    // forgotten; the journal is not touched).
+    if (started)
+      EditAction(Icons.playlist_remove, 'Retirer de « En cours »', () {
+        for (final p in progress.values) {
+          store.clearProgress(p.sourceId, p.kind, p.externalId);
+        }
+        changed('Retiré de « En cours »');
+      }),
+  ]);
 }
 
 class PosterTile extends StatelessWidget {
@@ -211,10 +247,12 @@ class PosterTile extends StatelessWidget {
     this.progress,
     this.watched = false,
     this.autofocus = false,
+    this.onLongPress,
   });
 
   final CatalogItem item;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
   final double? progress;
 
   /// A movie of the journal: a check in the corner.
@@ -227,6 +265,7 @@ class PosterTile extends StatelessWidget {
       autofocus: autofocus,
       padding: const EdgeInsets.all(4),
       onTap: onTap,
+      onLongPress: onLongPress,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -300,18 +339,27 @@ class Poster extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The title in big posters; too small to read it, an icon.
     final fallback = ColoredBox(
       color: BtfColors.dusk,
-      child: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(8),
-          child: Text(
-            title,
-            textAlign: TextAlign.center,
-            maxLines: 4,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: BtfColors.blush),
-          ),
+      child: LayoutBuilder(
+        builder: (context, box) => Center(
+          child: box.maxWidth < 80
+              ? Icon(
+                  Icons.movie_outlined,
+                  size: box.maxWidth * 0.5,
+                  color: BtfColors.blush,
+                )
+              : Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Text(
+                    title,
+                    textAlign: TextAlign.center,
+                    maxLines: 4,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: BtfColors.blush),
+                  ),
+                ),
         ),
       ),
     );

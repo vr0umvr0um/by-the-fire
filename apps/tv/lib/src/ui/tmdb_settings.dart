@@ -83,6 +83,11 @@ class _TmdbSettingsTileState extends ConsumerState<TmdbSettingsTile> {
         ],
         if (status.error != null)
           Text(status.error!, style: const TextStyle(color: Colors.redAccent)),
+        if (status.result != null && !status.running)
+          Text(
+            status.result!,
+            style: const TextStyle(fontSize: 12, color: BtfColors.blush),
+          ),
         const SizedBox(height: 8),
         if (_editing) ...[
           TextField(

@@ -34,6 +34,7 @@ Future<void> showTmdbCorrection(
       initial: lead.originalName ?? lead.title,
       year: lead.year,
       manual: ref.read(catalogStoreProvider).hasManualMatch(lead.groupKey),
+      current: lead.tmdb?.id,
     ),
   );
   if (result == null) return;
@@ -81,7 +82,11 @@ class _TmdbSearchDialog extends StatefulWidget {
     required this.initial,
     required this.year,
     required this.manual,
+    this.current,
   });
+
+  /// The entry chosen today, marked in the results.
+  final int? current;
 
   final String apiKey;
   final TmdbKind kind;
@@ -223,6 +228,12 @@ class _TmdbSearchDialogState extends State<_TmdbSearchDialog> {
                           title: Text(
                             c.year == null ? c.title : '${c.title} (${c.year})',
                           ),
+                          trailing: c.id == widget.current
+                              ? const Text(
+                                  'Fiche actuelle',
+                                  style: TextStyle(color: BtfColors.rose),
+                                )
+                              : null,
                           subtitle: c.originalTitle == c.title
                               ? null
                               : Text(

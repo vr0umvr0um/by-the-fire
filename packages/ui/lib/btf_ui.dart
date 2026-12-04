@@ -2,5 +2,6 @@
 library;
 
 export 'src/colors.dart';
+export 'src/flame_logo.dart';
 export 'src/theme.dart';
 export 'src/placeholder_home.dart';

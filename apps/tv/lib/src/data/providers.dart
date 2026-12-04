@@ -87,6 +87,24 @@ final seriesDetailsProvider =
       (ref, key) => withXtream(ref, key.$1, (c) => c.seriesInfo(key.$2)),
     );
 
+/// Episodes of a series season as TMDB tells them, in the user's language
+/// (TMDB series id, season number): titles and summaries the provider often
+/// has only in English. Empty without a key or when TMDB cannot be reached.
+final tmdbSeasonProvider = FutureProvider.autoDispose
+    .family<Map<int, TmdbEpisode>, (int, int)>((ref, key) async {
+      final language = ref.watch(preferredLanguagesProvider).first;
+      final apiKey = await ref.read(tmdbControllerProvider.notifier).key();
+      if (apiKey == null) return const {};
+      final client = TmdbClient(apiKey, language: language, retries: 1);
+      try {
+        return await client.season(key.$1, key.$2);
+      } on Object {
+        return const {};
+      } finally {
+        client.close();
+      }
+    });
+
 /// Details of an Xtream movie (movie external id).
 final movieDetailsProvider =
     FutureProvider.family<MovieDetails?, (int, String)>(
@@ -279,7 +297,10 @@ final workIdsProvider = FutureProvider.autoDispose
             .read(catalogStoreProvider)
             .workIds(sourceId, kind, categoryId: categoryId);
       }
-      return _workIdsInIsolate(path, sourceId, kind, categoryId);
+      // The isolate opens its own store: it needs the languages too, to put
+      // the user's categories first.
+      final languages = ref.watch(preferredLanguagesProvider);
+      return _workIdsInIsolate(path, sourceId, kind, categoryId, languages);
     });
 
 /// Top level: the closure sent to the isolate must not capture the
@@ -289,8 +310,9 @@ Future<List<int>> _workIdsInIsolate(
   int sourceId,
   ContentKind kind,
   String? categoryId,
+  List<String> languages,
 ) => Isolate.run(() {
-  final store = CatalogStore.open(path);
+  final store = CatalogStore.open(path)..preferredLanguages = languages;
   try {
     return store.workIds(sourceId, kind, categoryId: categoryId);
   } finally {
@@ -308,6 +330,7 @@ class TmdbStatus {
     this.matched = 0,
     this.refreshing = 0,
     this.error,
+    this.result,
   });
 
   final bool hasKey;
@@ -320,6 +343,10 @@ class TmdbStatus {
   final int refreshing;
   final String? error;
 
+  /// What the last search found, shown until the next one: without it a
+  /// search with nothing new would end without a word.
+  final String? result;
+
   TmdbStatus copyWith({
     bool? hasKey,
     bool? running,
@@ -328,6 +355,7 @@ class TmdbStatus {
     int? matched,
     int? refreshing,
     String? error,
+    String? result,
   }) => TmdbStatus(
     hasKey: hasKey ?? this.hasKey,
     running: running ?? this.running,
@@ -336,6 +364,7 @@ class TmdbStatus {
     matched: matched ?? this.matched,
     refreshing: refreshing ?? this.refreshing,
     error: error,
+    result: result,
   );
 }
 
@@ -369,7 +398,11 @@ class TmdbController extends Notifier<TmdbStatus> {
     state = state.copyWith(hasKey: key != null);
     if (key == null || path == null) return;
     if (ref.read(importControllerProvider).values.any((s) => s.running)) {
-      return; // Started again when the import finishes.
+      // Started again when the import finishes.
+      state = state.copyWith(
+        result: 'La recherche reprendra à la fin de la mise à jour.',
+      );
+      return;
     }
     state = state.copyWith(running: true, done: 0, total: 0, matched: 0);
     final runner = _runner = TmdbRunner.start(
@@ -405,6 +438,9 @@ class TmdbController extends Notifier<TmdbStatus> {
             matched: matched,
             done: total,
             total: total,
+            result: total == 0
+                ? 'Aucun nouveau titre à reconnaître.'
+                : 'Dernière recherche : $matched titres reconnus sur $total.',
           );
           if (matched > 0) revision.bump();
         case TmdbFailed(:final message):

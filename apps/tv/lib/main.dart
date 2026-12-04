@@ -48,6 +48,11 @@ class ByTheFireTvApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: BtfTheme.dark(),
       navigatorKey: _navigator,
+      // The app speaks French: so do the texts Flutter writes itself
+      // (tooltips, copy and paste menu, dialogs).
+      locale: const Locale('fr'),
+      supportedLocales: const [Locale('fr')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       shortcuts: {
         ...WidgetsApp.defaultShortcuts,
         // The OK button of Android TV remotes activates the focused element.

@@ -34,6 +34,8 @@ OutputBaseFilename=ByTheFireTV-{#AppVersion}-windows-setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+; The flame of the app (tool/make_icons_test.dart in packages/ui).
+SetupIconFile=..\..\apps\tv\windows\runner\resources\app_icon.ico
 UninstallDisplayIcon={app}\{#AppExe}
 ; The app may be running when it updates itself: close it, never reboot.
 CloseApplications=force

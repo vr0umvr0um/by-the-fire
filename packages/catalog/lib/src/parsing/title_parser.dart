@@ -117,7 +117,7 @@ class TitleParser {
 
   /// Bump when the built-in rules change, so that every entry is parsed
   /// again on the next refresh.
-  static const rulesVersion = 5;
+  static const rulesVersion = 6;
 
   final Map<String, String> _custom;
   final int _maxYear;
@@ -182,16 +182,19 @@ class TitleParser {
     });
 
     // 2. Bracket and pipe groups made only of tags: "[VOSTFR]", "|FR|".
+    // "IN| TELUGU| Title": the language named says more than the country
+    // code before it (India is not only Hindi).
+    String? countryOnly;
     for (final group in [_bracketGroup, _pipeGroup]) {
       s = s.replaceAllMapped(group, (m) {
         final tags = _allTags(m[1]!);
         if (tags == null) return m[0]!;
         tags.forEach(acc.apply);
-        // "IN| TELUGU| Title": the code before stays a prefix of its own.
+        // The code before stays a prefix of its own.
         final before = m.input.substring(0, m.start).trim();
-        return group == _pipeGroup && _providerCode.hasMatch(before)
-            ? '| '
-            : ' ';
+        if (group != _pipeGroup || !_providerCode.hasMatch(before)) return ' ';
+        if (tags.any((t) => t is _Lang)) countryOnly = before;
+        return '| ';
       });
     }
 
@@ -201,7 +204,7 @@ class TitleParser {
       if (m == null) break;
       final tags = _allTags(m[1]!) ?? _providerLabel(m[1]!, m[2]!);
       if (tags == null) break;
-      tags.forEach(acc.apply);
+      if (m[1]!.trim() != countryOnly) tags.forEach(acc.apply);
       s = s.substring(m.end);
     }
 

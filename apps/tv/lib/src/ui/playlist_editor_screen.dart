@@ -9,6 +9,7 @@ import '../data/providers.dart';
 import '../platform/save_download.dart';
 import 'edit_actions.dart';
 import 'focus_tile.dart';
+import 'live_screen.dart';
 
 /// The personal layer over the active source: categories, entries, custom
 /// groups, M3U export. Hidden things are listed here (greyed), and only
@@ -65,13 +66,23 @@ class _PlaylistEditorScreenState extends ConsumerState<PlaylistEditorScreen> {
                     ],
                   ),
                 ),
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                   child: Text(
                     'Tes modifications restent sur cet appareil et survivent '
-                    'aux mises à jour de la playlist. OK maintenu (ou clic '
-                    'droit) sur une chaîne ouvre aussi ces actions.',
-                    style: TextStyle(color: BtfColors.blush, fontSize: 12),
+                    'aux mises à jour de la playlist.${switch (_tab) {
+                      _Tab.live => ' OK maintenu (ou clic droit) sur une '
+                          'chaîne, dans « Direct », ouvre aussi ces actions.',
+                      _Tab.movies => ' Pour renommer ou masquer un film : '
+                          'sa fiche, puis « Modifier ».',
+                      _Tab.series => ' Pour renommer ou masquer une série : '
+                          'sa fiche, puis « Modifier ».',
+                      _Tab.groups => '',
+                    }}',
+                    style: const TextStyle(
+                      color: BtfColors.blush,
+                      fontSize: 12,
+                    ),
                   ),
                 ),
                 Expanded(
@@ -349,12 +360,13 @@ class _CategoryEditorState extends ConsumerState<_CategoryEditor> {
             store.moveCategory(source.id, kind, c.externalId, 1),
           );
         }),
-      EditAction(Icons.restore, 'Rétablir l’original', () {
-        done(
-          '${c.originalName ?? c.name} rétablie',
-          store.resetCategory(source.id, kind, c.externalId),
-        );
-      }),
+      if (c.edited)
+        EditAction(Icons.restore, 'Rétablir l’original', () {
+          done(
+            '${c.originalName ?? c.name} rétablie',
+            store.resetCategory(source.id, kind, c.externalId),
+          );
+        }),
       // Last, apart from the single ones: OK on a nearby action must never
       // hide hundreds of categories at once.
       if (family.length > 1 && family.any((x) => !x.hidden))
@@ -458,6 +470,8 @@ class _ItemsEditor extends ConsumerWidget {
                     original: item.originalName,
                     hidden: item.hidden,
                     trailing: item.year == null ? null : '${item.year}',
+                    // "TF1" 4K and "TF1" FHD: the tags tell them apart.
+                    tags: [...itemTags(item)],
                   ),
                 );
               },
@@ -522,6 +536,8 @@ class _GroupsEditor extends ConsumerWidget {
 
   void _actions(BuildContext context, WidgetRef ref, CustomGroup g) {
     final store = ref.read(catalogStoreProvider);
+    final groups = store.customGroups(ContentKind.live);
+    final index = groups.indexWhere((x) => x.id == g.id);
     final messenger = ScaffoldMessenger.maybeOf(context);
     void done(String message, Undo undo) =>
         applyEdit(ref, messenger, message, undo);
@@ -538,12 +554,15 @@ class _GroupsEditor extends ConsumerWidget {
         if (name == null || name.isEmpty) return;
         done('Groupe renommé', store.renameGroup(g.id, name));
       }),
-      EditAction(Icons.arrow_upward, 'Monter', () {
-        done('Groupe déplacé', store.moveGroup(ContentKind.live, g.id, -1));
-      }),
-      EditAction(Icons.arrow_downward, 'Descendre', () {
-        done('Groupe déplacé', store.moveGroup(ContentKind.live, g.id, 1));
-      }),
+      // Not at the edges (nothing would move).
+      if (index > 0)
+        EditAction(Icons.arrow_upward, 'Monter', () {
+          done('Groupe déplacé', store.moveGroup(ContentKind.live, g.id, -1));
+        }),
+      if (index < groups.length - 1)
+        EditAction(Icons.arrow_downward, 'Descendre', () {
+          done('Groupe déplacé', store.moveGroup(ContentKind.live, g.id, 1));
+        }),
       EditAction(Icons.delete_outline, 'Supprimer le groupe', () {
         done('Groupe « ${g.name} » supprimé', store.deleteGroup(g.id));
       }),
@@ -595,9 +614,11 @@ class _NameRow extends StatelessWidget {
     this.original,
     this.hidden = false,
     this.trailing,
+    this.tags = const [],
   });
 
   final String name;
+  final List<Widget> tags;
   final String? original;
   final bool hidden;
   final String? trailing;
@@ -632,8 +653,11 @@ class _NameRow extends StatelessWidget {
               ],
             ),
           ),
-          if (trailing != null)
+          ...tags,
+          if (trailing != null) ...[
+            const SizedBox(width: 8),
             Text(trailing!, style: const TextStyle(color: BtfColors.blush)),
+          ],
         ],
       ),
     );

@@ -18,20 +18,34 @@ void main() {
     await file.writeAsString(
       [
         '#EXTM3U',
-        for (final t in ['Dune', 'Inception'])
-          '#EXTINF:-1 group-title="FR | FILMS",$t\nhttp://x/movie/u/p/$t.mkv',
+        for (final (g, t) in [
+          ('VIP | SPORT', 'Replay FIFA'),
+          ('FR | FILMS', 'Dune'),
+          ('FR | FILMS', 'Inception'),
+        ])
+          '#EXTINF:-1 group-title="$g",$t\nhttp://x/movie/u/p/$t.mkv',
       ].join('\n'),
     );
     await M3uImporter(store: store, sourceId: id, location: file.path).run();
     store.close();
 
     final container = ProviderContainer(
-      overrides: [dbPathProvider.overrideWithValue(path)],
+      overrides: [
+        dbPathProvider.overrideWithValue(path),
+        preferredLanguagesProvider.overrideWithValue(['fr']),
+      ],
     );
     addTearDown(container.dispose);
     final ids = await container.read(
       workIdsProvider((id, ContentKind.movie, null)).future,
     );
-    expect(ids, hasLength(2));
+    // In the menu's order: the user's language before the provider's first
+    // category, also in the isolate (it has a store of its own).
+    final check = CatalogStore.open(path);
+    addTearDown(check.close);
+    expect(
+      [for (final i in ids) check.item(i)!.title],
+      ['Dune', 'Inception', 'Replay FIFA'],
+    );
   });
 }

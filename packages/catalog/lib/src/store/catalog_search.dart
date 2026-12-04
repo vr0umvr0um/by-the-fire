@@ -197,23 +197,24 @@ extension CatalogSearch on CatalogStore {
     }
 
     var results = groups.values.toList();
-    // Titles that begin with the search first ("dune": Dune Part Two
-    // before Planet Dune); the index's relevance order inside each part.
+    if (languages != null && languages.isNotEmpty) {
+      results = results.where((g) => g.hasAnyLanguage(languages)).toList();
+    }
+    // Titles that begin with the search first ("dune": Dune (1984), even
+    // without a version in the user's language, before Planet Dune); then
+    // the user's languages; the index's relevance order inside each part.
     final start = foldDiacritics(query.trim());
     bool begins(SearchResult g) =>
         foldDiacritics(g.title).startsWith(start) ||
         foldDiacritics(g.originalTitle ?? '').startsWith(start);
-    results = [...results.where(begins), ...results.where((g) => !begins(g))];
-    if (languages != null && languages.isNotEmpty) {
-      results = results.where((g) => g.hasAnyLanguage(languages)).toList();
-    }
-    if (preferredLanguages.isNotEmpty) {
-      final preferred = preferredLanguages.toSet();
-      // Stable sort: relevance order is kept inside each half.
-      final first = results.where((g) => g.hasAnyLanguage(preferred));
-      final rest = results.where((g) => !g.hasAnyLanguage(preferred));
-      results = [...first, ...rest];
-    }
+    final preferred = preferredLanguages.toSet();
+    int rank(SearchResult g) =>
+        (begins(g) ? 0 : 2) +
+        (preferred.isEmpty || g.hasAnyLanguage(preferred) ? 0 : 1);
+    final ranks = {for (final g in results) g: rank(g)};
+    results = [
+      for (var r = 0; r < 4; r++) ...results.where((g) => ranks[g] == r),
+    ];
     return results.take(limit).toList();
   }
 

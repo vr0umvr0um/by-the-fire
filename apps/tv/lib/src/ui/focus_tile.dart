@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:btf_ui/btf_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -36,6 +38,27 @@ class FocusTile extends StatefulWidget {
 class _FocusTileState extends State<FocusTile> {
   bool _focused = false;
 
+  /// A click or a touch brings the focus along: the rose border never stays
+  /// on another tile than the one just chosen.
+  FocusNode? _ownNode;
+  FocusNode get _node => widget.focusNode ?? (_ownNode ??= FocusNode());
+
+  void _take(VoidCallback? action) {
+    if (action == null) return;
+    if (!_node.hasFocus) _node.requestFocus();
+    action();
+  }
+
+  @override
+  void dispose() {
+    _ownNode?.dispose();
+    super.dispose();
+  }
+
+  /// 2 % on a card, at most 8 px more on a row as wide as the screen (it
+  /// would look shifted). Measured when the focus comes: laid out by then.
+  double _zoom = 0.02;
+
   /// OK is down; whether holding it already opened the menu.
   bool _pressed = false;
   bool _held = false;
@@ -73,36 +96,48 @@ class _FocusTileState extends State<FocusTile> {
   Widget build(BuildContext context) {
     final radius = BorderRadius.circular(10);
     return AnimatedScale(
-      scale: _focused ? 1.02 : 1,
+      scale: _focused ? 1 + _zoom : 1,
       duration: const Duration(milliseconds: 120),
-      child: Material(
-        color: widget.selected
-            ? BtfColors.violet.withValues(alpha: 0.45)
-            : Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: radius,
-          side: BorderSide(
-            color: _focused ? BtfColors.rose : Colors.transparent,
-            width: 3,
-          ),
+      child: _tile(radius),
+    );
+  }
+
+  Widget _tile(BorderRadius radius) {
+    return Material(
+      color: widget.selected
+          ? BtfColors.violet.withValues(alpha: 0.45)
+          : Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: radius,
+        side: BorderSide(
+          color: _focused ? BtfColors.rose : Colors.transparent,
+          width: 3,
         ),
-        child: Focus(
-          canRequestFocus: false,
-          skipTraversal: true,
-          onKeyEvent: _onKey,
-          child: InkWell(
-            borderRadius: radius,
-            focusNode: widget.focusNode,
-            autofocus: widget.autofocus,
-            onTap: widget.onTap,
-            onLongPress: widget.onLongPress,
-            onSecondaryTap: widget.onLongPress,
-            onFocusChange: (f) {
-              setState(() => _focused = f);
-              if (f) widget.onFocused?.call();
-            },
-            child: Padding(padding: widget.padding, child: widget.child),
-          ),
+      ),
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onKeyEvent: _onKey,
+        child: InkWell(
+          borderRadius: radius,
+          focusNode: _node,
+          autofocus: widget.autofocus,
+          onTap: () => _take(widget.onTap),
+          onLongPress: widget.onLongPress == null
+              ? null
+              : () => _take(widget.onLongPress),
+          onSecondaryTap: widget.onLongPress == null
+              ? null
+              : () => _take(widget.onLongPress),
+          onFocusChange: (f) {
+            final box = context.findRenderObject() as RenderBox?;
+            if (box != null && box.hasSize && box.size.width > 0) {
+              _zoom = min(0.02, 8 / box.size.width);
+            }
+            setState(() => _focused = f);
+            if (f) widget.onFocused?.call();
+          },
+          child: Padding(padding: widget.padding, child: widget.child),
         ),
       ),
     );

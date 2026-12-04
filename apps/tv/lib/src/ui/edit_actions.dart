@@ -108,6 +108,9 @@ void applyEdit(
       SnackBar(
         content: Text(message),
         duration: const Duration(seconds: 6),
+        // With an action, a snack bar stays until closed unless told
+        // otherwise: "Annuler" is offered for 6 seconds, then it goes.
+        persist: false,
         action: SnackBarAction(
           label: 'Annuler',
           onPressed: () {
@@ -174,6 +177,10 @@ Future<void> showChannelActions(
     ContentKind.live,
     item.externalId,
   );
+  final inGroup = groupId == null
+      ? const <CatalogItem>[]
+      : store.groupItems(groupId);
+  final place = inGroup.indexWhere((x) => x.externalId == item.externalId);
   return showActions(context, item.title, [
     EditAction(
       favorite ? Icons.star : Icons.star_border,
@@ -202,10 +209,14 @@ Future<void> showChannelActions(
       if (store.epgChannelCount(item.sourceId) == 0) {
         messenger?.showSnackBar(
           const SnackBar(
+            // Say exactly where: the switch is in the source's form.
             content: Text(
-              'Pas encore de guide complet pour cette source : '
-              'ajoute-le dans Réglages → Sources.',
+              'Associer une chaîne demande le guide complet. Dans '
+              'Réglages, modifie la source (crayon) et active « Guide '
+              'complet du fournisseur », ou indique l’adresse d’un guide '
+              'XMLTV.',
             ),
+            duration: Duration(seconds: 8),
           ),
         );
         return;
@@ -229,18 +240,29 @@ Future<void> showChannelActions(
         Icons.folder_special_outlined,
         'Ajouter à un groupe…',
         () async {
+          final existing = {
+            for (final g in store.customGroups(ContentKind.live)) g.id,
+          };
           final id = await pickGroup(context, ref, ContentKind.live);
           if (id == null) return;
-          done('${item.title} ajoutée au groupe', store.addToGroup(id, item));
+          final undoAdd = store.addToGroup(id, item);
+          // A group made for this channel goes away with the undo.
+          done('${item.title} ajoutée au groupe', () {
+            undoAdd();
+            if (!existing.contains(id)) store.deleteGroup(id);
+          });
         },
       )
     else ...[
-      EditAction(Icons.arrow_upward, 'Monter dans le groupe', () {
-        done('Chaîne déplacée', store.moveInGroup(groupId, item, -1));
-      }),
-      EditAction(Icons.arrow_downward, 'Descendre dans le groupe', () {
-        done('Chaîne déplacée', store.moveInGroup(groupId, item, 1));
-      }),
+      // Not at the edges of the group (nothing would move).
+      if (place > 0)
+        EditAction(Icons.arrow_upward, 'Monter dans le groupe', () {
+          done('Chaîne déplacée', store.moveInGroup(groupId, item, -1));
+        }),
+      if (place < inGroup.length - 1)
+        EditAction(Icons.arrow_downward, 'Descendre dans le groupe', () {
+          done('Chaîne déplacée', store.moveInGroup(groupId, item, 1));
+        }),
       EditAction(Icons.folder_off_outlined, 'Retirer du groupe', () {
         done(
           '${item.title} retirée du groupe',
@@ -303,19 +325,23 @@ List<EditAction> _itemEdits(
       ),
     ),
     if (movable) ...[
-      EditAction(Icons.arrow_upward, 'Monter', () {
-        done('Déplacé', store.moveItem(item, -1));
-      }),
-      EditAction(Icons.arrow_downward, 'Descendre', () {
-        done('Déplacé', store.moveItem(item, 1));
-      }),
+      // Not at the edges of its category (nothing would move).
+      if (!_atEdge(store, item, last: false))
+        EditAction(Icons.arrow_upward, 'Monter', () {
+          done('Déplacé', store.moveItem(item, -1));
+        }),
+      if (!_atEdge(store, item, last: true))
+        EditAction(Icons.arrow_downward, 'Descendre', () {
+          done('Déplacé', store.moveItem(item, 1));
+        }),
       EditAction(Icons.vertical_align_top, 'Mettre en tête', () {
         done('Déplacé en tête', store.moveItemToTop(item));
       }),
     ],
-    EditAction(Icons.restore, 'Rétablir l’original', () {
-      done('Rétabli', store.resetItems([item]));
-    }),
+    if (item.edited)
+      EditAction(Icons.restore, 'Rétablir l’original', () {
+        done('Rétabli', store.resetItems([item]));
+      }),
   ];
 }
 
@@ -419,4 +445,26 @@ class _EpgChannelDialogState extends ConsumerState<_EpgChannelDialog> {
       ],
     );
   }
+}
+
+/// Whether [item] is the first (or [last]) entry of its category, hidden
+/// ones included as in the playlist editor.
+bool _atEdge(CatalogStore store, CatalogItem item, {required bool last}) {
+  final category = item.categoryExternalId;
+  if (category == null) return true;
+  final count = store.itemCount(
+    item.sourceId,
+    item.kind,
+    categoryId: category,
+    includeHidden: true,
+  );
+  final edge = store.items(
+    item.sourceId,
+    item.kind,
+    categoryId: category,
+    includeHidden: true,
+    offset: last ? count - 1 : 0,
+    limit: 1,
+  );
+  return edge.isEmpty || edge.single.id == item.id;
 }

@@ -110,6 +110,25 @@ class FakeTmdb {
             json(w),
       ];
       response.write(jsonEncode({'results': results}));
+    } else if (segments.length == 4 && segments[2] == 'season') {
+      // Breaking Bad, season 1: a translated episode and an untranslated one.
+      if (segments[1] != '1396' || segments[3] != '1') {
+        response.statusCode = 404;
+      } else {
+        response.write(
+          jsonEncode({
+            'episodes': [
+              {
+                'episode_number': 1,
+                'name': language == 'fr' ? 'Chute libre' : 'Pilot',
+                'overview': 'Résumé $language',
+                'still_path': '/e1.jpg',
+              },
+              {'episode_number': 2, 'name': 'Épisode 2', 'overview': ''},
+            ],
+          }),
+        );
+      }
     } else if (segments.first == 'movie' || segments.first == 'tv') {
       final id = int.parse(segments[1]);
       final w = _works.where((w) => w.id == id).firstOrNull;
@@ -298,5 +317,20 @@ void main() {
       )?.id,
       2018,
     );
+  });
+
+  test('episodes of a season, in the language asked', () async {
+    final tmdb = await FakeTmdb.start();
+    addTearDown(tmdb.close);
+    final client = TmdbClient(FakeTmdb.key, baseUrl: tmdb.url, language: 'fr');
+    addTearDown(client.close);
+    final episodes = await client.season(1396, 1);
+    expect(episodes[1]!.name, 'Chute libre');
+    expect(episodes[1]!.overview, 'Résumé fr');
+    expect(episodes[1]!.stillUrl, 'https://image.tmdb.org/t/p/w300/e1.jpg');
+    // "Épisode 2": TMDB has no title in French for it.
+    expect(episodes[2]!.name, isNull);
+    expect(episodes[2]!.overview, isNull);
+    expect(await client.season(1396, 9), isEmpty);
   });
 }

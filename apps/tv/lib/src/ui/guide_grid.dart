@@ -84,7 +84,7 @@ class _GuideGridState extends ConsumerState<GuideGrid> {
                                 () => _start = _startFor(DateTime.now()),
                               ),
                               child: Text(
-                                _dayLabel(_start, now),
+                                guideDayLabel(_start, now),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -178,20 +178,24 @@ class _GuideGridState extends ConsumerState<GuideGrid> {
       },
     );
   }
-
-  static String _dayLabel(DateTime start, DateTime now) {
-    final today = DateTime(now.year, now.month, now.day);
-    final day = DateTime(start.year, start.month, start.day);
-    final days = day.difference(today).inDays;
-    final name = switch (days) {
-      0 => 'Auj.',
-      1 => 'Demain',
-      -1 => 'Hier',
-      _ => '${day.day}/${day.month}',
-    };
-    return '$name ${formatClock(start)}';
-  }
 }
+
+/// "Auj. 22:30", "Demain 00:30", "Hier 21:00", "6/12 20:00".
+String guideDayLabel(DateTime start, DateTime now) {
+  final today = DateTime(now.year, now.month, now.day);
+  final day = DateTime(start.year, start.month, start.day);
+  final days = day.difference(today).inDays;
+  final name = switch (days) {
+    0 => 'Auj.',
+    1 => 'Demain',
+    -1 => 'Hier',
+    _ => '${day.day}/${day.month}',
+  };
+  return '$name ${formatClock(start)}';
+}
+
+bool _sameDay(DateTime a, DateTime b) =>
+    a.year == b.year && a.month == b.month && a.day == b.day;
 
 class _GuideRow extends StatelessWidget {
   const _GuideRow({
@@ -234,45 +238,52 @@ class _GuideRow extends StatelessWidget {
           width: width,
           child: Padding(
             padding: const EdgeInsets.all(2),
-            child: FocusTile(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              selected: onAir,
-              onTap: onAir || p.stop.isBefore(now)
-                  ? onPlay
-                  : () => _showProgramme(context, p),
-              onLongPress: () => _showProgramme(context, p),
-              // Too narrow for a readable word: the tile alone (a long
-              // press shows the programme).
-              child: width < 48
-                  ? const SizedBox.expand()
-                  : Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          p.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: p.stop.isBefore(now)
-                                ? BtfColors.blush
-                                : null,
-                          ),
-                        ),
-                        if (width >= 64)
+            // The whole title and the times on hover: a narrow or cut tile
+            // says too little.
+            child: Tooltip(
+              message:
+                  '${formatClock(p.start)} – ${formatClock(p.stop)} · ${p.title}',
+              waitDuration: const Duration(milliseconds: 400),
+              child: FocusTile(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                selected: onAir,
+                onTap: onAir || p.stop.isBefore(now)
+                    ? onPlay
+                    : () => _showProgramme(context, p),
+                onLongPress: () => _showProgramme(context, p),
+                // Too narrow for a readable word: the tile alone (a long
+                // press shows the programme).
+                child: width < 48
+                    ? const SizedBox.expand()
+                    : Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
                           Text(
-                            formatClock(p.start),
+                            p.title,
                             maxLines: 1,
-                            overflow: TextOverflow.clip,
-                            softWrap: false,
-                            style: const TextStyle(
-                              color: BtfColors.blush,
-                              fontSize: 11,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: p.stop.isBefore(now)
+                                  ? BtfColors.blush
+                                  : null,
                             ),
                           ),
-                      ],
-                    ),
+                          if (width >= 64)
+                            Text(
+                              formatClock(p.start),
+                              maxLines: 1,
+                              overflow: TextOverflow.clip,
+                              softWrap: false,
+                              style: const TextStyle(
+                                color: BtfColors.blush,
+                                fontSize: 11,
+                              ),
+                            ),
+                        ],
+                      ),
+              ),
             ),
           ),
         ),
@@ -333,44 +344,49 @@ class _GuideRow extends StatelessWidget {
     );
   }
 
-  Future<void> _showProgramme(BuildContext context, EpgProgramme p) =>
-      showDialog<void>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text(p.title),
-          content: SizedBox(
-            width: 480,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '${item.title} · ${formatClock(p.start)} – '
-                  '${formatClock(p.stop)}',
-                  style: const TextStyle(color: BtfColors.blush),
-                ),
-                if (p.description case final d?) ...[
-                  const SizedBox(height: 12),
-                  Text(d),
-                ],
-              ],
+  Future<void> _showProgramme(
+    BuildContext context,
+    EpgProgramme p,
+  ) => showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(p.title),
+      content: SizedBox(
+        width: 480,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // The day too when it is not today (the guide goes days
+            // ahead).
+            Text(
+              '${item.title} · '
+              '${_sameDay(p.start, DateTime.now()) ? formatClock(p.start) : guideDayLabel(p.start, DateTime.now())}'
+              ' – ${formatClock(p.stop)}',
+              style: const TextStyle(color: BtfColors.blush),
             ),
-          ),
-          actions: [
-            if (p.isOnAir(DateTime.now()))
-              TextButton(
-                onPressed: () {
-                  Navigator.pop(context);
-                  onPlay();
-                },
-                child: const Text('Regarder'),
-              ),
-            TextButton(
-              autofocus: true,
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Fermer'),
-            ),
+            if (p.description case final d?) ...[
+              const SizedBox(height: 12),
+              Text(d),
+            ],
           ],
         ),
-      );
+      ),
+      actions: [
+        if (p.isOnAir(DateTime.now()))
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              onPlay();
+            },
+            child: const Text('Regarder'),
+          ),
+        TextButton(
+          autofocus: true,
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Fermer'),
+        ),
+      ],
+    ),
+  );
 }

@@ -107,8 +107,10 @@ void main() {
       final r = p('IN| TELUGU| Hanuman Ansh - 2026');
       expect(r.title, 'Hanuman Ansh');
       expect(r.year, 2026);
-      expect(r.audio, contains('te'));
+      // Telugu only: "IN" alone would mean Hindi.
+      expect(r.audio, ['te']);
       expect(p('IN| MALAYALAM| Orijinal - 2026').title, 'Orijinal');
+      expect(p('IN| Summer Holidays - 2026').audio, ['hi']);
     });
     test('cinema recordings: a quality, not part of the title', () {
       final r = p('IN| Yeh Prem Mol Liya - 2026 [HDTS]');
@@ -348,5 +350,21 @@ void main() {
         'movie:tmdb:603',
       );
     });
+  });
+
+  test('ordinals written differently make the same work', () {
+    String key(String name) {
+      final r = TitleParser().parse(name);
+      return groupKeyFor(kind: 'movie', title: r.title, year: r.year);
+    }
+
+    expect(
+      key('FR| Le Parrain : 2ème Partie'),
+      key('FR| Le Parrain, 2e partie'),
+    );
+    expect(key('Rocky 2nd Round'), key('Rocky 2 Round'));
+    // A word that only ends like an ordinal stays whole.
+    expect(normalizeTitle('Ste Anne'), 'ste anne');
+    expect(normalizeTitle('The 1st'), 'the 1');
   });
 }

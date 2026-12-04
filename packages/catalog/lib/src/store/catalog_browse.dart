@@ -14,9 +14,14 @@ class CategoryEntry {
     this.originalName,
     this.hidden = false,
     this.position = 0,
+    this.edited = false,
   });
 
   final String externalId;
+
+  /// Changed by the user (name, visibility or place): "Rétablir" has
+  /// something to undo.
+  final bool edited;
 
   /// Name shown: the personal one if renamed, else the provider's.
   final String name;
@@ -100,6 +105,7 @@ class CatalogItem {
     this.originalName,
     this.hidden = false,
     this.providerEpgId,
+    this.edited = false,
   });
 
   factory CatalogItem.fromRow(Row r) => CatalogItem(
@@ -144,6 +150,7 @@ class CatalogItem {
         ? null
         : r['provider_title'] as String,
     hidden: (r['hidden'] as int? ?? 0) != 0,
+    edited: (r['edited'] as int? ?? 0) != 0,
     providerEpgId: r['provider_epg_id'] as String?,
   );
 
@@ -181,6 +188,10 @@ class CatalogItem {
 
   /// Hidden by hand (only the playlist editor lists hidden entries).
   final bool hidden;
+
+  /// Changed by the user (name, visibility, place or guide channel):
+  /// "Rétablir" has something to undo.
+  final bool edited;
 
   bool get renamed => originalName != null;
   final String? categoryExternalId;
@@ -252,6 +263,7 @@ const itemSelect =
   SELECT i.id, i.source_id, i.kind, i.external_id,
     COALESCE(ie.name, i.title) AS title, i.title AS provider_title,
     ie.name AS edited_name, COALESCE(ie.hidden, 0) AS hidden, i.raw_name,
+    ie.external_id IS NOT NULL AS edited,
     i.audio, i.subtitles, i.quality,
     COALESCE(ie.position, i.position) AS position, i.category_external_id,
     i.year, i.logo, i.container, i.url,
@@ -332,6 +344,11 @@ extension CatalogBrowse on CatalogStore {
       for (final r in db.select(
         '''
       SELECT c.external_id, c.name, c.languages, e.name AS edited_name,
+        (e.external_id IS NOT NULL OR EXISTS (SELECT 1 FROM items i
+          JOIN item_edits ie ON ie.source_id = i.source_id
+            AND ie.kind = i.kind AND ie.external_id = i.external_id
+          WHERE i.source_id = c.source_id AND i.kind = c.kind
+            AND i.category_external_id = c.external_id)) AS edited,
         COALESCE(e.hidden, 0) AS hidden,
         COALESCE(e.position, c.position) AS p,
         (SELECT COUNT(*) FROM items i
@@ -353,10 +370,13 @@ extension CatalogBrowse on CatalogStore {
         if (includeHidden || (r['n'] as int) > 0)
           CategoryEntry(
             externalId: r['external_id'] as String,
-            name: (r['edited_name'] ?? r['name']) as String,
-            originalName: r['edited_name'] == null ? null : r['name'] as String,
+            name: _spaces((r['edited_name'] ?? r['name']) as String),
+            originalName: r['edited_name'] == null
+                ? null
+                : _spaces(r['name'] as String),
             hidden: (r['hidden'] as int) != 0,
             position: r['p'] as int,
+            edited: (r['edited'] as int) != 0,
             languages: CatalogItem.split(r['languages'] as String),
             itemCount: r['n'] as int,
           ),
@@ -467,3 +487,7 @@ extension CatalogBrowse on CatalogStore {
     return rows.isEmpty ? null : CatalogItem.fromRow(rows.first);
   }
 }
+
+/// "[FR]  FAMILLE" as "[FR] FAMILLE": providers' stray spaces.
+String _spaces(String name) => name.replaceAll(_runOfSpaces, ' ').trim();
+final _runOfSpaces = RegExp(r'\s{2,}');

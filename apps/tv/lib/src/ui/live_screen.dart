@@ -9,6 +9,7 @@ import 'category_browser.dart';
 import 'edit_actions.dart';
 import 'focus_tile.dart';
 import 'guide_grid.dart';
+import 'language_label.dart';
 import 'player_screen.dart';
 
 /// Live TV: categories on the left, channels on the right (TV and desktop),
@@ -254,10 +255,10 @@ String formatClock(DateTime t) {
 /// Language and quality tags of an entry.
 Iterable<Widget> itemTags(CatalogItem item) sync* {
   for (final l in item.audio) {
-    yield InfoTag(l == multiLanguage ? 'MULTI' : l.toUpperCase());
+    yield InfoTag(languageLabel(l));
   }
   for (final l in item.subtitles) {
-    yield InfoTag('ST ${l == multiLanguage ? 'MULTI' : l.toUpperCase()}');
+    yield InfoTag('ST ${languageLabel(l)}');
   }
   for (final q in item.quality) {
     yield InfoTag(q, strong: true);

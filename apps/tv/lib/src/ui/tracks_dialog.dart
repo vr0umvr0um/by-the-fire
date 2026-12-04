@@ -33,6 +33,14 @@ class TracksDialog extends StatelessWidget {
         final subs = tracks.subtitle.where(
           (t) => t.id != 'auto' && t.id != 'no',
         );
+        // "auto" (nothing chosen yet): the player plays the first audio
+        // track and shows no subtitles; say so instead of ticking nothing.
+        final audioId = current.audio.id == 'auto' && audio.isNotEmpty
+            ? audio.first.id
+            : current.audio.id;
+        final subtitleId = current.subtitle.id == 'auto'
+            ? 'no'
+            : current.subtitle.id;
         Widget tile(
           String label,
           bool selected,
@@ -67,21 +75,21 @@ class TracksDialog extends StatelessWidget {
                 for (final (i, t) in audio.indexed)
                   tile(
                     _label(t.title, t.language, t.id),
-                    t.id == current.audio.id,
+                    t.id == audioId,
                     () => player.setAudioTrack(t),
                     autofocus: extra.isEmpty && i == 0,
                   ),
                 const _Header('Sous-titres'),
                 tile(
                   'Aucun',
-                  current.subtitle.id == 'no',
+                  subtitleId == 'no',
                   () => player.setSubtitleTrack(SubtitleTrack.no()),
                   autofocus: extra.isEmpty && audio.isEmpty,
                 ),
                 for (final t in subs)
                   tile(
                     _label(t.title, t.language, t.id),
-                    t.id == current.subtitle.id,
+                    t.id == subtitleId,
                     () => player.setSubtitleTrack(t),
                   ),
               ],
