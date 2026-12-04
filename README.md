@@ -18,6 +18,7 @@ Les fichiers à installer sont dans les [releases](https://github.com/vr0umvr0um
 - `ByTheFireTV-<version>-android-arm64-v8a.apk` : téléphones et TV récents.
 - `ByTheFireTV-<version>-android-armeabi-v7a.apk` : box TV et appareils plus anciens.
 - `ByTheFireTracker-<version>-android-*.apk` : app de suivi.
+- `SHA256SUMS.txt` : empreintes des fichiers. Pour vérifier un téléchargement sous Windows, comparer avec `Get-FileHash <fichier>`.
 
 ## Structure
 
@@ -105,3 +106,12 @@ Les APK de release sont signés avec une clé qui n'est **jamais** dans le dép�
    ```
 
    La dernière commande demande le mot de passe de façon interactive.
+
+3. Sauvegarder `bythefire-release.jks` et son mot de passe hors de l'ordinateur (clé USB, gestionnaire de mots de passe). Les secrets GitHub ne se relisent pas : ils ne servent pas de sauvegarde.
+
+## Sécurité du dépôt
+
+- Seule l'administratrice du dépôt peut créer, déplacer ou supprimer les tags `tv-v*` et `tracker-v*` (règle « Tags de release »).
+- `main` ne peut être ni supprimée ni réécrite (règle « Branche main »).
+- Les actions GitHub sont figées sur un commit ; Dependabot propose chaque semaine les mises à jour (`.github/dependabot.yml`) et les correctifs de sécurité dès leur parution.
+- Les workflows des pull requests n'ont accès à aucun secret ; seuls les workflows de release, lancés par un tag, utilisent la clé de signature.

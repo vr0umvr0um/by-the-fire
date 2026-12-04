@@ -1,0 +1,19 @@
+# Weekly update proposals for the GitHub actions (pinned by commit) and
+# the Dart / Flutter packages. Security fixes come as soon as published.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: pub
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      pub:
+        patterns: ["*"]
+        update-types: [minor, patch]
