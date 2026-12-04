@@ -1,0 +1,155 @@
+import 'package:btf_ui/btf_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'update_controller.dart';
+import 'updater.dart';
+
+/// Offers [update]: download progress, then the installer.
+Future<void> showUpdateDialog(BuildContext context, AvailableUpdate update) =>
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _UpdateDialog(update),
+    );
+
+class _UpdateDialog extends ConsumerWidget {
+  const _UpdateDialog(this.update);
+
+  final AvailableUpdate update;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(updateControllerProvider);
+    final busy = state is UpdateDownloading || state is UpdateInstalling;
+    return AlertDialog(
+      title: Text('Version ${update.version} disponible'),
+      content: SizedBox(
+        width: 460,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Tu as la version $currentVersion.'),
+            if (update.notes.trim().isNotEmpty) ...[
+              const SizedBox(height: 12),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 200),
+                child: SingleChildScrollView(
+                  child: Text(
+                    _plain(update.notes),
+                    style: const TextStyle(color: BtfColors.smoke),
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: 16),
+            switch (state) {
+              UpdateDownloading(:final progress) => Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Téléchargement… ${(progress * 100).round()} %'),
+                  const SizedBox(height: 8),
+                  LinearProgressIndicator(value: progress),
+                ],
+              ),
+              UpdateInstalling() => const Text(
+                'Installation… L’application va redémarrer.',
+              ),
+              UpdateFailed(:final message) => Text(
+                message,
+                style: const TextStyle(color: Colors.redAccent),
+              ),
+              _ => const Text(
+                'Le fichier est vérifié avant l’installation. '
+                'Tes sources et réglages sont conservés.',
+                style: TextStyle(fontSize: 12, color: BtfColors.smoke),
+              ),
+            },
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: busy ? null : () => Navigator.pop(context),
+          child: const Text('Plus tard'),
+        ),
+        FilledButton(
+          autofocus: true,
+          onPressed: busy
+              ? null
+              : () =>
+                    ref.read(updateControllerProvider.notifier).install(update),
+          child: Text(state is UpdateFailed ? 'Réessayer' : 'Mettre à jour'),
+        ),
+      ],
+    );
+  }
+
+  /// Release notes come in Markdown: keep them readable as plain text.
+  static String _plain(String markdown) => markdown
+      .replaceAll(RegExp(r'^#+\s*', multiLine: true), '')
+      .replaceAll(RegExp(r'\*\*|__|`'), '')
+      .replaceAll(RegExp(r'\[([^\]]+)\]\([^)]+\)'), r'$1')
+      .trim();
+}
+
+/// "Application" block of the settings: version and manual check.
+class UpdateSettingsTile extends ConsumerWidget {
+  const UpdateSettingsTile({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final controller = ref.read(updateControllerProvider.notifier);
+    final state = ref.watch(updateControllerProvider);
+    final version = currentVersion.isEmpty ? 'développement' : currentVersion;
+    final status = switch (state) {
+      UpdateChecking() => 'Recherche…',
+      UpdateUpToDate() => 'Tu as la dernière version.',
+      UpdateAvailable(:final update) => 'Version ${update.version} disponible.',
+      UpdateDownloading(:final progress) =>
+        'Téléchargement… ${(progress * 100).round()} %',
+      UpdateInstalling() => 'Installation…',
+      UpdateFailed(:final message) => message,
+      UpdateIdle() => null,
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Application', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 8),
+        Text('By The Fire TV, version $version'),
+        if (status != null)
+          Text(status, style: const TextStyle(color: BtfColors.smoke)),
+        const SizedBox(height: 8),
+        if (controller.supported)
+          FilledButton.tonalIcon(
+            icon: const Icon(Icons.system_update_alt),
+            label: Text(
+              state is UpdateAvailable
+                  ? 'Installer la mise à jour'
+                  : 'Rechercher une mise à jour',
+            ),
+            onPressed:
+                state is UpdateChecking ||
+                    state is UpdateDownloading ||
+                    state is UpdateInstalling
+                ? null
+                : () async {
+                    final update = state is UpdateAvailable
+                        ? state.update
+                        : await controller.check();
+                    if (update != null && context.mounted) {
+                      await showUpdateDialog(context, update);
+                    }
+                  },
+          )
+        else
+          const Text(
+            'Mises à jour automatiques sur les versions publiées uniquement.',
+            style: TextStyle(fontSize: 12, color: BtfColors.smoke),
+          ),
+      ],
+    );
+  }
+}

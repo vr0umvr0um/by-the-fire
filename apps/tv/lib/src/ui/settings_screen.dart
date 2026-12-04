@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/providers.dart';
+import '../update/update_ui.dart';
 import 'add_source_screen.dart';
 import 'focus_tile.dart';
 
@@ -44,6 +45,8 @@ class SettingsScreen extends ConsumerWidget {
             ),
           ),
         ),
+        const SizedBox(height: 32),
+        const UpdateSettingsTile(),
       ],
     );
   }

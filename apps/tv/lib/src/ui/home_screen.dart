@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/providers.dart';
+import '../update/update_controller.dart';
+import '../update/update_ui.dart';
 import 'add_source_screen.dart';
 import 'live_screen.dart';
 import 'settings_screen.dart';
@@ -29,9 +31,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => ref.read(importControllerProvider.notifier).refreshStale(),
-    );
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      ref.read(importControllerProvider.notifier).refreshStale();
+      final update = await ref.read(updateControllerProvider.notifier).check();
+      if (update != null && mounted) await showUpdateDialog(context, update);
+    });
   }
 
   @override

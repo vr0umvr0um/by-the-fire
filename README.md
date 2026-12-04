@@ -20,6 +20,8 @@ Les fichiers à installer sont dans les [releases](https://github.com/vr0umvr0um
 - `ByTheFireTracker-<version>-android-*.apk` : app de suivi.
 - `SHA256SUMS.txt` : empreintes des fichiers. Pour vérifier un téléchargement sous Windows, comparer avec `Get-FileHash <fichier>`.
 
+**Mises à jour** : à partir de la 0.3.0, By The Fire TV cherche une nouvelle version au démarrage (et dans Réglages). Elle la télécharge, vérifie son empreinte SHA-256, puis l'installe par-dessus : sources et réglages sont conservés. Sur Windows l'app redémarre seule ; sur Android, le système demande de confirmer l'installation (la première fois, il faut autoriser l'app à installer des applications).
+
 ## Structure
 
 ```

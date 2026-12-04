@@ -66,6 +66,7 @@ jobs:
           --target-platform android-arm,android-arm64
           --build-name "${{ inputs.version }}"
           --build-number "${{ github.run_number }}"
+          --dart-define "BTF_VERSION=${{ inputs.version }}"
 
       - name: Rename APKs
         run: |

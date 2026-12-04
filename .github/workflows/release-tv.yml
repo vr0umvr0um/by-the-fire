@@ -48,7 +48,7 @@ jobs:
       - run: flutter pub get
       - name: Build
         working-directory: apps/tv
-        run: flutter build windows --release --build-name "$env:VERSION" --build-number "${{ github.run_number }}"
+        run: flutter build windows --release --build-name "$env:VERSION" --build-number "${{ github.run_number }}" --dart-define "BTF_VERSION=$env:VERSION"
 
       - name: Bundle the Visual C++ runtime
         shell: pwsh

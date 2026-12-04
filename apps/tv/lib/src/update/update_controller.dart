@@ -1,0 +1,116 @@
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path_provider/path_provider.dart';
+
+import 'updater.dart';
+
+sealed class UpdateState {
+  const UpdateState();
+}
+
+class UpdateIdle extends UpdateState {
+  const UpdateIdle();
+}
+
+class UpdateChecking extends UpdateState {
+  const UpdateChecking();
+}
+
+class UpdateUpToDate extends UpdateState {
+  const UpdateUpToDate();
+}
+
+class UpdateAvailable extends UpdateState {
+  const UpdateAvailable(this.update);
+  final AvailableUpdate update;
+}
+
+class UpdateDownloading extends UpdateState {
+  const UpdateDownloading(this.update, this.progress);
+  final AvailableUpdate update;
+  final double progress;
+}
+
+/// The installer is running (Windows: the app is about to close).
+class UpdateInstalling extends UpdateState {
+  const UpdateInstalling(this.update);
+  final AvailableUpdate update;
+}
+
+class UpdateFailed extends UpdateState {
+  const UpdateFailed(this.message, [this.update]);
+  final String message;
+  final AvailableUpdate? update;
+}
+
+final updaterProvider = Provider<Updater>((ref) {
+  final updater = Updater();
+  ref.onDispose(updater.close);
+  return updater;
+});
+
+final updateControllerProvider =
+    NotifierProvider<UpdateController, UpdateState>(UpdateController.new);
+
+class UpdateController extends Notifier<UpdateState> {
+  @override
+  UpdateState build() => const UpdateIdle();
+
+  bool get supported => ref.read(updaterProvider).supported;
+
+  /// Looks for a newer version. Returns it, or null.
+  Future<AvailableUpdate?> check() async {
+    if (!supported || state is UpdateDownloading || state is UpdateInstalling) {
+      return null;
+    }
+    state = const UpdateChecking();
+    try {
+      final update = await ref.read(updaterProvider).check();
+      state = update == null ? const UpdateUpToDate() : UpdateAvailable(update);
+      return update;
+    } on Object catch (e) {
+      state = UpdateFailed(_message(e));
+      return null;
+    }
+  }
+
+  /// Downloads, checks and installs [update]. On Windows the app quits so
+  /// that the installer can replace it; the new version starts by itself.
+  Future<void> install(AvailableUpdate update) async {
+    final updater = ref.read(updaterProvider);
+    try {
+      state = UpdateDownloading(update, 0);
+      final dir = Directory(
+        '${(await getTemporaryDirectory()).path}'
+        '${Platform.pathSeparator}updates',
+      );
+      if (await dir.exists()) await dir.delete(recursive: true);
+      final file = await updater.download(
+        update,
+        dir,
+        onProgress: (p) => state = UpdateDownloading(update, p),
+      );
+      state = UpdateInstalling(update);
+      await updater.install(file);
+      if (Platform.isWindows) {
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        await SystemNavigator.pop();
+        exit(0);
+      }
+      // Android: the system installer is on screen; if it is dismissed the
+      // update stays available.
+      state = UpdateAvailable(update);
+    } on Object catch (e) {
+      state = UpdateFailed(_message(e), update);
+    }
+  }
+
+  static String _message(Object e) => switch (e) {
+    UpdateException(:final message) => message,
+    SocketException() ||
+    HttpException() => 'Pas de connexion à GitHub. Réessaie plus tard.',
+    _ => 'Mise à jour impossible : $e',
+  };
+}
