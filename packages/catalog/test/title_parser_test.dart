@@ -187,6 +187,52 @@ void main() {
     });
   });
 
+  group('provider conventions seen in a real playlist', () {
+    final cases = <String, (String, Set<String>)>{
+      'GE| Malcolm Mittendrin': ('Malcolm Mittendrin', {'de'}),
+      'SW| SVT 1 HD': ('SVT 1', {'sv'}),
+      'KO| Gonjiam: Haunted Asylum - 2018': ('Gonjiam: Haunted Asylum', {'ko'}),
+      'MY| TV1 HD': ('TV1', {'ms'}),
+      'EXYU| BANOVINA TV HD': ('BANOVINA TV', {'sh'}),
+      'ARG| CANAL ORBE 21 HD': ('CANAL ORBE 21', {'es'}),
+      'IE| S4C FHD': ('S4C', {'en'}),
+      '24/7-GR| Fraggle Rock: Back to the Rock': (
+        'Fraggle Rock: Back to the Rock',
+        {'el'},
+      ),
+      'UEFA-UK| BBC 1 HD': ('BBC 1', {'en'}),
+      'LATIN-LT| DAZN LALIGA 1 HD': ('DAZN LALIGA 1', {'es', 'lt'}),
+    };
+    cases.forEach((raw, expected) {
+      test(raw, () {
+        final r = p(raw);
+        expect(r.title, expected.$1);
+        expect(r.audio, expected.$2);
+      });
+    });
+
+    test('noise-only prefix is removed without a language', () {
+      final r = p('VIP| SHAHID CINEMA 1');
+      expect(r.title, 'SHAHID CINEMA 1');
+      expect(r.hasLanguage, isFalse);
+    });
+
+    test('region-prefixed categories', () {
+      expect(parser.languagesOfCategory('AM | USA ESPN PLUS'), {'en'});
+      expect(parser.languagesOfCategory('EU | UK GENERAL'), {'en'});
+      expect(parser.languagesOfCategory('AS | PAKISTAN'), {'ur'});
+      expect(parser.languagesOfCategory('[CH] CHINA'), {'zh'});
+      expect(parser.languagesOfCategory('[EXYU] STRANI FILMOVI'), {'sh'});
+      expect(parser.languagesOfCategory('EU | GREECE ΚΙΝΗΜΑΤΟΓΡΑΦΟς'), {'el'});
+    });
+
+    test('Switzerland-style CH prefix falls back to the category', () {
+      final r = p('CH| Table for Six', category: '[CH] CHINA');
+      expect(r.title, 'Table for Six');
+      expect(r.audio, {'zh'});
+    });
+  });
+
   group('custom rules', () {
     test('user tag is recognised', () {
       final custom = TitleParser(customTags: {'TRK': 'tr'}, currentYear: 2026);

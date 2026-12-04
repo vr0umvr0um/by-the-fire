@@ -16,10 +16,13 @@ const Map<String, String> languageCodes = {
   'AU': 'en',
   // German
   'DE': 'de', 'GER': 'de', 'DEU': 'de', 'AT': 'de',
+  'GE': 'de', // common IPTV spelling for Germany (also Georgia, rarer)
   // Italian
   'IT': 'it', 'ITA': 'it',
   // Spanish
   'ES': 'es', 'ESP': 'es', 'SPA': 'es', 'LAT': 'es', 'MX': 'es',
+  'ARG': 'es', 'CO': 'es', 'UY': 'es', 'CR': 'es', 'DO': 'es', 'CL': 'es',
+  'PE': 'es', 'VE': 'es', 'EC': 'es',
   // Portuguese
   'PT': 'pt', 'POR': 'pt', 'BR': 'pt',
   // Dutch
@@ -33,14 +36,24 @@ const Map<String, String> languageCodes = {
   'RO': 'ro', 'ROM': 'ro', 'RUM': 'ro', 'HU': 'hu', 'HUN': 'hu',
   'CZ': 'cs', 'CZE': 'cs', 'SK': 'sk', 'SVK': 'sk', 'BG': 'bg', 'BUL': 'bg',
   'HR': 'hr', 'CRO': 'hr', 'RS': 'sr', 'SRB': 'sr', 'BA': 'bs', 'BOS': 'bs',
-  'MK': 'mk', 'MKD': 'mk', 'SI': 'sl', 'SLO': 'sl',
+  'MK': 'mk', 'MKD': 'mk', 'SI': 'sl', 'SLO': 'sl', 'BIH': 'bs',
+  'LV': 'lv', 'LT': 'lt', 'EE': 'et', 'EST': 'et',
   // Greek, Albanian
   'GR': 'el', 'GRE': 'el', 'AL': 'sq', 'ALB': 'sq',
   // Nordic
-  'SE': 'sv', 'SWE': 'sv', 'NO': 'no', 'NOR': 'no', 'DK': 'da', 'DAN': 'da',
+  'SE': 'sv',
+  'SW': 'sv',
+  'SWE': 'sv',
+  'IS': 'is',
+  'NO': 'no',
+  'NOR': 'no',
+  'DK': 'da',
+  'DAN': 'da',
   'FI': 'fi', 'FIN': 'fi',
   // Middle East, Asia
   'IR': 'fa', 'PER': 'fa', 'FA': 'fa', 'KU': 'ku', 'KUR': 'ku',
+  'ARM': 'hy', 'GEO': 'ka', 'AFG': 'fa', 'KO': 'ko', 'MY': 'ms',
+  'MT': 'mt', 'IE': 'en', 'HT': 'fr', 'SU': 'nl',
   'IL': 'he', 'HEB': 'he', 'HI': 'hi', 'HIN': 'hi', 'IN': 'hi',
   'PK': 'ur', 'URD': 'ur', 'BD': 'bn', 'BEN': 'bn', 'CN': 'zh', 'CHI': 'zh',
   'ZH': 'zh', 'JP': 'ja', 'JPN': 'ja', 'JAP': 'ja', 'KR': 'ko', 'KOR': 'ko',
@@ -134,7 +147,44 @@ const Map<String, String> languageWords = {
   'INDONESIAN': 'id',
   'FILIPINO': 'tl',
   'SOMALI': 'so',
+  // Ex-Yugoslavia: Serbo-Croatian.
+  'EXYU': 'sh', 'BALKAN': 'sh', 'SERIJE': 'sh', 'FILMOVI': 'sh',
+  // Country names used in category names.
+  'LATIN': 'es', 'MEXICO': 'es', 'ARGENTINA': 'es', 'COLOMBIA': 'es',
+  'CHILE': 'es', 'PERU': 'es', 'AUSTRALIA': 'en', 'IRELAND': 'en',
+  'SCOTLAND': 'en', 'NIGERIA': 'en', 'PAKISTAN': 'ur', 'INDIA': 'hi',
+  'GREECE': 'el', 'ALBANIA': 'sq', 'SWEDEN': 'sv', 'SVENSK': 'sv',
+  'NORWAY': 'no', 'DENMARK': 'da', 'FINLAND': 'fi', 'ICELAND': 'is',
+  'MALTA': 'mt', 'POLAND': 'pl', 'BULGARIA': 'bg', 'HUNGARY': 'hu',
+  'NETHERLANDS': 'nl', 'AUSTRIA': 'de', 'ALGERIA': 'ar', 'MOROCCO': 'ar',
+  'TUNISIA': 'ar', 'EGYPT': 'ar', 'SENEGAL': 'fr', 'ARMENIA': 'hy',
+  'GEORGIA': 'ka', 'LATVIA': 'lv', 'LITHUANIA': 'lt', 'ESTONIA': 'et',
+  'UKRAINE': 'uk', 'RUSSIA': 'ru', 'CHINA': 'zh', 'JAPAN': 'ja',
+  'KOREA': 'ko', 'MALAYSIA': 'ms', 'THAILAND': 'th', 'VIETNAM': 'vi',
+  'PHILIPPINES': 'tl', 'INDONESIA': 'id', 'ISRAEL': 'he',
+  'KURDISTAN': 'ku', 'AFGHANISTAN': 'fa',
 };
+
+/// Prefix words that are neither part of the title nor a language: removed
+/// with the language tags ("VIP| …", "24/7-GR| …", "UEFA-UK| …").
+const Set<String> noiseTags = {
+  'VIP',
+  'PPV',
+  'XMAS',
+  'DSTV',
+  'UEFA',
+  '247',
+  'EVENT',
+  'EVENTS',
+  'LIVE',
+  'NEW',
+  'TOP',
+  'HOT',
+};
+
+/// Region prefixes of category names ("AM | USA …", "EU | UK …"): the token
+/// after them is a country code.
+const Set<String> regionTags = {'AM', 'EU', 'AS', 'AF', 'OC', 'LATAM', 'MENA'};
 
 /// Country flags (emoji) mapped to the main language of the country.
 const Map<String, String> flagCountries = {

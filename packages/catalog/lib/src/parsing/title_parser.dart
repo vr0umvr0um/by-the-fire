@@ -117,7 +117,7 @@ class TitleParser {
 
   /// Bump when the built-in rules change, so that every entry is parsed
   /// again on the next refresh.
-  static const rulesVersion = 1;
+  static const rulesVersion = 2;
 
   final Map<String, String> _custom;
   final int _maxYear;
@@ -139,8 +139,9 @@ class TitleParser {
   static final _pipeGroup = RegExp(r'\|\s*([^|]{1,24}?)\s*\|');
   static final _prefix = RegExp(
     r'^\s*([^\s:|•▎★»\-–—][^:|•▎★»–—]{0,24}?)\s*'
-    r'(?::|\||\s[-–—]+\s|[-–—]+\s|•|▎|★|»)\s*',
+    r'(:|\||\s[-–—]+\s|[-–—]+\s|•|▎|★|»)\s*',
   );
+  static final _providerCode = RegExp(r'^[A-Z0-9]{2,5}$');
   static final _episode = RegExp(
     r'\bS(\d{1,2})\s?E(\d{1,4})\b',
     caseSensitive: false,
@@ -150,13 +151,17 @@ class TitleParser {
   static final _spaces = RegExp(r'\s+');
   static final _edgeJunk = RegExp(r'^[\s\-–—:|•.,]+|[\s\-–—:|•.,]+$');
   static final _year = RegExp(r'^(19|20)\d\d$');
+  static final _twentyFourSeven = RegExp(r'\b24/7\b');
   static final _hdot = RegExp(r'\bH\.(26[45])\b', caseSensitive: false);
 
   /// Parses an item [name]. [category] is used when the name has no
   /// language tag.
   ParsedTitle parse(String name, {String? category}) {
     final acc = _Accumulator();
-    var s = name.replaceAllMapped(_hdot, (m) => 'H${m[1]}').trim();
+    var s = name
+        .replaceAllMapped(_hdot, (m) => 'H${m[1]}')
+        .replaceAll(_twentyFourSeven, '247')
+        .trim();
 
     // 1. Flags anywhere.
     s = s.replaceAllMapped(_flag, (m) {
@@ -179,7 +184,7 @@ class TitleParser {
     for (var i = 0; i < 4; i++) {
       final m = _prefix.firstMatch(s);
       if (m == null) break;
-      final tags = _allTags(m[1]!);
+      final tags = _allTags(m[1]!) ?? _providerLabel(m[1]!, m[2]!);
       if (tags == null) break;
       tags.forEach(acc.apply);
       s = s.substring(m.end);
@@ -208,7 +213,7 @@ class TitleParser {
         null => false,
         _Year() => acc.year == null,
         _Quality() || _Release() || _Original() => true,
-        _Platform() => false,
+        _Platform() || _Noise() => false,
         // Language words at the end only for mixed-case titles, so that
         // "THE ITALIAN" stays a title.
         _Lang(:final short) => !short && !allCaps && last == last.toUpperCase(),
@@ -280,11 +285,13 @@ class TitleParser {
       switch (tag) {
         case _Lang(:final code, :final short):
           // Short codes only at the edges ("FR | FILMS", "FILMS EN"),
-          // so that "IN CINEMA" is not Hindi.
+          // so that "IN CINEMA" is not Hindi; also right after a region
+          // prefix ("AM | USA SPORTS").
           if (!short ||
               i == 0 ||
               i == tokens.length - 1 ||
-              tokens.length <= 2) {
+              tokens.length <= 2 ||
+              regionTags.contains(tokens[i - 1].toUpperCase())) {
             found.add(code);
           }
         case _Release(:final tag) when tag.language != null:
@@ -321,6 +328,16 @@ class TitleParser {
     }
     final best = counts.entries.reduce((a, b) => a.value >= b.value ? a : b);
     return best.value * 2 > letters ? best.key : null;
+  }
+
+  /// "CH| …", "SC| …", "OL-AL| …": short upper-case codes before a pipe
+  /// are provider labels, never part of a title. Known tags among them are
+  /// kept; unknown codes are dropped without a language.
+  List<_Tag>? _providerLabel(String text, String separator) {
+    if (separator != '|') return null;
+    final tokens = text.split(_tokenSplit).where((t) => t.isNotEmpty);
+    if (tokens.isEmpty || !tokens.every(_providerCode.hasMatch)) return null;
+    return [for (final t in tokens) _classify(t) ?? const _Noise()];
   }
 
   /// Every token of [text] is a tag → the tags; otherwise null.
@@ -361,6 +378,7 @@ class TitleParser {
     if (platformTags.contains(upper) && (isUpper || upper.length >= 4)) {
       return _Platform(upper);
     }
+    if (isUpper && noiseTags.contains(upper)) return const _Noise();
     final word = languageWords[upper];
     if (word != null) return _Lang(word, short: false);
     if (isUpper && upper.length <= 3) {
@@ -441,6 +459,8 @@ class _Accumulator {
         year ??= value;
       case _Platform(:final name):
         platform ??= name;
+      case _Noise():
+        break;
     }
   }
 }
@@ -477,4 +497,8 @@ class _Year extends _Tag {
 class _Platform extends _Tag {
   const _Platform(this.name);
   final String name;
+}
+
+class _Noise extends _Tag {
+  const _Noise();
 }
