@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:btf_ui/btf_ui.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -30,6 +31,13 @@ Future<void> main() async {
   );
 }
 
+/// Back to the previous screen (or closes the dialog in front).
+class BackIntent extends Intent {
+  const BackIntent();
+}
+
+final _navigator = GlobalKey<NavigatorState>();
+
 class ByTheFireTvApp extends StatelessWidget {
   const ByTheFireTvApp({super.key});
 
@@ -39,12 +47,33 @@ class ByTheFireTvApp extends StatelessWidget {
       title: 'By The Fire TV',
       debugShowCheckedModeBanner: false,
       theme: BtfTheme.dark(),
-      // The OK button of Android TV remotes activates the focused element.
+      navigatorKey: _navigator,
       shortcuts: {
         ...WidgetsApp.defaultShortcuts,
+        // The OK button of Android TV remotes activates the focused element.
         const SingleActivator(LogicalKeyboardKey.select):
             const ActivateIntent(),
+        // Escape goes back on every screen, as Back does on a remote; it
+        // still closes dialogs and menus first (they are routes too).
+        const SingleActivator(LogicalKeyboardKey.escape): const BackIntent(),
+        const SingleActivator(LogicalKeyboardKey.browserBack):
+            const BackIntent(),
       },
+      actions: {
+        ...WidgetsApp.defaultActions,
+        BackIntent: CallbackAction<BackIntent>(
+          onInvoke: (_) => _navigator.currentState?.maybePop(),
+        ),
+      },
+      // The mouse's back button too.
+      builder: (context, child) => Listener(
+        onPointerDown: (event) {
+          if (event.buttons & kBackMouseButton != 0) {
+            _navigator.currentState?.maybePop();
+          }
+        },
+        child: child,
+      ),
       home: const HomeScreen(),
     );
   }

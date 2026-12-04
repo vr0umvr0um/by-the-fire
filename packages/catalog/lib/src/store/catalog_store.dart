@@ -27,16 +27,42 @@ class CatalogStore {
 
   static const schemaVersion = 6;
 
+  static const _busyTimeoutMs = 10000;
+
   void _configure() {
     // The UI and the import isolate each hold a connection: wait for the
     // other one's write lock instead of failing at once.
-    db.execute('PRAGMA busy_timeout = 10000');
+    db.execute('PRAGMA busy_timeout = $_busyTimeoutMs');
     db.execute('PRAGMA journal_mode = WAL');
     db.execute('PRAGMA synchronous = NORMAL');
     db.execute('PRAGMA foreign_keys = ON');
     db.execute('PRAGMA temp_store = MEMORY');
     db.execute('PRAGMA cache_size = -32000'); // 32 MB
   }
+
+  /// Runs a write that can wait for a later try (playback progress): if
+  /// another connection holds the write lock (an import, the TMDB matching),
+  /// gives up after [wait] and returns false instead of blocking the UI.
+  bool tryWrite(
+    void Function() write, {
+    Duration wait = const Duration(milliseconds: 200),
+  }) {
+    db.execute('PRAGMA busy_timeout = ${wait.inMilliseconds}');
+    try {
+      write();
+      return true;
+    } on SqliteException catch (e) {
+      if (e.resultCode == _sqliteBusy || e.resultCode == _sqliteLocked) {
+        return false;
+      }
+      rethrow;
+    } finally {
+      db.execute('PRAGMA busy_timeout = $_busyTimeoutMs');
+    }
+  }
+
+  static const _sqliteBusy = 5;
+  static const _sqliteLocked = 6;
 
   void _migrate() {
     final version = db.select('PRAGMA user_version').first.columnAt(0) as int;

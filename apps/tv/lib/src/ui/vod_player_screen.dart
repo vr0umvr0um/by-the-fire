@@ -11,6 +11,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import '../data/providers.dart';
 import '../data/watch.dart';
 import '../platform/form_factor.dart';
+import 'fullscreen.dart';
 import 'tracks_dialog.dart';
 
 /// A movie or an episode to play.
@@ -100,6 +101,9 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
 
   /// Logged in the journal during this playback of the current entry.
   bool _logged = false;
+
+  /// The journal was busy: not tried again before this time.
+  DateTime _logRetry = DateTime.fromMillisecondsSinceEpoch(0);
   late final double _threshold;
   late final String _device;
   Duration _position = Duration.zero;
@@ -143,7 +147,7 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
           if (!done || _duration == Duration.zero) return;
           _position = _duration;
           _logIfWatched();
-          _save();
+          _save(wait: const Duration(seconds: 1));
           if (_index + 1 < widget.queue.length) _open(_index + 1);
         }),
       );
@@ -152,18 +156,18 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
 
   @override
   void dispose() {
-    _save();
+    _save(wait: const Duration(seconds: 1));
     for (final s in _subscriptions) {
       s.cancel();
     }
     _overlayTimer?.cancel();
-    if (_fullscreen) defaultExitNativeFullscreen();
+    if (_fullscreen) setFullscreen(false);
     _player.dispose();
     super.dispose();
   }
 
   Future<void> _open(int index, {bool resume = true}) async {
-    if (index != _index) _save();
+    if (index != _index) _save(wait: const Duration(seconds: 1));
     setState(() {
       _index = index;
       _logged = false;
@@ -195,26 +199,34 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
     return credentials?.streamUrl(e.kind, e.externalId, container: e.container);
   }
 
-  void _save() {
+  /// Saves where the playback is. Never waits for the database: if an
+  /// import or the TMDB matching is writing, it is tried again later.
+  void _save({Duration wait = const Duration(milliseconds: 200)}) {
     if (_duration < const Duration(minutes: 1) ||
         _position < const Duration(seconds: 5)) {
       return;
     }
-    _lastSave = DateTime.now();
     final e = _entry;
-    _store.saveProgress(
-      PlaybackProgress(
-        sourceId: e.sourceId,
-        kind: e.kind,
-        externalId: e.externalId,
-        groupKey: e.groupKey,
-        label: [e.title, ?e.subtitle].join(' · '),
-        parentId: e.parentId,
-        position: _position,
-        duration: _duration,
-        updatedAt: DateTime.now(),
-      ),
+    final progress = PlaybackProgress(
+      sourceId: e.sourceId,
+      kind: e.kind,
+      externalId: e.externalId,
+      groupKey: e.groupKey,
+      label: [e.title, ?e.subtitle].join(' · '),
+      parentId: e.parentId,
+      position: _position,
+      duration: _duration,
+      updatedAt: DateTime.now(),
     );
+    final saved = _store.tryWrite(
+      () => _store.saveProgress(progress),
+      wait: wait,
+    );
+    // Busy: a new try in a few seconds rather than in 10.
+    _lastSave = saved
+        ? DateTime.now()
+        : DateTime.now().subtract(const Duration(seconds: 7));
+    if (!saved) return;
     // Lists showing the progress refresh after the current frame.
     Future.microtask(_userData.bump);
   }
@@ -227,7 +239,8 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
     if (_logged || target == null || _duration < const Duration(minutes: 1)) {
       return;
     }
-    if (_position.inMilliseconds < _duration.inMilliseconds * _threshold) {
+    if (_position.inMilliseconds < _duration.inMilliseconds * _threshold ||
+        DateTime.now().isBefore(_logRetry)) {
       return;
     }
     _logged = true;
@@ -238,11 +251,20 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
       return;
     }
     final e = _entry;
-    _store.logWatch(
-      target,
-      device: _device,
-      title: [e.title, if (target.isEpisode) _code(target)].join(' · '),
+    final logged = _store.tryWrite(
+      () => _store.logWatch(
+        target,
+        device: _device,
+        title: [e.title, if (target.isEpisode) _code(target)].join(' · '),
+      ),
+      wait: const Duration(seconds: 1),
     );
+    // Busy: tried again a few seconds later.
+    if (!logged) {
+      _logged = false;
+      _logRetry = DateTime.now().add(const Duration(seconds: 5));
+      return;
+    }
     Future.microtask(_userData.bump);
   }
 
@@ -280,10 +302,8 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
 
   Future<void> _toggleFullscreen() async {
     if (ref.read(formFactorProvider) != FormFactor.desktop) return;
-    _fullscreen = !_fullscreen;
-    await (_fullscreen
-        ? defaultEnterNativeFullscreen()
-        : defaultExitNativeFullscreen());
+    setState(() => _fullscreen = !_fullscreen);
+    await setFullscreen(_fullscreen);
   }
 
   Future<void> _showTracks() async {
@@ -349,6 +369,7 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
   Widget build(BuildContext context) {
     // Touch and mouse need buttons; the remote has its own keys.
     final mobile = !ref.watch(formFactorProvider).isTv;
+    final desktop = ref.watch(formFactorProvider) == FormFactor.desktop;
     final hasNext = _index + 1 < widget.queue.length;
     return Scaffold(
       backgroundColor: Colors.black,
@@ -361,7 +382,9 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
             behavior: HitTestBehavior.opaque,
             onTap: () =>
                 _overlay ? setState(() => _overlay = false) : _showOverlay(),
-            onDoubleTap: mobile ? _togglePlay : _toggleFullscreen,
+            // A double click fills the screen on a computer; a double tap
+            // pauses on a phone.
+            onDoubleTap: desktop || !mobile ? _toggleFullscreen : _togglePlay,
             child: Stack(
               fit: StackFit.expand,
               children: [
@@ -399,6 +422,8 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
                       onSeekBy: _seekBy,
                       onTracks: _showTracks,
                       onNext: () => _open(_index + 1, resume: false),
+                      fullscreen: _fullscreen,
+                      onFullscreen: desktop ? _toggleFullscreen : null,
                     ),
                   ),
                 ),
@@ -422,6 +447,8 @@ class _VodOverlay extends StatelessWidget {
     required this.onSeekBy,
     required this.onTracks,
     required this.onNext,
+    this.fullscreen = false,
+    this.onFullscreen,
   });
 
   final Player player;
@@ -433,6 +460,10 @@ class _VodOverlay extends StatelessWidget {
   final ValueChanged<Duration> onSeekBy;
   final VoidCallback onTracks;
   final VoidCallback onNext;
+  final bool fullscreen;
+
+  /// Null where the window cannot fill the screen (TV, phone).
+  final VoidCallback? onFullscreen;
 
   @override
   Widget build(BuildContext context) {
@@ -562,6 +593,16 @@ class _VodOverlay extends StatelessWidget {
                       icon: const Icon(Icons.skip_next),
                       label: const Text('Épisode suivant'),
                       onPressed: onNext,
+                    ),
+                  if (onFullscreen != null)
+                    IconButton(
+                      tooltip: fullscreen
+                          ? 'Quitter le plein écran'
+                          : 'Plein écran',
+                      icon: Icon(
+                        fullscreen ? Icons.fullscreen_exit : Icons.fullscreen,
+                      ),
+                      onPressed: onFullscreen,
                     ),
                 ],
               ),

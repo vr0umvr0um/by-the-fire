@@ -193,6 +193,14 @@ class ImportController extends Notifier<Map<int, ImportStatus>> {
           _set(sourceId, ImportStatus(running: true, kind: kind, count: count));
           revision.bump();
         case ImportFinished(:final summary, :final failures):
+          if (failures.isEmpty) {
+            ref
+                .read(catalogStoreProvider)
+                .setSetting(
+                  rulesSettingKey(sourceId),
+                  '${TitleParser.rulesVersion}',
+                );
+          }
           // New titles: look them up on TMDB once the import is written.
           Future.microtask(ref.read(tmdbControllerProvider.notifier).start);
           Future.microtask(
@@ -223,15 +231,23 @@ class ImportController extends Notifier<Map<int, ImportStatus>> {
     }
   }
 
-  /// Refreshes the sources whose data is older than [maxAge].
+  /// Refreshes the sources whose data is older than [maxAge], or was read
+  /// with older title rules (an update that cleans titles better).
   void refreshStale() {
     final store = ref.read(catalogStoreProvider);
     final now = DateTime.now();
     for (final source in ref.read(sourcesProvider)) {
       final last = store.lastRefresh(source.id, ContentKind.live);
-      if (last == null || now.difference(last) > maxAge) refresh(source.id);
+      final rules = store.setting(rulesSettingKey(source.id));
+      if (last == null ||
+          now.difference(last) > maxAge ||
+          rules != '${TitleParser.rulesVersion}') {
+        refresh(source.id);
+      }
     }
   }
+
+  static String rulesSettingKey(int sourceId) => 'parser.rules.$sourceId';
 }
 
 String kindLabel(ContentKind kind) => switch (kind) {
@@ -246,6 +262,16 @@ String kindLabel(ContentKind kind) => switch (kind) {
 final workIdsProvider = FutureProvider.autoDispose
     .family<List<int>, (int, ContentKind, String?)>((ref, key) async {
       ref.watch(catalogRevisionProvider);
+      // Two seconds for "all movies" of a huge playlist: kept a few minutes
+      // after leaving it, so that coming back to a list is instant.
+      final link = ref.keepAlive();
+      Timer? release;
+      ref
+        ..onCancel(
+          () => release = Timer(const Duration(minutes: 5), link.close),
+        )
+        ..onResume(() => release?.cancel())
+        ..onDispose(() => release?.cancel());
       final (sourceId, kind, categoryId) = key;
       final path = ref.watch(dbPathProvider);
       if (path == null) {
@@ -271,6 +297,7 @@ class TmdbStatus {
     this.done = 0,
     this.total = 0,
     this.matched = 0,
+    this.refreshing = 0,
     this.error,
   });
 
@@ -279,6 +306,9 @@ class TmdbStatus {
   final int done;
   final int total;
   final int matched;
+
+  /// The first [refreshing] of [total] complete works already matched.
+  final int refreshing;
   final String? error;
 
   TmdbStatus copyWith({
@@ -287,6 +317,7 @@ class TmdbStatus {
     int? done,
     int? total,
     int? matched,
+    int? refreshing,
     String? error,
   }) => TmdbStatus(
     hasKey: hasKey ?? this.hasKey,
@@ -294,6 +325,7 @@ class TmdbStatus {
     done: done ?? this.done,
     total: total ?? this.total,
     matched: matched ?? this.matched,
+    refreshing: refreshing ?? this.refreshing,
     error: error,
   );
 }
@@ -340,8 +372,18 @@ class TmdbController extends Notifier<TmdbStatus> {
     var shown = 0;
     await for (final event in runner.events) {
       switch (event) {
-        case TmdbProgressed(:final done, :final total, :final matched):
-          state = state.copyWith(done: done, total: total, matched: matched);
+        case TmdbProgressed(
+          :final done,
+          :final total,
+          :final matched,
+          :final refreshing,
+        ):
+          state = state.copyWith(
+            done: done,
+            total: total,
+            matched: matched,
+            refreshing: refreshing,
+          );
           // Posters and merged works appear as the matching goes, without
           // reloading the lists too often.
           if (matched - shown >= 1000) {

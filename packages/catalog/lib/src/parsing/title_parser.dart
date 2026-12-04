@@ -524,9 +524,15 @@ final _adultCategory = RegExp(
   caseSensitive: false,
 );
 
+final _accountInfo = RegExp(
+  r'^\s*(account|subscription)\s+info(rmation)?\s*$',
+  caseSensitive: false,
+);
+
 /// A heading the provider slips among the channels: "✦✦✦ REPLAYS ✦✦✦",
-/// "##### FRANCE #####". Not a channel.
-bool isSeparatorName(String name) => _separator.hasMatch(name);
+/// "##### FRANCE #####", or its "Account Information" entry. Not a channel.
+bool isSeparatorName(String name) =>
+    _separator.hasMatch(name) || _accountInfo.hasMatch(name);
 
 /// A category for adults only: hidden until the user shows it.
 bool isAdultCategory(String name) => _adultCategory.hasMatch(name);

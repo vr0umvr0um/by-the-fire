@@ -197,6 +197,13 @@ extension CatalogSearch on CatalogStore {
     }
 
     var results = groups.values.toList();
+    // Titles that begin with the search first ("dune": Dune Part Two
+    // before Planet Dune); the index's relevance order inside each part.
+    final start = foldDiacritics(query.trim());
+    bool begins(SearchResult g) =>
+        foldDiacritics(g.title).startsWith(start) ||
+        foldDiacritics(g.originalTitle ?? '').startsWith(start);
+    results = [...results.where(begins), ...results.where((g) => !begins(g))];
     if (languages != null && languages.isNotEmpty) {
       results = results.where((g) => g.hasAnyLanguage(languages)).toList();
     }

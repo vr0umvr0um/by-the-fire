@@ -85,6 +85,16 @@ extension CatalogEdits on CatalogStore {
     return undo;
   }
 
+  /// Puts a category first among those of its kind.
+  Undo moveCategoryToTop(int sourceId, ContentKind kind, String externalId) {
+    final from = categories(
+      sourceId,
+      kind,
+      includeHidden: true,
+    ).indexWhere((c) => c.externalId == externalId);
+    return from <= 0 ? () {} : moveCategory(sourceId, kind, externalId, -from);
+  }
+
   /// Back to the provider's state: name, visibility, order, and the edits
   /// of the category's entries.
   Undo resetCategory(int sourceId, ContentKind kind, String externalId) {

@@ -54,7 +54,12 @@ class _TmdbSettingsTileState extends ConsumerState<TmdbSettingsTile> {
     if (status.running) {
       line = status.total == 0
           ? 'Recherche des titres à reconnaître…'
-          : 'Reconnaissance en cours : ${status.done} / ${status.total} '
+          : status.done < status.refreshing
+          // Works matched by an older version: one request each.
+          ? 'Mise à jour des fiches déjà reconnues : '
+                '${status.done} / ${status.refreshing}'
+          : 'Reconnaissance en cours : ${status.done - status.refreshing} / '
+                '${status.total - status.refreshing} '
                 '(${status.matched} trouvés)';
     } else if (!status.hasKey) {
       line =

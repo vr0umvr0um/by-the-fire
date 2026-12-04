@@ -233,6 +233,19 @@ class CatalogItem {
       s.isEmpty ? const {} : s.split(',').toSet();
 }
 
+/// Words naming the home country of a language in category names.
+const _homeWords = <String, List<String>>{
+  'fr': ['FRANCE', 'FRENCH', 'FRANCAIS'],
+  'en': ['UK', 'US', 'USA', 'ENGLISH'],
+  'de': ['GERMANY', 'GERMAN', 'DEUTSCH'],
+  'es': ['SPAIN', 'ESPANA', 'SPANISH'],
+  'it': ['ITALY', 'ITALIA', 'ITALIAN'],
+  'pt': ['PORTUGAL', 'PORTUGUESE'],
+  'nl': ['NETHERLANDS', 'DUTCH'],
+  'ar': ['ARABIC', 'ARAB'],
+  'tr': ['TURKEY', 'TURKISH'],
+};
+
 /// An item and its TMDB match. Filter with `i.` columns.
 const itemSelect =
     '''
@@ -291,6 +304,14 @@ extension CatalogBrowse on CatalogStore {
     final preferred = langs.isEmpty
         ? '0'
         : 'e.position IS NULL AND (${[for (final l in langs) "instr(',' || c.languages || ',', ',$l,') > 0"].join(' OR ')})';
+    // Among them, the language's own country first: "EU | FRANCE" before
+    // "AF | SENEGAL" (also French).
+    final homeTokens = {
+      for (final l in langs) ...[l.toUpperCase(), ...?_homeWords[l]],
+    };
+    final home = homeTokens.isEmpty
+        ? '0'
+        : '$preferred AND (${[for (final t in homeTokens) "(' ' || upper(c.name) || ' ') GLOB '*[^A-Z]$t[^A-Z]*'"].join(' OR ')})';
     return [
       for (final r in db.select(
         '''
@@ -309,7 +330,8 @@ extension CatalogBrowse on CatalogStore {
         AND e.kind = c.kind AND e.external_id = c.external_id
       WHERE c.source_id = ? AND c.kind = ?
         ${includeHidden ? '' : 'AND (e.hidden IS NULL OR e.hidden = 0)'}
-      ORDER BY CASE WHEN $preferred THEN 0 ELSE 1 END, p, c.id
+      ORDER BY CASE WHEN $home THEN 0 WHEN $preferred THEN 1 ELSE 2 END,
+        p, c.id
       ''',
         [sourceId, kind.name],
       ))

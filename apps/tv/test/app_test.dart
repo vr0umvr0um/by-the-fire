@@ -37,6 +37,11 @@ Future<CatalogStore> _storeWithChannels(
     ].join('\n'),
   );
   await M3uImporter(store: store, sourceId: id, location: file.path).run();
+  // Read with the current title rules: no refresh at start.
+  store.setSetting(
+    ImportController.rulesSettingKey(id),
+    '${TitleParser.rulesVersion}',
+  );
   await dir.delete(recursive: true);
   return store;
 }
@@ -223,7 +228,8 @@ void main() {
       expect(store.watchState(const WatchTarget.movie(27205)), isTrue);
       expect(find.text('Vu'), findsNWidgets(2));
 
-      await tester.pageBack();
+      // Escape goes back, as Back on a remote.
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
       expect(find.byIcon(Icons.check), findsOneWidget);
 

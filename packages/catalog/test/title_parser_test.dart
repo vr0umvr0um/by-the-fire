@@ -90,6 +90,9 @@ void main() {
     expect(isSeparatorName('FR: TF1'), isFalse);
     expect(isSeparatorName('*** Star ***'), isTrue);
     expect(isSeparatorName('M6+'), isFalse);
+    expect(isSeparatorName('✦✦✦| GENERAL FHD |✦✦✦'), isTrue);
+    expect(isSeparatorName('Account Information'), isTrue);
+    expect(isSeparatorName('Information TV'), isFalse);
     expect(isAdultCategory('XX | FOR ADULT'), isTrue);
     expect(isAdultCategory('FR | ADULTES'), isFalse);
     expect(isAdultCategory('EN | 18+'), isTrue);

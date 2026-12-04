@@ -12,10 +12,11 @@ sealed class TmdbEvent {
 }
 
 class TmdbProgressed extends TmdbEvent {
-  const TmdbProgressed(this.done, this.total, this.matched);
+  const TmdbProgressed(this.done, this.total, this.matched, this.refreshing);
   final int done;
   final int total;
   final int matched;
+  final int refreshing;
 }
 
 class TmdbFinished extends TmdbEvent {
@@ -51,7 +52,12 @@ class TmdbRunner {
     port.listen((message) {
       final m = message! as List;
       final event = switch (m[0]) {
-        'progress' => TmdbProgressed(m[1] as int, m[2] as int, m[3] as int),
+        'progress' => TmdbProgressed(
+          m[1] as int,
+          m[2] as int,
+          m[3] as int,
+          m[4] as int,
+        ),
         'finished' => TmdbFinished(m[1] as int, m[2] as int),
         _ => TmdbFailed(m[1] as String, badKey: m[2] as bool),
       };
@@ -97,7 +103,7 @@ class TmdbRunner {
         client: client,
         onProgress: (p) {
           total = p.total;
-          send.send(['progress', p.done, p.total, p.matched]);
+          send.send(['progress', p.done, p.total, p.matched, p.refreshing]);
         },
       );
       final matched = await matcher.run();

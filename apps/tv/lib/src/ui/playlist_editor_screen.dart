@@ -267,6 +267,8 @@ class _CategoryEditorState extends ConsumerState<_CategoryEditor> {
     final messenger = ScaffoldMessenger.maybeOf(context);
     void done(String message, Undo undo) =>
         applyEdit(ref, messenger, message, undo);
+    // Place among all the categories (hidden ones included), as moved.
+    final index = all.indexWhere((x) => x.externalId == c.externalId);
     // Every category with the same label: "AR | …", "[EN] …".
     final prefix = categoryPrefix(c.originalName ?? c.name);
     final family = prefix == null
@@ -338,18 +340,27 @@ class _CategoryEditorState extends ConsumerState<_CategoryEditor> {
           store.setCategoryHidden(source.id, kind, c.externalId, !c.hidden),
         ),
       ),
-      EditAction(Icons.arrow_upward, 'Monter', () {
-        done(
-          'Catégorie déplacée',
-          store.moveCategory(source.id, kind, c.externalId, -1),
-        );
-      }),
-      EditAction(Icons.arrow_downward, 'Descendre', () {
-        done(
-          'Catégorie déplacée',
-          store.moveCategory(source.id, kind, c.externalId, 1),
-        );
-      }),
+      if (index > 0) ...[
+        EditAction(Icons.vertical_align_top, 'Mettre en tête', () {
+          done(
+            'Catégorie mise en tête',
+            store.moveCategoryToTop(source.id, kind, c.externalId),
+          );
+        }),
+        EditAction(Icons.arrow_upward, 'Monter', () {
+          done(
+            'Catégorie déplacée',
+            store.moveCategory(source.id, kind, c.externalId, -1),
+          );
+        }),
+      ],
+      if (index < all.length - 1)
+        EditAction(Icons.arrow_downward, 'Descendre', () {
+          done(
+            'Catégorie déplacée',
+            store.moveCategory(source.id, kind, c.externalId, 1),
+          );
+        }),
       EditAction(Icons.restore, 'Rétablir l’original', () {
         done(
           '${c.originalName ?? c.name} rétablie',

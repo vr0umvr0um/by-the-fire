@@ -11,6 +11,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import '../data/guide.dart';
 import '../data/providers.dart';
 import '../platform/form_factor.dart';
+import 'fullscreen.dart';
 import 'live_screen.dart';
 import 'tracks_dialog.dart';
 
@@ -145,7 +146,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     _retryTimer?.cancel();
     _healthyTimer?.cancel();
     _digitsTimer?.cancel();
-    if (_fullscreen) defaultExitNativeFullscreen();
+    if (_fullscreen) setFullscreen(false);
     _player.dispose();
     super.dispose();
   }
@@ -254,10 +255,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
 
   Future<void> _toggleFullscreen() async {
     if (ref.read(formFactorProvider) != FormFactor.desktop) return;
-    _fullscreen = !_fullscreen;
-    await (_fullscreen
-        ? defaultEnterNativeFullscreen()
-        : defaultExitNativeFullscreen());
+    setState(() => _fullscreen = !_fullscreen);
+    await setFullscreen(_fullscreen);
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
@@ -321,6 +320,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   Widget build(BuildContext context) {
     // Touch and mouse need buttons; the remote has its own keys.
     final mobile = !ref.watch(formFactorProvider).isTv;
+    final desktop = ref.watch(formFactorProvider) == FormFactor.desktop;
     return Scaffold(
       backgroundColor: Colors.black,
       body: Focus(
@@ -386,6 +386,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                       onNext: () => _zap(1),
                       onTracks: _showTracks,
                       onClose: () => Navigator.of(context).maybePop(),
+                      fullscreen: _fullscreen,
+                      onFullscreen: desktop ? _toggleFullscreen : null,
                     ),
                   ),
                 ),
@@ -450,6 +452,8 @@ class _InfoOverlay extends StatelessWidget {
     required this.onNext,
     required this.onTracks,
     required this.onClose,
+    this.fullscreen = false,
+    this.onFullscreen,
   });
 
   final CatalogItem? item;
@@ -460,6 +464,10 @@ class _InfoOverlay extends StatelessWidget {
   final VoidCallback onNext;
   final VoidCallback onTracks;
   final VoidCallback onClose;
+  final bool fullscreen;
+
+  /// Null where the window cannot fill the screen (TV, phone).
+  final VoidCallback? onFullscreen;
 
   @override
   Widget build(BuildContext context) {
@@ -534,6 +542,16 @@ class _InfoOverlay extends StatelessWidget {
                   icon: const Icon(Icons.subtitles_outlined),
                   onPressed: onTracks,
                 ),
+                if (onFullscreen != null)
+                  IconButton(
+                    tooltip: fullscreen
+                        ? 'Quitter le plein écran'
+                        : 'Plein écran',
+                    icon: Icon(
+                      fullscreen ? Icons.fullscreen_exit : Icons.fullscreen,
+                    ),
+                    onPressed: onFullscreen,
+                  ),
               ],
             ),
           ),

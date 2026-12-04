@@ -38,10 +38,14 @@ class _GuideGridState extends ConsumerState<GuideGrid> {
   static const _step = Duration(hours: 2);
   static const _rowHeight = 64.0;
 
-  late DateTime _start = _halfHour(DateTime.now());
+  late DateTime _start = _startFor(DateTime.now());
 
   static DateTime _halfHour(DateTime t) =>
       DateTime(t.year, t.month, t.day, t.hour, t.minute < 30 ? 0 : 30);
+
+  /// At least half an hour before now: what is on air stays readable.
+  static DateTime _startFor(DateTime now) =>
+      _halfHour(now.subtract(const Duration(minutes: 30)));
 
   void _shift(Duration d) => setState(() => _start = _start.add(d));
 
@@ -77,7 +81,7 @@ class _GuideGridState extends ConsumerState<GuideGrid> {
                           Expanded(
                             child: TextButton(
                               onPressed: () => setState(
-                                () => _start = _halfHour(DateTime.now()),
+                                () => _start = _startFor(DateTime.now()),
                               ),
                               child: Text(
                                 _dayLabel(_start, now),
@@ -224,9 +228,10 @@ class _GuideRow extends StatelessWidget {
         cells.add(SizedBox(width: x(from) - x(cursor)));
       }
       final onAir = p.isOnAir(now);
+      final width = x(to) - x(from);
       cells.add(
         SizedBox(
-          width: x(to) - x(from),
+          width: width,
           child: Padding(
             padding: const EdgeInsets.all(2),
             child: FocusTile(
@@ -236,30 +241,38 @@ class _GuideRow extends StatelessWidget {
                   ? onPlay
                   : () => _showProgramme(context, p),
               onLongPress: () => _showProgramme(context, p),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    p.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: p.stop.isBefore(now) ? BtfColors.blush : null,
+              // Too narrow for a readable word: the tile alone (a long
+              // press shows the programme).
+              child: width < 48
+                  ? const SizedBox.expand()
+                  : Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          p.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: p.stop.isBefore(now)
+                                ? BtfColors.blush
+                                : null,
+                          ),
+                        ),
+                        if (width >= 64)
+                          Text(
+                            formatClock(p.start),
+                            maxLines: 1,
+                            overflow: TextOverflow.clip,
+                            softWrap: false,
+                            style: const TextStyle(
+                              color: BtfColors.blush,
+                              fontSize: 11,
+                            ),
+                          ),
+                      ],
                     ),
-                  ),
-                  Text(
-                    formatClock(p.start),
-                    maxLines: 1,
-                    overflow: TextOverflow.clip,
-                    style: const TextStyle(
-                      color: BtfColors.blush,
-                      fontSize: 11,
-                    ),
-                  ),
-                ],
-              ),
             ),
           ),
         ),
@@ -281,11 +294,27 @@ class _GuideRow extends StatelessWidget {
                   ChannelLogo(url: item.logo, size: 36),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: Text(
-                      item.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 13),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          item.title,
+                          maxLines: item.quality.isEmpty ? 2 : 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 13),
+                        ),
+                        // Two copies of a channel differ by their quality.
+                        if (item.quality.isNotEmpty)
+                          Text(
+                            item.quality.join(' · '),
+                            maxLines: 1,
+                            style: const TextStyle(
+                              color: BtfColors.blush,
+                              fontSize: 11,
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                 ],

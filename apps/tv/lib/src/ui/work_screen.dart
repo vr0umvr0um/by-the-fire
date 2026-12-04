@@ -138,7 +138,10 @@ class _WorkScreenState extends ConsumerState<WorkScreen> {
       compact: mobile,
     );
     return Scaffold(
-      appBar: AppBar(title: Text(lead.title)),
+      // The same title as the header: TMDB's, in the user's language.
+      appBar: AppBar(
+        title: Text(lead.renamed ? lead.title : lead.tmdb?.title ?? lead.title),
+      ),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [header, const SizedBox(height: 24), ?body],
@@ -495,6 +498,30 @@ class _VersionTile extends StatelessWidget {
   }
 }
 
+/// Languages, subtitles and quality of a version, and its category.
+class _VersionLabel extends StatelessWidget {
+  const _VersionLabel({required this.item, required this.category});
+
+  final CatalogItem item;
+  final String? category;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Wrap(children: [...itemTags(item)]),
+      if (category case final c?)
+        Text(
+          c,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(color: BtfColors.blush, fontSize: 12),
+        ),
+    ],
+  );
+}
+
 /// Xtream series: choice of version, then seasons and episodes, loaded from
 /// the provider when the page opens.
 class _XtreamSeries extends ConsumerWidget {
@@ -527,42 +554,54 @@ class _XtreamSeries extends ConsumerWidget {
       _SectionTitle(
         versions.length == 1 ? 'Version' : '${versions.length} versions',
       ),
-      for (final (i, v) in versions.indexed)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 6),
-          child: FocusTile(
-            autofocus: i == version,
-            selected: i == version,
-            onTap: () => onVersion(i),
-            child: Row(
-              children: [
-                Icon(
-                  i == version
-                      ? Icons.radio_button_checked
-                      : Icons.radio_button_unchecked,
-                  color: BtfColors.rose,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Wrap(children: [...itemTags(v)]),
-                      if (categories[v.categoryExternalId] case final c?)
-                        Text(
-                          c,
-                          style: const TextStyle(
-                            color: BtfColors.blush,
-                            fontSize: 12,
-                          ),
-                        ),
-                    ],
+      // Many versions: side by side, so that the episodes stay in sight.
+      if (versions.length > 3)
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final (i, v) in versions.indexed)
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 260),
+                child: FocusTile(
+                  autofocus: i == version,
+                  selected: i == version,
+                  onTap: () => onVersion(i),
+                  child: _VersionLabel(
+                    item: v,
+                    category: categories[v.categoryExternalId],
                   ),
                 ),
-              ],
+              ),
+          ],
+        )
+      else
+        for (final (i, v) in versions.indexed)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: FocusTile(
+              autofocus: i == version,
+              selected: i == version,
+              onTap: () => onVersion(i),
+              child: Row(
+                children: [
+                  Icon(
+                    i == version
+                        ? Icons.radio_button_checked
+                        : Icons.radio_button_unchecked,
+                    color: BtfColors.rose,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _VersionLabel(
+                      item: v,
+                      category: categories[v.categoryExternalId],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
       const SizedBox(height: 20),
     ];
     switch (details) {

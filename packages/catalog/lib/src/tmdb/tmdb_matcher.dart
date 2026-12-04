@@ -33,10 +33,19 @@ class TmdbQuery {
 }
 
 class TmdbMatchProgress {
-  const TmdbMatchProgress(this.done, this.total, this.matched);
+  const TmdbMatchProgress(
+    this.done,
+    this.total,
+    this.matched, {
+    this.refreshing = 0,
+  });
   final int done;
   final int total;
   final int matched;
+
+  /// The first [refreshing] of [total] are works already matched whose
+  /// language and English title are completed (nothing new is found).
+  final int refreshing;
 }
 
 /// Finds the TMDB entry of every movie and series of the catalog, in the
@@ -117,6 +126,7 @@ class TmdbMatcher {
     final queue = Queue.of(pending(limit: limit));
     final languages = Queue.of(limit == null ? pendingLanguages() : const []);
     final total = queue.length + languages.length;
+    final refreshing = languages.length;
     var done = 0, matched = 0;
     final batch = <(TmdbQuery, TmdbCandidate?)>[];
     final interval = Duration(microseconds: 1000000 ~/ requestsPerSecond);
@@ -134,7 +144,9 @@ class TmdbMatcher {
       if (batch.isEmpty) return;
       _save(batch);
       batch.clear();
-      onProgress?.call(TmdbMatchProgress(done, total, matched));
+      onProgress?.call(
+        TmdbMatchProgress(done, total, matched, refreshing: refreshing),
+      );
     }
 
     Future<void> worker() async {
@@ -162,7 +174,9 @@ class TmdbMatcher {
       if (englishBatch.isEmpty) return;
       _saveLanguages(englishBatch);
       englishBatch.clear();
-      onProgress?.call(TmdbMatchProgress(done, total, matched));
+      onProgress?.call(
+        TmdbMatchProgress(done, total, matched, refreshing: refreshing),
+      );
     }
 
     Future<void> languageWorker() async {
@@ -206,10 +220,13 @@ class TmdbMatcher {
     final db = store.db;
     db.execute('BEGIN');
     try {
+      // EXISTS, not IN (SELECT …): the kind is checked on the rows of this
+      // id only, through the group key index, instead of listing every item
+      // (2 s per row on a big catalog, the database locked meanwhile).
       final update = db.prepare('''
         UPDATE tmdb_matches SET original_language = ?, english_title = ?
-        WHERE tmdb_id = ? AND group_key IN
-          (SELECT group_key FROM items WHERE (kind = 'movie') = ?)
+        WHERE tmdb_id = ? AND EXISTS (SELECT 1 FROM items i
+          WHERE i.group_key = tmdb_matches.group_key AND (i.kind = 'movie') = ?)
       ''');
       for (final (id, kind, c) in results) {
         update.execute([
