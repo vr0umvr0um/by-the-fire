@@ -53,7 +53,28 @@ jobs:
           VERSION: ${{ needs.meta.outputs.version }}
         run: |
           previous=$(git tag --list 'tracker-v*' --sort=-v:refname | grep -vx "$GITHUB_REF_NAME" | head -n 1 || true)
-          args=(--title "By The Fire Tracker $VERSION" --generate-notes --verify-tag)
-          [ -n "$previous" ] && args+=(--notes-start-tag "$previous")
+          # The messages of the commits of this version, in French.
+          range="$GITHUB_REF_NAME"
+          [ -n "$previous" ] && range="$previous..$GITHUB_REF_NAME"
+          git log --reverse --format='### %s%n%n%b' "$range" -- apps/tracker packages             | grep -v '^Co-Authored-By:' > notes.md
+          [ -s notes.md ] || echo "Corrections et améliorations." > notes.md
+          args=(--title "By The Fire Tracker $VERSION" --notes-file notes.md --verify-tag)
+          [[ "$VERSION" == *-* ]] && args+=(--prerelease)
+          gh release create "$GITHUB_REF_NAME" "${args[@]}" dist/*
+
+      - name: Publish in the public releases repository
+        # The code is private; the files to install are public there, and
+        # the apps look for their updates there. RELEASES_TOKEN: a token
+        # allowed to write the contents of that repository only.
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Secret RELEASES_TOKEN missing"
+            exit 1
+          fi
+          args=(--repo vr0umvr0um/by-the-fire-releases --target main
+                --title "By The Fire Tracker $VERSION" --notes-file notes.md)
           [[ "$VERSION" == *-* ]] && args+=(--prerelease)
           gh release create "$GITHUB_REF_NAME" "${args[@]}" dist/*
