@@ -1,4 +1,3 @@
-import 'package:btf_catalog/btf_catalog.dart';
 import 'package:btf_ui/btf_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,7 +7,9 @@ import '../update/update_controller.dart';
 import '../update/update_ui.dart';
 import 'add_source_screen.dart';
 import 'live_screen.dart';
+import 'search_screen.dart';
 import 'settings_screen.dart';
+import 'works_screen.dart';
 
 /// Main screen: side rail on TV and Windows, bottom bar on phones.
 class HomeScreen extends ConsumerStatefulWidget {
@@ -25,6 +26,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     (Icons.live_tv_outlined, Icons.live_tv, 'Direct'),
     (Icons.movie_outlined, Icons.movie, 'Films'),
     (Icons.video_library_outlined, Icons.video_library, 'Séries'),
+    (Icons.search, Icons.search, 'Recherche'),
     (Icons.settings_outlined, Icons.settings, 'Réglages'),
   ];
 
@@ -43,8 +45,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     if (ref.watch(sourcesProvider).isEmpty) return const _Welcome();
     final body = switch (_tab) {
       0 => const LiveScreen(),
-      1 => const _Coming(kind: ContentKind.movie),
-      2 => const _Coming(kind: ContentKind.series),
+      1 => const WorksScreen(series: false),
+      2 => const WorksScreen(series: true),
+      3 => const SearchScreen(),
       _ => const SettingsScreen(),
     };
     if (ref.watch(formFactorProvider).isMobile) {
@@ -135,31 +138,6 @@ class _Welcome extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-/// Movies and series arrive with step 3 (posters, TMDB, versions).
-class _Coming extends ConsumerWidget {
-  const _Coming({required this.kind});
-
-  final ContentKind kind;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    ref.watch(catalogRevisionProvider);
-    final source = ref.watch(activeSourceProvider);
-    final count = source == null
-        ? 0
-        : ref
-              .watch(catalogStoreProvider)
-              .count(sourceId: source.id, kind: kind);
-    return Center(
-      child: Text(
-        '$count ${kindLabel(kind).toLowerCase()} importés.\n'
-        'Les affiches et les fiches arrivent à la prochaine version.',
-        textAlign: TextAlign.center,
       ),
     );
   }

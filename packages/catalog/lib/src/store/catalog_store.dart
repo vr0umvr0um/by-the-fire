@@ -21,7 +21,7 @@ class CatalogStore {
 
   final Database db;
 
-  static const schemaVersion = 1;
+  static const schemaVersion = 2;
 
   void _configure() {
     // The UI and the import isolate each hold a connection: wait for the
@@ -39,7 +39,18 @@ class CatalogStore {
     if (version >= schemaVersion) return;
     db.execute('BEGIN');
     try {
-      db.execute('''
+      if (version < 1) _createV1();
+      if (version < 2) _createV2();
+      db.execute('PRAGMA user_version = $schemaVersion');
+      db.execute('COMMIT');
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
+  void _createV1() {
+    db.execute('''
         CREATE TABLE IF NOT EXISTS sources (
           id INTEGER PRIMARY KEY,
           kind TEXT NOT NULL,
@@ -102,12 +113,35 @@ class CatalogStore {
           tokenize = 'trigram remove_diacritics 1'
         );
       ''');
-      db.execute('PRAGMA user_version = $schemaVersion');
-      db.execute('COMMIT');
-    } catch (_) {
-      db.execute('ROLLBACK');
-      rethrow;
-    }
+  }
+
+  /// Works, playback progress and favorites.
+  void _createV2() {
+    db.execute('''
+      CREATE INDEX IF NOT EXISTS items_works
+        ON items (source_id, kind, group_key, position);
+      CREATE TABLE IF NOT EXISTS progress (
+        source_id INTEGER NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+        kind TEXT NOT NULL,
+        external_id TEXT NOT NULL,
+        group_key TEXT NOT NULL,
+        label TEXT,
+        parent_id TEXT,
+        position_ms INTEGER NOT NULL,
+        duration_ms INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (source_id, kind, external_id)
+      );
+      CREATE INDEX IF NOT EXISTS progress_recent
+        ON progress (source_id, updated_at);
+      CREATE TABLE IF NOT EXISTS favorites (
+        source_id INTEGER NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+        kind TEXT NOT NULL,
+        key TEXT NOT NULL,
+        added_at INTEGER NOT NULL,
+        PRIMARY KEY (source_id, kind, key)
+      );
+    ''');
   }
 
   /// Adds a source and returns its id.

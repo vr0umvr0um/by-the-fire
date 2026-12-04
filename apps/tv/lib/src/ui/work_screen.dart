@@ -1,0 +1,653 @@
+import 'package:btf_catalog/btf_catalog.dart';
+import 'package:btf_ui/btf_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../data/providers.dart';
+import 'focus_tile.dart';
+import 'live_screen.dart';
+import 'vod_player_screen.dart';
+import 'works_screen.dart';
+
+/// Detail of a movie or a series: every version (language, quality), and
+/// for a series its seasons and episodes.
+class WorkScreen extends ConsumerStatefulWidget {
+  const WorkScreen({super.key, required this.item});
+
+  /// Any version of the work.
+  final CatalogItem item;
+
+  @override
+  ConsumerState<WorkScreen> createState() => _WorkScreenState();
+}
+
+class _WorkScreenState extends ConsumerState<WorkScreen> {
+  /// Selected version of an Xtream series.
+  int _version = 0;
+  int? _season;
+
+  CatalogItem get _item => widget.item;
+
+  @override
+  Widget build(BuildContext context) {
+    ref.watch(userDataRevisionProvider);
+    final store = ref.watch(catalogStoreProvider);
+    final sources = ref.watch(sourcesProvider);
+    final source = sources.where((s) => s.id == _item.sourceId).firstOrNull;
+    final versions = orderVersions(
+      store.versions(_item.sourceId, _item.kind, _item.groupKey),
+      ref.watch(preferredLanguagesProvider),
+    );
+    if (source == null || versions.isEmpty) {
+      return Scaffold(
+        appBar: AppBar(),
+        body: const Center(child: Text('Ce titre n’est plus disponible.')),
+      );
+    }
+    final categories = store.categoryNames(_item.sourceId, _item.kind);
+    final xtream = source.kind == SourceKind.xtream;
+    final lead = versions.first;
+    final favorite = store.isFavorite(
+      _item.sourceId,
+      _item.kind,
+      _item.groupKey,
+    );
+
+    final ({String? plot, String? original, String? genre, double? rating})
+    info;
+    Widget? body;
+    switch (_item.kind) {
+      case ContentKind.movie:
+        final details = xtream
+            ? ref
+                  .watch(movieDetailsProvider((source.id, lead.externalId)))
+                  .value
+            : null;
+        info = (
+          plot: details?.plot,
+          original: details?.originalTitle,
+          genre: details?.genre,
+          rating: details?.rating ?? lead.rating,
+        );
+        body = _MovieVersions(versions: versions, categories: categories);
+      case ContentKind.series:
+        final version = versions[_version.clamp(0, versions.length - 1)];
+        final details = ref.watch(
+          seriesDetailsProvider((source.id, version.externalId)),
+        );
+        info = (
+          plot: details.value?.plot,
+          original: null,
+          genre: details.value?.genre,
+          rating: details.value?.rating ?? lead.rating,
+        );
+        body = _XtreamSeries(
+          versions: versions,
+          categories: categories,
+          version: _version,
+          onVersion: (v) => setState(() {
+            _version = v;
+            _season = null;
+          }),
+          details: details,
+          season: _season,
+          onSeason: (s) => setState(() => _season = s),
+        );
+      case ContentKind.episode:
+        info = (plot: null, original: null, genre: null, rating: null);
+        body = _M3uEpisodes(versions: versions);
+      case ContentKind.live:
+        info = (plot: null, original: null, genre: null, rating: null);
+    }
+
+    final mobile = ref.watch(formFactorProvider).isMobile;
+    final header = _Header(
+      item: lead,
+      original: info.original,
+      genre: info.genre,
+      rating: info.rating,
+      plot: info.plot,
+      favorite: favorite,
+      onFavorite: () {
+        store.setFavorite(
+          _item.sourceId,
+          _item.kind,
+          _item.groupKey,
+          !favorite,
+        );
+        ref.read(userDataRevisionProvider.notifier).bump();
+      },
+      compact: mobile,
+    );
+    return Scaffold(
+      appBar: AppBar(title: Text(lead.title)),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [header, const SizedBox(height: 24), ?body],
+      ),
+    );
+  }
+}
+
+class _Header extends StatelessWidget {
+  const _Header({
+    required this.item,
+    required this.favorite,
+    required this.onFavorite,
+    required this.compact,
+    this.original,
+    this.genre,
+    this.rating,
+    this.plot,
+  });
+
+  final CatalogItem item;
+  final String? original;
+  final String? genre;
+  final double? rating;
+  final String? plot;
+  final bool favorite;
+  final VoidCallback onFavorite;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final facts = [
+      if (item.year != null) '${item.year}',
+      ?genre,
+      if (rating != null && rating! > 0) '★ ${rating!.toStringAsFixed(1)}',
+    ].join(' · ');
+    final text = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(item.title, style: Theme.of(context).textTheme.headlineSmall),
+        if (original != null &&
+            normalizeTitle(original!) != normalizeTitle(item.title))
+          Text(
+            original!,
+            style: const TextStyle(
+              color: BtfColors.smoke,
+              fontStyle: FontStyle.italic,
+            ),
+          ),
+        if (facts.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(facts, style: const TextStyle(color: BtfColors.smoke)),
+        ],
+        if (plot != null) ...[
+          const SizedBox(height: 12),
+          Text(plot!, maxLines: 8, overflow: TextOverflow.ellipsis),
+        ],
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          icon: Icon(
+            favorite ? Icons.star : Icons.star_border,
+            color: favorite ? BtfColors.ember : null,
+          ),
+          label: Text(favorite ? 'Dans mes favoris' : 'Ajouter aux favoris'),
+          onPressed: onFavorite,
+        ),
+      ],
+    );
+    final poster = SizedBox(
+      width: compact ? 110 : 200,
+      child: AspectRatio(
+        aspectRatio: 2 / 3,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(8),
+          child: Poster(url: item.logo, title: item.title),
+        ),
+      ),
+    );
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        poster,
+        const SizedBox(width: 20),
+        Expanded(child: text),
+      ],
+    );
+  }
+}
+
+class _SectionTitle extends StatelessWidget {
+  const _SectionTitle(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Text(text, style: Theme.of(context).textTheme.titleMedium),
+  );
+}
+
+/// One line per version of a movie; the first one has the focus.
+class _MovieVersions extends ConsumerWidget {
+  const _MovieVersions({required this.versions, required this.categories});
+
+  final List<CatalogItem> versions;
+  final Map<String, String> categories;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final store = ref.watch(catalogStoreProvider);
+    final saved = store.progressOfWork(
+      versions.first.sourceId,
+      versions.first.groupKey,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _SectionTitle(
+          versions.length == 1 ? 'Version' : '${versions.length} versions',
+        ),
+        for (final (i, v) in versions.indexed)
+          _VersionTile(
+            item: v,
+            category: categories[v.categoryExternalId],
+            progress: saved[v.externalId],
+            autofocus: i == 0,
+            onPlay: (resume) => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => VodPlayerScreen(
+                  queue: [
+                    VodEntry(
+                      sourceId: v.sourceId,
+                      kind: ContentKind.movie,
+                      externalId: v.externalId,
+                      groupKey: v.groupKey,
+                      title: v.title,
+                      subtitle: _versionLabel(v),
+                      container: v.container,
+                      url: v.url,
+                    ),
+                  ],
+                  index: 0,
+                  resume: resume,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+String _versionLabel(CatalogItem v) => [
+  for (final l in v.audio) l == multiLanguage ? 'MULTI' : l.toUpperCase(),
+  for (final l in v.subtitles) 'ST ${l.toUpperCase()}',
+  ...v.quality,
+].join(' ');
+
+class _VersionTile extends StatelessWidget {
+  const _VersionTile({
+    required this.item,
+    required this.onPlay,
+    this.category,
+    this.progress,
+    this.autofocus = false,
+  });
+
+  final CatalogItem item;
+  final String? category;
+  final PlaybackProgress? progress;
+  final bool autofocus;
+
+  /// Called with true to resume where it was left.
+  final ValueChanged<bool> onPlay;
+
+  @override
+  Widget build(BuildContext context) {
+    final resumable = progress?.resumable ?? false;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: FocusTile(
+              autofocus: autofocus,
+              onTap: () => onPlay(true),
+              child: Row(
+                children: [
+                  const Icon(Icons.play_arrow, color: BtfColors.ember),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Wrap(children: [...itemTags(item)]),
+                        if (category != null)
+                          Text(
+                            category!,
+                            style: const TextStyle(
+                              color: BtfColors.smoke,
+                              fontSize: 12,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (resumable)
+                    Text(
+                      'Reprendre à ${formatDuration(progress!.position)}',
+                      style: const TextStyle(color: BtfColors.ember),
+                    )
+                  else if (progress?.finished ?? false)
+                    const Text('Vu', style: TextStyle(color: BtfColors.smoke)),
+                ],
+              ),
+            ),
+          ),
+          if (resumable) ...[
+            const SizedBox(width: 8),
+            TextButton(
+              onPressed: () => onPlay(false),
+              child: const Text('Depuis le début'),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Xtream series: choice of version, then seasons and episodes, loaded from
+/// the provider when the page opens.
+class _XtreamSeries extends ConsumerWidget {
+  const _XtreamSeries({
+    required this.versions,
+    required this.categories,
+    required this.version,
+    required this.onVersion,
+    required this.details,
+    required this.season,
+    required this.onSeason,
+  });
+
+  final List<CatalogItem> versions;
+  final Map<String, String> categories;
+  final int version;
+  final ValueChanged<int> onVersion;
+  final AsyncValue<SeriesDetails?> details;
+  final int? season;
+  final ValueChanged<int> onSeason;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final current = versions[version.clamp(0, versions.length - 1)];
+    final children = <Widget>[
+      if (versions.length > 1) ...[
+        _SectionTitle('${versions.length} versions'),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final (i, v) in versions.indexed)
+              _Chip(
+                label: [
+                  _versionLabel(v),
+                  ?categories[v.categoryExternalId],
+                ].where((s) => s.isNotEmpty).join(' · '),
+                selected: i == version,
+                autofocus: i == version,
+                onTap: () => onVersion(i),
+              ),
+          ],
+        ),
+        const SizedBox(height: 20),
+      ],
+    ];
+    switch (details) {
+      case AsyncData(value: final d?) when d.seasons.isNotEmpty:
+        final seasons = d.seasons.keys.toList();
+        final store = ref.watch(catalogStoreProvider);
+        final saved = store.progressOfWork(current.sourceId, current.groupKey);
+        // Default season: the one of the last episode watched.
+        final lastWatched = saved.values
+            .where((p) => p.parentId == current.externalId)
+            .fold<PlaybackProgress?>(
+              null,
+              (a, b) => a == null || b.updatedAt.isAfter(a.updatedAt) ? b : a,
+            );
+        final shown =
+            season ??
+            seasons.firstWhere(
+              (s) => d.seasons[s]!.any((e) => e.id == lastWatched?.externalId),
+              orElse: () => seasons.first,
+            );
+        final queue = [
+          for (final s in seasons)
+            for (final e in d.seasons[s]!)
+              VodEntry(
+                sourceId: current.sourceId,
+                kind: ContentKind.episode,
+                externalId: e.id,
+                groupKey: current.groupKey,
+                title: current.title,
+                subtitle: '${e.code} · ${e.title}',
+                container: e.container,
+                parentId: current.externalId,
+              ),
+        ];
+        children.addAll([
+          if (seasons.length > 1) ...[
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final s in seasons)
+                  _Chip(
+                    label: 'Saison $s',
+                    selected: s == shown,
+                    autofocus: versions.length == 1 && s == shown,
+                    onTap: () => onSeason(s),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 16),
+          ],
+          for (final (i, e) in d.seasons[shown]!.indexed)
+            _EpisodeTile(
+              code: e.code,
+              title: e.title,
+              plot: e.plot,
+              image: e.image,
+              progress: saved[e.id],
+              autofocus:
+                  versions.length == 1 &&
+                  seasons.length == 1 &&
+                  (lastWatched == null
+                      ? i == 0
+                      : e.id == lastWatched.externalId),
+              onPlay: (resume) => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => VodPlayerScreen(
+                    queue: queue,
+                    index: queue.indexWhere((q) => q.externalId == e.id),
+                    resume: resume,
+                  ),
+                ),
+              ),
+            ),
+        ]);
+      case AsyncData():
+        children.add(const Text('Aucun épisode chez le fournisseur.'));
+      case AsyncError(:final error):
+        children.add(
+          Text(
+            'Épisodes indisponibles : $error',
+            style: const TextStyle(color: Colors.redAccent),
+          ),
+        );
+      default:
+        children.add(const Center(child: CircularProgressIndicator()));
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
+    );
+  }
+}
+
+/// M3U series: the episodes are catalog entries, every version listed.
+class _M3uEpisodes extends ConsumerWidget {
+  const _M3uEpisodes({required this.versions});
+
+  final List<CatalogItem> versions;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final episodes = [...versions]
+      ..sort((a, b) {
+        final s = (a.season ?? 0).compareTo(b.season ?? 0);
+        if (s != 0) return s;
+        return (a.episode ?? 0).compareTo(b.episode ?? 0);
+      });
+    final store = ref.watch(catalogStoreProvider);
+    final saved = store.progressOfWork(
+      versions.first.sourceId,
+      versions.first.groupKey,
+    );
+    String code(CatalogItem e) =>
+        'S${(e.season ?? 0).toString().padLeft(2, '0')}'
+        'E${(e.episode ?? 0).toString().padLeft(2, '0')}';
+    final queue = [
+      for (final e in episodes)
+        VodEntry(
+          sourceId: e.sourceId,
+          kind: ContentKind.episode,
+          externalId: e.externalId,
+          groupKey: e.groupKey,
+          title: e.title,
+          subtitle: '${code(e)} · ${_versionLabel(e)}',
+          url: e.url,
+        ),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _SectionTitle('${episodes.length} épisodes'),
+        for (final (i, e) in episodes.indexed)
+          _EpisodeTile(
+            code: code(e),
+            title: _versionLabel(e),
+            progress: saved[e.externalId],
+            autofocus: i == 0,
+            onPlay: (resume) => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) =>
+                    VodPlayerScreen(queue: queue, index: i, resume: resume),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _EpisodeTile extends StatelessWidget {
+  const _EpisodeTile({
+    required this.code,
+    required this.title,
+    required this.onPlay,
+    this.plot,
+    this.image,
+    this.progress,
+    this.autofocus = false,
+  });
+
+  final String code;
+  final String title;
+  final String? plot;
+  final String? image;
+  final PlaybackProgress? progress;
+  final bool autofocus;
+  final ValueChanged<bool> onPlay;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = progress;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: FocusTile(
+        autofocus: autofocus,
+        onTap: () => onPlay(true),
+        onLongPress: () => onPlay(false),
+        child: Row(
+          children: [
+            if (image != null)
+              Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: SizedBox(
+                  width: 120,
+                  height: 68,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: Poster(url: image, title: code),
+                  ),
+                ),
+              ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '$code · $title',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (plot != null)
+                    Text(
+                      plot!,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: BtfColors.smoke,
+                        fontSize: 12,
+                      ),
+                    ),
+                  if (p != null) ...[
+                    const SizedBox(height: 4),
+                    LinearProgressIndicator(
+                      value: p.fraction,
+                      minHeight: 3,
+                      color: p.finished ? BtfColors.smoke : BtfColors.ember,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (p != null && p.finished)
+              const Padding(
+                padding: EdgeInsets.only(left: 12),
+                child: Icon(Icons.check, color: BtfColors.smoke),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Chip extends StatelessWidget {
+  const _Chip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.autofocus = false,
+  });
+
+  final String label;
+  final bool selected;
+  final bool autofocus;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => FocusTile(
+    autofocus: autofocus,
+    selected: selected,
+    onTap: onTap,
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+    child: Text(label),
+  );
+}

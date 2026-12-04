@@ -1,0 +1,297 @@
+import 'package:btf_catalog/btf_catalog.dart';
+import 'package:btf_ui/btf_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../data/providers.dart';
+import 'category_browser.dart';
+import 'focus_tile.dart';
+import 'work_screen.dart';
+
+/// Films or Séries tab: categories, then a grid of posters, one per work.
+class WorksScreen extends ConsumerWidget {
+  const WorksScreen({super.key, required this.series});
+
+  /// Séries tab (Xtream series or M3U episodes) rather than Films.
+  final bool series;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final source = ref.watch(activeSourceProvider);
+    ref.watch(catalogRevisionProvider);
+    ref.watch(userDataRevisionProvider);
+    if (source == null) return const SizedBox.shrink();
+    final kind = series ? seriesKindOf(source) : ContentKind.movie;
+    final store = ref.watch(catalogStoreProvider);
+    if (store.count(sourceId: source.id, kind: kind) == 0) {
+      final running =
+          ref.watch(importControllerProvider)[source.id]?.running ?? false;
+      return Center(
+        child: Text(
+          running
+              ? 'Chargement…'
+              : series
+              ? 'Aucune série dans cette source.'
+              : 'Aucun film dans cette source.',
+        ),
+      );
+    }
+    final progressKind = series ? ContentKind.episode : ContentKind.movie;
+    final started = store
+        .continueWatching(source.id)
+        .where((p) => p.kind == progressKind)
+        .length;
+    final favorites = store.favoriteWorkIds(source.id, kind).length;
+    return CategoryBrowser(
+      categories: [
+        if (started > 0)
+          BrowseCategory(
+            continueKey,
+            'En cours',
+            count: started,
+            icon: Icons.play_circle_outline,
+          ),
+        if (favorites > 0)
+          BrowseCategory(
+            favoritesKey,
+            'Favoris',
+            count: favorites,
+            icon: Icons.star,
+          ),
+        BrowseCategory(allKey, series ? 'Toutes les séries' : 'Tous les films'),
+        for (final c in store.categories(source.id, kind))
+          BrowseCategory(c.externalId, c.name, count: c.itemCount),
+      ],
+      builder: (context, c) =>
+          _WorkList(sourceId: source.id, kind: kind, category: c),
+    );
+  }
+}
+
+class _WorkList extends ConsumerWidget {
+  const _WorkList({
+    required this.sourceId,
+    required this.kind,
+    required this.category,
+  });
+
+  final int sourceId;
+  final ContentKind kind;
+  final BrowseCategory category;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final store = ref.watch(catalogStoreProvider);
+    switch (category.key) {
+      case continueKey:
+        ref.watch(userDataRevisionProvider);
+        final progressKind = kind == ContentKind.movie
+            ? ContentKind.movie
+            : ContentKind.episode;
+        final entries = [
+          for (final p in store.continueWatching(sourceId))
+            if (p.kind == progressKind)
+              if (store.versions(sourceId, kind, p.groupKey).firstOrNull
+                  case final item?)
+                (item, p.fraction),
+        ];
+        return PosterGrid(
+          count: entries.length,
+          itemAt: (i) => entries[i].$1,
+          progressAt: (i) => entries[i].$2,
+        );
+      case favoritesKey:
+        ref.watch(userDataRevisionProvider);
+        return _PagedGrid(store, store.favoriteWorkIds(sourceId, kind));
+    }
+    final ids = ref.watch(
+      workIdsProvider((sourceId, kind, category.categoryId)),
+    );
+    return switch (ids) {
+      AsyncData(:final value) => _PagedGrid(store, value),
+      AsyncError(:final error) => Center(child: Text('Erreur : $error')),
+      _ => const Center(child: CircularProgressIndicator()),
+    };
+  }
+}
+
+/// Grid over a list of work ids; posters are read 60 at a time.
+class _PagedGrid extends StatefulWidget {
+  const _PagedGrid(this.store, this.ids);
+
+  final CatalogStore store;
+  final List<int> ids;
+
+  @override
+  State<_PagedGrid> createState() => _PagedGridState();
+}
+
+class _PagedGridState extends State<_PagedGrid> {
+  static const _page = 60;
+  final _pages = <int, List<CatalogItem>>{};
+
+  @override
+  void didUpdateWidget(_PagedGrid old) {
+    super.didUpdateWidget(old);
+    if (old.ids != widget.ids) _pages.clear();
+  }
+
+  CatalogItem? _itemAt(int i) {
+    final page = _pages.putIfAbsent(i ~/ _page, () {
+      final start = i ~/ _page * _page;
+      final end = (start + _page).clamp(0, widget.ids.length);
+      return widget.store.itemsByIds(widget.ids.sublist(start, end));
+    });
+    final j = i % _page;
+    return j < page.length ? page[j] : null;
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      PosterGrid(count: widget.ids.length, itemAt: _itemAt);
+}
+
+/// Posters with the title in small type below.
+class PosterGrid extends ConsumerWidget {
+  const PosterGrid({
+    super.key,
+    required this.count,
+    required this.itemAt,
+    this.progressAt,
+  });
+
+  final int count;
+  final CatalogItem? Function(int index) itemAt;
+  final double? Function(int index)? progressAt;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (count == 0) {
+      return const Center(child: Text('Rien ici pour l’instant.'));
+    }
+    final mobile = ref.watch(formFactorProvider).isMobile;
+    final width = mobile ? 120.0 : 170.0;
+    return GridView.builder(
+      padding: const EdgeInsets.all(12),
+      gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+        maxCrossAxisExtent: width,
+        mainAxisExtent: width * 1.5 + 48,
+        crossAxisSpacing: 8,
+        mainAxisSpacing: 8,
+      ),
+      itemCount: count,
+      itemBuilder: (context, i) {
+        final item = itemAt(i);
+        if (item == null) return const SizedBox.shrink();
+        return PosterTile(
+          item: item,
+          progress: progressAt?.call(i),
+          autofocus: i == 0 && !mobile,
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => WorkScreen(item: item)),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class PosterTile extends StatelessWidget {
+  const PosterTile({
+    super.key,
+    required this.item,
+    required this.onTap,
+    this.progress,
+    this.autofocus = false,
+  });
+
+  final CatalogItem item;
+  final VoidCallback onTap;
+  final double? progress;
+  final bool autofocus;
+
+  @override
+  Widget build(BuildContext context) {
+    return FocusTile(
+      autofocus: autofocus,
+      padding: const EdgeInsets.all(4),
+      onTap: onTap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Poster(url: item.logo, title: item.title),
+                  if (progress != null)
+                    Align(
+                      alignment: Alignment.bottomCenter,
+                      child: LinearProgressIndicator(
+                        value: progress,
+                        minHeight: 4,
+                        color: BtfColors.ember,
+                        backgroundColor: Colors.black54,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            item.title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 12, height: 1.2),
+          ),
+          if (item.year != null)
+            Text(
+              '${item.year}',
+              style: const TextStyle(fontSize: 11, color: BtfColors.smoke),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A poster, or the title on a plain card when there is none.
+class Poster extends StatelessWidget {
+  const Poster({super.key, required this.url, required this.title});
+
+  final String? url;
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    final fallback = ColoredBox(
+      color: BtfColors.hearth,
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Text(
+            title,
+            textAlign: TextAlign.center,
+            maxLines: 4,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: BtfColors.smoke),
+          ),
+        ),
+      ),
+    );
+    if (url == null || url!.isEmpty) return fallback;
+    return LayoutBuilder(
+      builder: (context, box) => Image.network(
+        url!,
+        fit: BoxFit.cover,
+        cacheWidth: (box.maxWidth * MediaQuery.devicePixelRatioOf(context))
+            .round()
+            .clamp(1, 600),
+        errorBuilder: (_, _, _) => fallback,
+      ),
+    );
+  }
+}

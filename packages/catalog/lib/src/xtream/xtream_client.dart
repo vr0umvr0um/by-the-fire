@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import '../model.dart';
 import 'json_array_splitter.dart';
+import 'xtream_details.dart';
 
 /// Xtream Codes account. The password is only used to build requests; it is
 /// never written to the catalog database.
@@ -126,14 +127,16 @@ class XtreamClient {
     ..idleTimeout = const Duration(seconds: 30)
     ..autoUncompress = true;
 
-  Uri _api([String? action]) => credentials.server.replace(
-    pathSegments: [...credentials.server.pathSegments, 'player_api.php'],
-    queryParameters: {
-      'username': credentials.username,
-      'password': credentials.password,
-      'action': ?action,
-    },
-  );
+  Uri _api([String? action, Map<String, String> extra = const {}]) =>
+      credentials.server.replace(
+        pathSegments: [...credentials.server.pathSegments, 'player_api.php'],
+        queryParameters: {
+          'username': credentials.username,
+          'password': credentials.password,
+          'action': ?action,
+          ...extra,
+        },
+      );
 
   static String _action(ContentKind kind, {required bool categories}) =>
       switch ((kind, categories)) {
@@ -162,6 +165,27 @@ class XtreamClient {
       throw XtreamException('Authentication refused', statusCode: 401);
     }
     return info;
+  }
+
+  /// Details and episodes of one series.
+  Future<SeriesDetails> seriesInfo(String seriesId) async =>
+      SeriesDetails.fromJson(
+        await _object(_api('get_series_info', {'series_id': seriesId})),
+      );
+
+  /// Details of one movie.
+  Future<MovieDetails> movieInfo(String movieId) async => MovieDetails.fromJson(
+    await _object(_api('get_vod_info', {'vod_id': movieId})),
+  );
+
+  Future<Map<String, Object?>> _object(Uri uri) async {
+    final body = await _withRetry(() async {
+      final response = await _get(uri);
+      return utf8.decode(await _readAll(response), allowMalformed: true);
+    });
+    final decoded = jsonDecode(body);
+    // Unknown ids give `[]` on most servers.
+    return decoded is Map ? decoded.cast<String, Object?>() : const {};
   }
 
   /// Categories of [kind] (small lists, decoded at once).

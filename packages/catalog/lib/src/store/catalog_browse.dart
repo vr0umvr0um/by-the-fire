@@ -31,7 +31,11 @@ class CatalogItem {
     required this.subtitles,
     required this.quality,
     required this.position,
+    required this.groupKey,
     this.categoryExternalId,
+    this.season,
+    this.episode,
+    this.rating,
     this.year,
     this.logo,
     this.container,
@@ -46,10 +50,14 @@ class CatalogItem {
     externalId: r['external_id'] as String,
     title: r['title'] as String,
     rawName: r['raw_name'] as String,
-    audio: _split(r['audio'] as String),
-    subtitles: _split(r['subtitles'] as String),
-    quality: _split(r['quality'] as String),
+    audio: split(r['audio'] as String),
+    subtitles: split(r['subtitles'] as String),
+    quality: split(r['quality'] as String),
     position: r['position'] as int,
+    groupKey: r['group_key'] as String,
+    season: r['season'] as int?,
+    episode: r['episode'] as int?,
+    rating: (r['rating'] as num?)?.toDouble(),
     categoryExternalId: r['category_external_id'] as String?,
     year: r['year'] as int?,
     logo: r['logo'] as String?,
@@ -68,6 +76,12 @@ class CatalogItem {
   final Set<String> subtitles;
   final Set<String> quality;
   final int position;
+
+  /// Same value for every version of one work (see `groupKeyFor`).
+  final String groupKey;
+  final int? season;
+  final int? episode;
+  final double? rating;
   final String? categoryExternalId;
   final int? year;
   final String? logo;
@@ -77,13 +91,37 @@ class CatalogItem {
   final String? url;
   final String? epgId;
 
-  static Set<String> _split(String s) =>
+  CatalogItem withLogo(String logo) => CatalogItem(
+    id: id,
+    sourceId: sourceId,
+    kind: kind,
+    externalId: externalId,
+    title: title,
+    rawName: rawName,
+    audio: audio,
+    subtitles: subtitles,
+    quality: quality,
+    position: position,
+    groupKey: groupKey,
+    categoryExternalId: categoryExternalId,
+    season: season,
+    episode: episode,
+    rating: rating,
+    year: year,
+    logo: logo,
+    container: container,
+    url: url,
+    epgId: epgId,
+  );
+
+  static Set<String> split(String s) =>
       s.isEmpty ? const {} : s.split(',').toSet();
 }
 
-const _itemColumns = '''
+const itemColumns = '''
   id, source_id, kind, external_id, title, raw_name, audio, subtitles,
-  quality, position, category_external_id, year, logo, container, url, epg_id
+  quality, position, category_external_id, year, logo, container, url, epg_id,
+  group_key, season, episode, rating
 ''';
 
 /// Read queries used by the menus. They are fast enough to run on the UI
@@ -107,7 +145,7 @@ extension CatalogBrowse on CatalogStore {
       CategoryEntry(
         externalId: r['external_id'] as String,
         name: r['name'] as String,
-        languages: CatalogItem._split(r['languages'] as String),
+        languages: CatalogItem.split(r['languages'] as String),
         itemCount: r['n'] as int,
       ),
   ];
@@ -133,7 +171,7 @@ extension CatalogBrowse on CatalogStore {
     int limit = 100,
   }) => [
     for (final r in db.select(
-      'SELECT $_itemColumns FROM items WHERE source_id = ? AND kind = ?'
+      'SELECT $itemColumns FROM items WHERE source_id = ? AND kind = ?'
       '${categoryId == null ? '' : ' AND category_external_id = ?'} '
       'ORDER BY position LIMIT ? OFFSET ?',
       [sourceId, kind.name, ?categoryId, limit, offset],
@@ -142,9 +180,7 @@ extension CatalogBrowse on CatalogStore {
   ];
 
   CatalogItem? item(int id) {
-    final rows = db.select('SELECT $_itemColumns FROM items WHERE id = ?', [
-      id,
-    ]);
+    final rows = db.select('SELECT $itemColumns FROM items WHERE id = ?', [id]);
     return rows.isEmpty ? null : CatalogItem.fromRow(rows.first);
   }
 }

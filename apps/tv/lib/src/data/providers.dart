@@ -1,3 +1,6 @@
+import 'dart:io';
+import 'dart:isolate';
+
 import 'package:btf_catalog/btf_catalog.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -10,15 +13,17 @@ final formFactorProvider = Provider<FormFactor>(
   (ref) => throw UnimplementedError('formFactorProvider not overridden'),
 );
 
-/// Path of the catalog database. Set in `main`.
-final dbPathProvider = Provider<String>(
-  (ref) => throw UnimplementedError('dbPathProvider not overridden'),
-);
+/// Path of the catalog database, set in `main`. Null in tests: the catalog
+/// is then in memory and every query runs on the UI isolate.
+final dbPathProvider = Provider<String?>((ref) => null);
 
 /// UI-side connection to the catalog (reads, small writes). Imports use
 /// their own connection in a background isolate.
 final catalogStoreProvider = Provider<CatalogStore>((ref) {
-  final store = CatalogStore.open(ref.watch(dbPathProvider));
+  final path = ref.watch(dbPathProvider);
+  final store = path == null
+      ? CatalogStore.inMemory()
+      : CatalogStore.open(path);
   ref.onDispose(store.close);
   return store;
 });
@@ -36,6 +41,53 @@ class CatalogRevision extends Notifier<int> {
 
   void bump() => state++;
 }
+
+/// Bumped when favorites or playback progress change (cheaper than a
+/// catalog reload).
+final userDataRevisionProvider = NotifierProvider<CatalogRevision, int>(
+  CatalogRevision.new,
+);
+
+/// Languages shown first (versions, search). From the device language,
+/// French otherwise.
+final preferredLanguagesProvider = Provider<List<String>>((ref) {
+  final device = Platform.localeName.split(RegExp('[_-]')).first.toLowerCase();
+  return {if (device.length == 2) device, 'fr'}.toList();
+});
+
+/// Kind of the "Séries" tab: Xtream lists series, M3U lists episodes.
+ContentKind seriesKindOf(CatalogSource source) =>
+    source.kind == SourceKind.xtream ? ContentKind.series : ContentKind.episode;
+
+/// Opens an Xtream client for a source, runs [run] and closes it.
+Future<T?> withXtream<T>(
+  Ref ref,
+  int sourceId,
+  Future<T> Function(XtreamClient client) run,
+) async {
+  final credentials = await ref.read(
+    xtreamCredentialsProvider(sourceId).future,
+  );
+  if (credentials == null) return null;
+  final client = XtreamClient(credentials, retries: 1);
+  try {
+    return await run(client);
+  } finally {
+    client.close();
+  }
+}
+
+/// Episodes and details of an Xtream series (series external id).
+final seriesDetailsProvider =
+    FutureProvider.family<SeriesDetails?, (int, String)>(
+      (ref, key) => withXtream(ref, key.$1, (c) => c.seriesInfo(key.$2)),
+    );
+
+/// Details of an Xtream movie (movie external id).
+final movieDetailsProvider =
+    FutureProvider.family<MovieDetails?, (int, String)>(
+      (ref, key) => withXtream(ref, key.$1, (c) => c.movieInfo(key.$2)),
+    );
 
 final sourcesProvider = Provider<List<CatalogSource>>((ref) {
   ref.watch(catalogRevisionProvider);
@@ -122,7 +174,7 @@ class ImportController extends Notifier<Map<int, ImportStatus>> {
     }
     final revision = ref.read(catalogRevisionProvider.notifier);
     final events = ImportRunner.run(
-      dbPath: ref.read(dbPathProvider),
+      dbPath: ref.read(dbPathProvider)!,
       sourceId: sourceId,
       xtream: xtream,
       m3uLocation: m3u,
@@ -172,3 +224,25 @@ String kindLabel(ContentKind kind) => switch (kind) {
   ContentKind.series => 'Séries',
   ContentKind.episode => 'Épisodes',
 };
+
+/// Works of a list (one id per work), computed off the UI isolate: on a
+/// huge playlist this groups more than a hundred thousand entries.
+final workIdsProvider = FutureProvider.autoDispose
+    .family<List<int>, (int, ContentKind, String?)>((ref, key) async {
+      ref.watch(catalogRevisionProvider);
+      final (sourceId, kind, categoryId) = key;
+      final path = ref.watch(dbPathProvider);
+      if (path == null) {
+        return ref
+            .read(catalogStoreProvider)
+            .workIds(sourceId, kind, categoryId: categoryId);
+      }
+      return Isolate.run(() {
+        final store = CatalogStore.open(path);
+        try {
+          return store.workIds(sourceId, kind, categoryId: categoryId);
+        } finally {
+          store.close();
+        }
+      });
+    });

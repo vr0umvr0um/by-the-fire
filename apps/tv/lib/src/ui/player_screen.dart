@@ -10,13 +10,38 @@ import 'package:media_kit_video/media_kit_video.dart';
 
 import '../data/providers.dart';
 import '../platform/form_factor.dart';
-import 'focus_tile.dart';
 import 'live_screen.dart';
+import 'tracks_dialog.dart';
 
-/// The channels the player zaps through: one category (or all channels),
-/// read from the catalog page by page.
-class LivePlaylist {
-  LivePlaylist(this._store, this.sourceId, this.categoryId);
+/// The channels the player zaps through.
+abstract class LivePlaylist {
+  LivePlaylist._();
+
+  /// One category (or all channels), read from the catalog page by page.
+  factory LivePlaylist(CatalogStore store, int sourceId, String? categoryId) =
+      _CategoryPlaylist;
+
+  /// A fixed list: favorites, search results.
+  factory LivePlaylist.of(List<CatalogItem> items) = _FixedPlaylist;
+
+  int get length;
+  CatalogItem? operator [](int index);
+}
+
+class _FixedPlaylist extends LivePlaylist {
+  _FixedPlaylist(this._items) : super._();
+  final List<CatalogItem> _items;
+
+  @override
+  int get length => _items.length;
+
+  @override
+  CatalogItem? operator [](int index) =>
+      index < 0 || index >= _items.length ? null : _items[index];
+}
+
+class _CategoryPlaylist extends LivePlaylist {
+  _CategoryPlaylist(this._store, this.sourceId, this.categoryId) : super._();
 
   final CatalogStore _store;
   final int sourceId;
@@ -25,12 +50,14 @@ class LivePlaylist {
   static const _pageSize = 100;
   final _pages = <int, List<CatalogItem>>{};
 
+  @override
   late final int length = _store.itemCount(
     sourceId,
     ContentKind.live,
     categoryId: categoryId,
   );
 
+  @override
   CatalogItem? operator [](int index) {
     if (index < 0 || index >= length) return null;
     final page = _pages.putIfAbsent(
@@ -272,7 +299,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     _overlayTimer?.cancel();
     await showDialog<void>(
       context: context,
-      builder: (_) => _TracksDialog(player: _player),
+      builder: (_) => TracksDialog(
+        player: _player,
+        extra: [
+          if (_item != null)
+            FavoriteOption(kind: ContentKind.live, item: _item!),
+        ],
+      ),
     );
     if (mounted) _showOverlay();
   }
@@ -496,103 +529,4 @@ class _InfoOverlay extends StatelessWidget {
       ],
     );
   }
-}
-
-/// Audio and subtitle track choice, usable with the remote.
-class _TracksDialog extends StatelessWidget {
-  const _TracksDialog({required this.player});
-
-  final Player player;
-
-  static String _label(String? title, String? language, String id) {
-    final parts = [?language?.toUpperCase(), ?title];
-    return parts.isEmpty ? 'Piste $id' : parts.join(' · ');
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return StreamBuilder<Track>(
-      stream: player.stream.track,
-      initialData: player.state.track,
-      builder: (context, _) {
-        final tracks = player.state.tracks;
-        final current = player.state.track;
-        final audio = tracks.audio.where((t) => t.id != 'auto' && t.id != 'no');
-        final subs = tracks.subtitle.where(
-          (t) => t.id != 'auto' && t.id != 'no',
-        );
-        Widget tile(
-          String label,
-          bool selected,
-          VoidCallback onTap, {
-          bool autofocus = false,
-        }) => FocusTile(
-          autofocus: autofocus,
-          selected: selected,
-          onTap: onTap,
-          child: Row(
-            children: [
-              Icon(
-                selected ? Icons.radio_button_checked : Icons.radio_button_off,
-                size: 18,
-                color: selected ? BtfColors.ember : BtfColors.smoke,
-              ),
-              const SizedBox(width: 12),
-              Expanded(child: Text(label)),
-            ],
-          ),
-        );
-        return AlertDialog(
-          title: const Text('Pistes'),
-          content: SizedBox(
-            width: 420,
-            child: ListView(
-              shrinkWrap: true,
-              children: [
-                const _Header('Audio'),
-                if (audio.isEmpty) const Text('Une seule piste audio.'),
-                for (final (i, t) in audio.indexed)
-                  tile(
-                    _label(t.title, t.language, t.id),
-                    t.id == current.audio.id,
-                    () => player.setAudioTrack(t),
-                    autofocus: i == 0,
-                  ),
-                const _Header('Sous-titres'),
-                tile(
-                  'Aucun',
-                  current.subtitle.id == 'no',
-                  () => player.setSubtitleTrack(SubtitleTrack.no()),
-                  autofocus: audio.isEmpty,
-                ),
-                for (final t in subs)
-                  tile(
-                    _label(t.title, t.language, t.id),
-                    t.id == current.subtitle.id,
-                    () => player.setSubtitleTrack(t),
-                  ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _Header extends StatelessWidget {
-  const _Header(this.text);
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(4, 12, 4, 6),
-    child: Text(
-      text,
-      style: const TextStyle(
-        color: BtfColors.ember,
-        fontWeight: FontWeight.w600,
-      ),
-    ),
-  );
 }

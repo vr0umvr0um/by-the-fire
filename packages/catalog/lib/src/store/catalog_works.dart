@@ -1,0 +1,280 @@
+import '../model.dart';
+import '../parsing/language_table.dart';
+import 'catalog_browse.dart';
+import 'catalog_store.dart';
+
+/// Where a movie or an episode was left.
+class PlaybackProgress {
+  const PlaybackProgress({
+    required this.sourceId,
+    required this.kind,
+    required this.externalId,
+    required this.groupKey,
+    required this.position,
+    required this.duration,
+    required this.updatedAt,
+    this.label,
+    this.parentId,
+  });
+
+  final int sourceId;
+
+  /// `movie` or `episode` (Xtream episodes are not catalog items).
+  final ContentKind kind;
+  final String externalId;
+
+  /// Work it belongs to: the movie, or the series of an episode.
+  final String groupKey;
+
+  /// What to show in "continue watching", e.g. `S01E02 · Pilot`.
+  final String? label;
+
+  /// Xtream series id of an episode.
+  final String? parentId;
+  final Duration position;
+  final Duration duration;
+  final DateTime updatedAt;
+
+  double get fraction => duration.inMilliseconds <= 0
+      ? 0
+      : (position.inMilliseconds / duration.inMilliseconds).clamp(0, 1);
+
+  /// Seen to the end (credits included).
+  bool get finished => fraction >= PlaybackProgress.finishedAt;
+
+  /// Worth offering to resume.
+  bool get resumable => !finished && position >= const Duration(seconds: 30);
+
+  static const finishedAt = 0.9;
+}
+
+/// Movies and series shown as works: one tile per work whatever its
+/// languages, qualities and categories, with every version behind it.
+extension CatalogWorks on CatalogStore {
+  /// One item id per work (its first version), in provider order. On a huge
+  /// list this takes a fraction of a second: call it off the UI isolate.
+  List<int> workIds(int sourceId, ContentKind kind, {String? categoryId}) => [
+    for (final r in db.select(
+      'SELECT id, MIN(position) AS p FROM items '
+      'WHERE source_id = ? AND kind = ?'
+      '${categoryId == null ? '' : ' AND category_external_id = ?'} '
+      'GROUP BY group_key ORDER BY p',
+      [sourceId, kind.name, ?categoryId],
+    ))
+      r['id'] as int,
+  ];
+
+  /// Favorite works, most recently added first.
+  List<int> favoriteWorkIds(int sourceId, ContentKind kind) => [
+    for (final r in db.select(
+      '''
+      SELECT i.id, MIN(i.position) AS p, f.added_at
+      FROM favorites f
+      JOIN items i ON i.source_id = f.source_id AND i.kind = f.kind
+        AND i.group_key = f.key
+      WHERE f.source_id = ? AND f.kind = ?
+      GROUP BY f.key ORDER BY f.added_at DESC
+      ''',
+      [sourceId, kind.name],
+    ))
+      r['id'] as int,
+  ];
+
+  /// Items by id, in the order given. A work whose first version has no
+  /// poster borrows the poster of another version.
+  List<CatalogItem> itemsByIds(List<int> ids) {
+    if (ids.isEmpty) return const [];
+    final marks = List.filled(ids.length, '?').join(',');
+    final byId = {
+      for (final r in db.select(
+        'SELECT $itemColumns FROM items WHERE id IN ($marks)',
+        ids,
+      ))
+        r['id'] as int: CatalogItem.fromRow(r),
+    };
+    final missing = byId.values
+        .where((i) => i.logo == null || i.logo!.isEmpty)
+        .toList();
+    if (missing.isNotEmpty) {
+      final logos = <String, String>{
+        for (final r in db.select(
+          'SELECT group_key, MAX(logo) AS logo FROM items '
+          'WHERE source_id = ? AND group_key IN '
+          '(${List.filled(missing.length, '?').join(',')}) '
+          "AND logo IS NOT NULL AND logo <> '' GROUP BY group_key",
+          [missing.first.sourceId, ...missing.map((i) => i.groupKey)],
+        ))
+          r['group_key'] as String: r['logo'] as String,
+      };
+      for (final item in missing) {
+        final logo = logos[item.groupKey];
+        if (logo != null) byId[item.id] = item.withLogo(logo);
+      }
+    }
+    return [for (final id in ids) ?byId[id]];
+  }
+
+  /// Every version of a work, from every category.
+  List<CatalogItem> versions(
+    int sourceId,
+    ContentKind kind,
+    String groupKey,
+  ) => [
+    for (final r in db.select(
+      'SELECT $itemColumns FROM items '
+      'WHERE source_id = ? AND kind = ? AND group_key = ? ORDER BY position',
+      [sourceId, kind.name, groupKey],
+    ))
+      CatalogItem.fromRow(r),
+  ];
+
+  /// Category names of a kind, by external id.
+  Map<String, String> categoryNames(int sourceId, ContentKind kind) => {
+    for (final r in db.select(
+      'SELECT external_id, name FROM categories WHERE source_id = ? AND kind = ?',
+      [sourceId, kind.name],
+    ))
+      r['external_id'] as String: r['name'] as String,
+  };
+
+  // --- Playback progress -------------------------------------------------
+
+  void saveProgress(PlaybackProgress p) => db.execute(
+    '''
+    INSERT INTO progress (source_id, kind, external_id, group_key, label,
+      parent_id, position_ms, duration_ms, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT (source_id, kind, external_id) DO UPDATE SET
+      group_key = excluded.group_key, label = excluded.label,
+      parent_id = excluded.parent_id, position_ms = excluded.position_ms,
+      duration_ms = excluded.duration_ms, updated_at = excluded.updated_at
+    ''',
+    [
+      p.sourceId,
+      p.kind.name,
+      p.externalId,
+      p.groupKey,
+      p.label,
+      p.parentId,
+      p.position.inMilliseconds,
+      p.duration.inMilliseconds,
+      p.updatedAt.millisecondsSinceEpoch,
+    ],
+  );
+
+  PlaybackProgress? progress(int sourceId, ContentKind kind, String id) {
+    final rows = db.select(
+      'SELECT * FROM progress WHERE source_id = ? AND kind = ? '
+      'AND external_id = ?',
+      [sourceId, kind.name, id],
+    );
+    return rows.isEmpty ? null : _progress(rows.first);
+  }
+
+  /// Progress of every episode of a series (or every version of a movie),
+  /// by external id.
+  Map<String, PlaybackProgress> progressOfWork(int sourceId, String groupKey) =>
+      {
+        for (final r in db.select(
+          'SELECT * FROM progress WHERE source_id = ? AND group_key = ?',
+          [sourceId, groupKey],
+        ))
+          r['external_id'] as String: _progress(r),
+      };
+
+  /// Movies and episodes started but not finished, most recent first; one
+  /// entry per work.
+  List<PlaybackProgress> continueWatching(int sourceId, {int limit = 30}) {
+    final seen = <String>{};
+    final out = <PlaybackProgress>[];
+    for (final r in db.select(
+      'SELECT * FROM progress WHERE source_id = ? '
+      'ORDER BY updated_at DESC LIMIT ?',
+      [sourceId, limit * 4],
+    )) {
+      final p = _progress(r);
+      if (!seen.add(p.groupKey) || !p.resumable) continue;
+      out.add(p);
+      if (out.length == limit) break;
+    }
+    return out;
+  }
+
+  static PlaybackProgress _progress(Map<String, Object?> r) => PlaybackProgress(
+    sourceId: r['source_id']! as int,
+    kind: ContentKind.byName(r['kind']! as String),
+    externalId: r['external_id']! as String,
+    groupKey: r['group_key']! as String,
+    label: r['label'] as String?,
+    parentId: r['parent_id'] as String?,
+    position: Duration(milliseconds: r['position_ms']! as int),
+    duration: Duration(milliseconds: r['duration_ms']! as int),
+    updatedAt: DateTime.fromMillisecondsSinceEpoch(r['updated_at']! as int),
+  );
+
+  // --- Favorites -----------------------------------------------------------
+
+  /// [key] is the group key of a movie or series, or the external id of a
+  /// channel.
+  bool isFavorite(int sourceId, ContentKind kind, String key) => db.select(
+    'SELECT 1 FROM favorites WHERE source_id = ? AND kind = ? AND key = ?',
+    [sourceId, kind.name, key],
+  ).isNotEmpty;
+
+  void setFavorite(int sourceId, ContentKind kind, String key, bool favorite) {
+    if (favorite) {
+      db.execute(
+        'INSERT OR IGNORE INTO favorites (source_id, kind, key, added_at) '
+        'VALUES (?, ?, ?, ?)',
+        [sourceId, kind.name, key, DateTime.now().millisecondsSinceEpoch],
+      );
+    } else {
+      db.execute(
+        'DELETE FROM favorites WHERE source_id = ? AND kind = ? AND key = ?',
+        [sourceId, kind.name, key],
+      );
+    }
+  }
+
+  /// Favorite channels, in the order they were added.
+  List<CatalogItem> favoriteChannels(int sourceId) => [
+    for (final r in db.select(
+      'SELECT ${itemColumns.replaceAllMapped(RegExp(r'(\w+)'), (m) => 'i.${m[1]}')} '
+      'FROM favorites f JOIN items i ON i.source_id = f.source_id '
+      'AND i.kind = f.kind AND i.external_id = f.key '
+      "WHERE f.source_id = ? AND f.kind = 'live' ORDER BY f.added_at",
+      [sourceId],
+    ))
+      CatalogItem.fromRow(r),
+  ];
+}
+
+/// Versions in the order of the detail page: preferred languages first,
+/// then MULTI, then the others; inside each, best quality first.
+List<CatalogItem> orderVersions(
+  Iterable<CatalogItem> versions,
+  List<String> preferredLanguages,
+) {
+  int languageRank(CatalogItem v) {
+    for (final (i, l) in preferredLanguages.indexed) {
+      if (v.audio.contains(l)) return i;
+    }
+    if (v.audio.contains(multiLanguage)) return preferredLanguages.length;
+    return preferredLanguages.length + 1;
+  }
+
+  int qualityRank(CatalogItem v) => switch (v.quality) {
+    final q when q.contains('4K') => 0,
+    final q when q.contains('FHD') => 1,
+    final q when q.contains('HD') => 2,
+    final q when q.contains('SD') => 4,
+    _ => 3,
+  };
+
+  return versions.toList()..sort((a, b) {
+    final l = languageRank(a).compareTo(languageRank(b));
+    if (l != 0) return l;
+    final q = qualityRank(a).compareTo(qualityRank(b));
+    return q != 0 ? q : a.position.compareTo(b.position);
+  });
+}

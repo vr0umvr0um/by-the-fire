@@ -1,0 +1,174 @@
+import '../util/lenient.dart';
+
+/// Details of a movie (`get_vod_info`). Providers fill these fields very
+/// unevenly: everything is optional.
+class MovieDetails {
+  const MovieDetails({
+    this.originalTitle,
+    this.plot,
+    this.genre,
+    this.cast,
+    this.director,
+    this.releaseDate,
+    this.duration,
+    this.backdrop,
+    this.rating,
+    this.tmdbId,
+  });
+
+  factory MovieDetails.fromJson(Map<String, Object?> json) {
+    final info = _map(json['info']);
+    return MovieDetails(
+      originalTitle: _text(info['o_name']) ?? _text(info['original_name']),
+      plot: _text(info['plot']) ?? _text(info['description']),
+      genre: _text(info['genre']),
+      cast: _text(info['cast']) ?? _text(info['actors']),
+      director: _text(info['director']),
+      releaseDate: _text(info['releasedate']) ?? _text(info['release_date']),
+      duration: _duration(info),
+      backdrop: _firstImage(info['backdrop_path']),
+      rating: asDouble(info['rating']),
+      tmdbId: asInt(info['tmdb_id']) ?? asInt(info['tmdb']),
+    );
+  }
+
+  final String? originalTitle;
+  final String? plot;
+  final String? genre;
+  final String? cast;
+  final String? director;
+  final String? releaseDate;
+  final Duration? duration;
+  final String? backdrop;
+  final double? rating;
+  final int? tmdbId;
+}
+
+/// One episode of an Xtream series.
+class SeriesEpisode {
+  const SeriesEpisode({
+    required this.id,
+    required this.season,
+    required this.number,
+    required this.title,
+    this.container,
+    this.plot,
+    this.image,
+    this.duration,
+  });
+
+  final String id;
+  final int season;
+  final int number;
+  final String title;
+  final String? container;
+  final String? plot;
+  final String? image;
+  final Duration? duration;
+
+  /// `S01E02`.
+  String get code =>
+      'S${season.toString().padLeft(2, '0')}'
+      'E${number.toString().padLeft(2, '0')}';
+}
+
+/// Details and episodes of a series (`get_series_info`).
+class SeriesDetails {
+  const SeriesDetails({
+    required this.seasons,
+    this.plot,
+    this.genre,
+    this.cast,
+    this.releaseDate,
+    this.backdrop,
+    this.rating,
+    this.tmdbId,
+  });
+
+  factory SeriesDetails.fromJson(Map<String, Object?> json) {
+    final info = _map(json['info']);
+    final bySeason = <int, List<SeriesEpisode>>{};
+    // `episodes` is a map {"1": [...], "2": [...]} or, on some servers, a
+    // flat list.
+    final raw = json['episodes'];
+    final lists = switch (raw) {
+      Map() => raw.values,
+      List() => [raw],
+      _ => const <Object?>[],
+    };
+    for (final list in lists) {
+      if (list is! List) continue;
+      for (final e in list.whereType<Map<Object?, Object?>>()) {
+        final ep = e.cast<String, Object?>();
+        final id = asString(ep['id']);
+        if (id == null) continue;
+        final epInfo = _map(ep['info']);
+        final season = asInt(ep['season']) ?? 1;
+        final number = asInt(ep['episode_num']) ?? 0;
+        bySeason
+            .putIfAbsent(season, () => [])
+            .add(
+              SeriesEpisode(
+                id: id,
+                season: season,
+                number: number,
+                title: _text(ep['title']) ?? 'Épisode $number',
+                container: _text(ep['container_extension']),
+                plot: _text(epInfo['plot']),
+                image:
+                    _text(epInfo['movie_image']) ?? _text(epInfo['cover_big']),
+                duration: _duration(epInfo),
+              ),
+            );
+      }
+    }
+    for (final list in bySeason.values) {
+      list.sort((a, b) => a.number.compareTo(b.number));
+    }
+    return SeriesDetails(
+      seasons: Map.fromEntries(
+        bySeason.entries.toList()..sort((a, b) => a.key.compareTo(b.key)),
+      ),
+      plot: _text(info['plot']),
+      genre: _text(info['genre']),
+      cast: _text(info['cast']),
+      releaseDate: _text(info['releaseDate']) ?? _text(info['release_date']),
+      backdrop: _firstImage(info['backdrop_path']),
+      rating: asDouble(info['rating']),
+      tmdbId: asInt(info['tmdb']) ?? asInt(info['tmdb_id']),
+    );
+  }
+
+  /// Episodes by season number, seasons and episodes in order.
+  final Map<int, List<SeriesEpisode>> seasons;
+  final String? plot;
+  final String? genre;
+  final String? cast;
+  final String? releaseDate;
+  final String? backdrop;
+  final double? rating;
+  final int? tmdbId;
+}
+
+Map<String, Object?> _map(Object? v) =>
+    v is Map ? v.cast<String, Object?>() : const {};
+
+String? _text(Object? v) {
+  final s = asString(v)?.trim();
+  return s == null || s.isEmpty ? null : s;
+}
+
+String? _firstImage(Object? v) => switch (v) {
+  List() => v.map(_text).nonNulls.firstOrNull,
+  _ => _text(v),
+};
+
+Duration? _duration(Map<String, Object?> info) {
+  final secs = asInt(info['duration_secs']);
+  if (secs != null && secs > 0) return Duration(seconds: secs);
+  final text = _text(info['duration']); // "01:52:10"
+  if (text == null) return null;
+  final parts = text.split(':').map(int.tryParse).toList();
+  if (parts.length != 3 || parts.contains(null)) return null;
+  return Duration(hours: parts[0]!, minutes: parts[1]!, seconds: parts[2]!);
+}

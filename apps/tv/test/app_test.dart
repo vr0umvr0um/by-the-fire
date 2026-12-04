@@ -17,7 +17,10 @@ Widget _app(CatalogStore store, FormFactor formFactor) => ProviderScope(
   child: const ByTheFireTvApp(),
 );
 
-Future<CatalogStore> _storeWithChannels(int count) async {
+Future<CatalogStore> _storeWithChannels(
+  int count, {
+  List<String> extra = const [],
+}) async {
   final store = CatalogStore.inMemory();
   final id = store.addSource(kind: SourceKind.m3u, name: 'Test', url: 'x');
   final dir = await Directory.systemTemp.createTemp('btf');
@@ -29,6 +32,7 @@ Future<CatalogStore> _storeWithChannels(int count) async {
         '#EXTINF:-1 group-title="FR| INFO",FR| Chaîne $i HD',
         'http://example.com/live/$i.ts',
       ],
+      ...extra,
     ].join('\n'),
   );
   await M3uImporter(store: store, sourceId: id, location: file.path).run();
@@ -68,5 +72,65 @@ void main() {
     expect(playlist[249]!.title, 'Chaîne 250');
     expect(playlist[250], isNull);
     expect(playlist[-1], isNull);
+  });
+
+  group('movies', () {
+    const movies = [
+      '#EXTINF:-1 group-title="FR| FILMS",FR| Inception (2010) HD',
+      'http://example.com/movie/1.mkv',
+      '#EXTINF:-1 group-title="EN| MOVIES",EN| Inception (2010) 4K',
+      'http://example.com/movie/2.mkv',
+      '#EXTINF:-1 group-title="EN| MOVIES",EN| Alien (1979)',
+      'http://example.com/movie/3.mp4',
+    ];
+
+    testWidgets('one poster per work, versions on the detail page', (
+      tester,
+    ) async {
+      final store = (await tester.runAsync(
+        () => _storeWithChannels(3, extra: movies),
+      ))!;
+      addTearDown(store.close);
+      await tester.pumpWidget(_app(store, FormFactor.desktop));
+      await tester.pump();
+      await tester.tap(find.text('Films'));
+      await tester.pumpAndSettle();
+      expect(find.text('Tous les films'), findsOneWidget);
+      // Caption + title on the plain card that stands in for the poster.
+      expect(find.text('Inception'), findsNWidgets(2));
+      expect(find.text('Alien'), findsNWidgets(2));
+
+      await tester.tap(find.text('Inception').last);
+      await tester.pumpAndSettle();
+      expect(find.text('2 versions'), findsOneWidget);
+      expect(find.text('FR'), findsOneWidget);
+      expect(find.text('EN'), findsOneWidget);
+      expect(find.text('4K'), findsOneWidget);
+      expect(find.text('FR| FILMS'), findsOneWidget);
+
+      await tester.tap(find.text('Ajouter aux favoris'));
+      await tester.pumpAndSettle();
+      expect(find.text('Dans mes favoris'), findsOneWidget);
+      final source = store.sources().single;
+      expect(store.favoriteWorkIds(source.id, ContentKind.movie), hasLength(1));
+    });
+
+    testWidgets('search groups versions and shows languages', (tester) async {
+      final store = (await tester.runAsync(
+        () => _storeWithChannels(3, extra: movies),
+      ))!;
+      addTearDown(store.close);
+      await tester.pumpWidget(_app(store, FormFactor.desktop));
+      await tester.pump();
+      await tester.tap(find.text('Recherche'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'incep');
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Inception (2010)'), findsOneWidget);
+      expect(find.text('2 versions'), findsOneWidget);
+      expect(find.text('Film'), findsOneWidget);
+      expect(find.text('EN'), findsOneWidget);
+      expect(find.text('FR'), findsOneWidget);
+    });
   });
 }
