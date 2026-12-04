@@ -50,7 +50,9 @@ jobs:
         working-directory: apps/tv
         env:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
-        run: flutter build windows --release --build-name "$env:VERSION" --build-number "${{ github.run_number }}" --dart-define "BTF_VERSION=$env:VERSION" --dart-define "TMDB_API_KEY=$env:TMDB_API_KEY"
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+        run: flutter build windows --release --build-name "$env:VERSION" --build-number "${{ github.run_number }}" --dart-define "BTF_VERSION=$env:VERSION" --dart-define "TMDB_API_KEY=$env:TMDB_API_KEY" --dart-define "GOOGLE_CLIENT_ID=$env:GOOGLE_CLIENT_ID" --dart-define "GOOGLE_CLIENT_SECRET=$env:GOOGLE_CLIENT_SECRET"
 
       - name: Bundle the Visual C++ runtime
         shell: pwsh

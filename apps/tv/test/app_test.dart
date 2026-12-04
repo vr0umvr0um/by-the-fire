@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:btf_catalog/btf_catalog.dart';
+import 'package:btf_ui/btf_ui.dart';
 import 'package:btf_tv/main.dart';
 import 'package:btf_tv/src/data/providers.dart';
 import 'package:btf_tv/src/platform/form_factor.dart';
@@ -68,6 +69,48 @@ void main() {
     expect(find.text('Chaîne 1'), findsOneWidget);
     expect(find.text('FR'), findsWidgets);
     expect(find.text('HD'), findsWidgets);
+    // The side menu's background runs the whole height of the window.
+    final rail = find.ancestor(
+      of: find.text('Direct'),
+      matching: find.byWidgetPredicate(
+        (w) => w is Container && w.color == BtfColors.dusk,
+      ),
+    );
+    expect(
+      tester.getSize(rail).height,
+      tester.view.physicalSize.height / tester.view.devicePixelRatio,
+    );
+  });
+
+  testWidgets('a source of another device can be added here', (tester) async {
+    final store = (await tester.runAsync(() => _storeWithChannels(2)))!;
+    addTearDown(store.close);
+    store.saveSyncBase({
+      syncKey('source', ['other-device']): SyncEntry(
+        canonicalJson({
+          'kind': 'xtream',
+          'name': 'Playlist du salon',
+          'server': 'http://example.com:8080',
+        }),
+        1,
+      ),
+    });
+    await tester.pumpWidget(_app(store, FormFactor.desktop));
+    await tester.pump();
+    await tester.tap(find.text('Réglages'));
+    await tester.pumpAndSettle();
+    expect(find.text('Playlist du salon'), findsOneWidget);
+    expect(find.text('Xtream · http://example.com:8080'), findsOneWidget);
+    // Without a Google client given at build time, no synchronisation.
+    expect(
+      find.text('Cette version n’inclut pas la synchronisation.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Playlist du salon'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ajouter « Playlist du salon » ici'), findsOneWidget);
+    expect(find.text('http://example.com:8080'), findsOneWidget);
+    expect(find.text('Xtream Codes'), findsNothing); // The kind is known.
   });
 
   testWidgets('resting on a category with the arrows opens it', (tester) async {
@@ -272,7 +315,11 @@ void main() {
 
       await tester.tap(find.text('Réglages'));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Voir le journal'));
+      await tester.scrollUntilVisible(
+        find.text('Voir le journal'),
+        300,
+        scrollable: find.byType(Scrollable).last,
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('Voir le journal'));
       await tester.pumpAndSettle();

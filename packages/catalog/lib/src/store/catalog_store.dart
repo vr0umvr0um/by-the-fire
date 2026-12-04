@@ -25,7 +25,7 @@ class CatalogStore {
   /// categories come first until the user orders the list by hand.
   List<String> preferredLanguages = const [];
 
-  static const schemaVersion = 6;
+  static const schemaVersion = 7;
 
   static const _busyTimeoutMs = 10000;
 
@@ -75,6 +75,7 @@ class CatalogStore {
       if (version < 4) _createV4();
       if (version < 5) _createV5();
       if (version < 6) _createV6();
+      if (version < 7) _createV7();
       db.execute('PRAGMA user_version = $schemaVersion');
       db.execute('COMMIT');
     } catch (_) {
@@ -287,6 +288,34 @@ class CatalogStore {
     ''');
   }
 
+  /// Synchronisation between devices (step 7): sources and custom groups
+  /// get an identity shared by every device, and the state last agreed with
+  /// the others is kept, to tell what changed here since.
+  void _createV7() {
+    for (final table in ['sources', 'custom_groups']) {
+      final hasUid = db
+          .select('PRAGMA table_info($table)')
+          .any((r) => r['name'] == 'uid');
+      if (!hasUid) {
+        db.execute('ALTER TABLE $table ADD COLUMN uid TEXT');
+        db.execute('UPDATE $table SET uid = $newUidSql WHERE uid IS NULL');
+      }
+    }
+    db.execute('''
+      CREATE UNIQUE INDEX IF NOT EXISTS sources_uid ON sources (uid);
+      CREATE UNIQUE INDEX IF NOT EXISTS custom_groups_uid
+        ON custom_groups (uid);
+      CREATE TABLE IF NOT EXISTS sync_base (
+        key TEXT PRIMARY KEY,
+        value TEXT,
+        at INTEGER NOT NULL
+      );
+    ''');
+  }
+
+  /// SQL giving a random identity (32 hexadecimal digits).
+  static const newUidSql = 'lower(hex(randomblob(16)))';
+
   /// Works, playback progress and favorites.
   void _createV2() {
     db.execute('''
@@ -316,15 +345,18 @@ class CatalogStore {
     ''');
   }
 
-  /// Adds a source and returns its id.
+  /// Adds a source and returns its id. [uid]: its identity on the other
+  /// devices, when it is one of theirs added here too.
   int addSource({
     required SourceKind kind,
     required String name,
     required String url,
+    String? uid,
   }) {
     db.execute(
-      'INSERT INTO sources (kind, name, url, created_at) VALUES (?, ?, ?, ?)',
-      [kind.name, name, url, DateTime.now().millisecondsSinceEpoch],
+      'INSERT INTO sources (kind, name, url, created_at, uid) '
+      'VALUES (?, ?, ?, ?, COALESCE(?, $newUidSql))',
+      [kind.name, name, url, DateTime.now().millisecondsSinceEpoch, uid],
     );
     return db.lastInsertRowId;
   }
@@ -345,6 +377,7 @@ class CatalogStore {
         kind: SourceKind.values.byName(r['kind'] as String),
         name: r['name'] as String,
         url: r['url'] as String,
+        uid: r['uid'] as String?,
       ),
   ];
 
