@@ -1,0 +1,442 @@
+import 'dart:convert';
+
+import '../model.dart';
+import '../store/catalog_store.dart';
+import 'sync_merge.dart';
+
+/// A source of another device that is not on this one yet: its catalog,
+/// edits and progress are waiting for it. Its credentials never travel:
+/// they are entered here (or sent from the phone).
+class PendingSource {
+  const PendingSource({
+    required this.uid,
+    required this.kind,
+    required this.name,
+    this.server,
+  });
+
+  final String uid;
+  final SourceKind kind;
+  final String name;
+
+  /// Xtream server (without credentials); null for an M3U source, whose
+  /// address may hold them.
+  final String? server;
+}
+
+/// The elements shared between devices (step 7), as small JSON values by
+/// key: the list of sources (without credentials), the personal layer
+/// over the playlists, custom groups, favorites, playback progress, the
+/// watch journal, manual TMDB matches and some settings.
+///
+/// Keys are a family and a JSON list naming the element, e.g.
+/// `item:["<source uid>","live","1234"]`. Elements of a source are named
+/// by its uid, the same on every device; its local id is not shared.
+///
+/// Never shared: credentials, M3U addresses, guide addresses, and
+/// anything the providers give again (the catalogs, the guide).
+extension CatalogSync on CatalogStore {
+  /// Settings worth sharing; the others are about this device.
+  static const sharedSettings = {'watch.threshold'};
+
+  /// Every shared element on this device, and the date of those that
+  /// carry their own (playback progress).
+  ({Map<String, String> values, Map<String, int> times}) syncElements() {
+    final values = <String, String>{};
+    final times = <String, int>{};
+    void put(String family, List<Object?> name, Map<String, Object?> value) =>
+        values[syncKey(family, name)] = canonicalJson(value);
+
+    final uids = _sourceUids();
+    for (final r in db.select('SELECT * FROM sources')) {
+      final kind = r['kind'] as String;
+      put(
+        'source',
+        [r['uid']],
+        {
+          'kind': kind,
+          'name': r['name'],
+          // An M3U address can hold the password: never shared.
+          if (kind == SourceKind.xtream.name) 'server': r['url'],
+        },
+      );
+    }
+    for (final r in db.select('SELECT * FROM category_edits')) {
+      put(
+        'category',
+        [uids[r['source_id']], r['kind'], r['external_id']],
+        {'name': r['name'], 'hidden': r['hidden'], 'position': r['position']},
+      );
+    }
+    for (final r in db.select('SELECT * FROM item_edits')) {
+      put(
+        'item',
+        [uids[r['source_id']], r['kind'], r['external_id']],
+        {
+          'name': r['name'],
+          'hidden': r['hidden'],
+          'position': r['position'],
+          'epg': r['epg_id'],
+        },
+      );
+    }
+    final groups = <int, String>{};
+    for (final r in db.select('SELECT * FROM custom_groups')) {
+      groups[r['id'] as int] = r['uid'] as String;
+      put(
+        'group',
+        [r['uid']],
+        {'kind': r['kind'], 'name': r['name'], 'position': r['position']},
+      );
+    }
+    for (final r in db.select('SELECT * FROM custom_group_items')) {
+      put(
+        'member',
+        [
+          groups[r['group_id']],
+          uids[r['source_id']],
+          r['kind'],
+          r['external_id'],
+        ],
+        {'position': r['position']},
+      );
+    }
+    for (final r in db.select('SELECT * FROM favorites')) {
+      put(
+        'favorite',
+        [uids[r['source_id']], r['kind'], r['key']],
+        {'added': r['added_at']},
+      );
+    }
+    for (final r in db.select('SELECT * FROM progress')) {
+      final name = [uids[r['source_id']], r['kind'], r['external_id']];
+      put('progress', name, {
+        'group': r['group_key'],
+        'label': r['label'],
+        'parent': r['parent_id'],
+        'position': r['position_ms'],
+        'duration': r['duration_ms'],
+        'updated': r['updated_at'],
+      });
+      times[syncKey('progress', name)] = r['updated_at'] as int;
+    }
+    for (final r in db.select('SELECT * FROM watch_events')) {
+      put(
+        'watch',
+        [r['id']],
+        {
+          'target': r['target'],
+          'tmdb': r['tmdb_id'],
+          'watched': r['watched'],
+          'at': r['at'],
+          'device': r['device'],
+          'title': r['title'],
+        },
+      );
+    }
+    for (final r in db.select('SELECT * FROM tmdb_matches WHERE manual = 1')) {
+      put('match', [r['group_key']], {for (final c in _matchColumns) c: r[c]});
+    }
+    for (final r in db.select('SELECT * FROM settings')) {
+      if (sharedSettings.contains(r['key'])) {
+        put('setting', [r['key']], {'value': r['value']});
+      }
+    }
+    return (values: values, times: times);
+  }
+
+  /// Whether this device can hold the element of [key]: those of a source
+  /// it does not have wait for it.
+  bool syncInScope(String key, [Set<String>? sourceUids]) {
+    final uids = sourceUids ?? _sourceUids().values.toSet();
+    final (family, name) = parseSyncKey(key);
+    return switch (family) {
+      'category' ||
+      'item' ||
+      'favorite' ||
+      'progress' => uids.contains(name[0]),
+      'member' => uids.contains(name[1]),
+      _ => true,
+    };
+  }
+
+  /// Makes the changes decided by a merge. Returns how many were made.
+  int applySync(Map<String, String?> changes) {
+    if (changes.isEmpty) return 0;
+    final ids = {for (final e in _sourceUids().entries) e.value: e.key};
+    final ordered = changes.entries.toList()
+      ..sort((a, b) => _order(a.key).compareTo(_order(b.key)));
+    var made = 0;
+    db.execute('BEGIN');
+    try {
+      for (final MapEntry(:key, :value) in ordered) {
+        final (family, name) = parseSyncKey(key);
+        final v = value == null
+            ? null
+            : jsonDecode(value) as Map<String, Object?>;
+        if (_apply(family, name, v, ids)) made++;
+      }
+      db.execute('COMMIT');
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+    return made;
+  }
+
+  bool _apply(
+    String family,
+    List<Object?> name,
+    Map<String, Object?>? v,
+    Map<String, int> ids,
+  ) {
+    int? source(Object? uid) => ids[uid];
+    switch (family) {
+      case 'source':
+        // Only its name: the address goes with the credentials, which stay
+        // on each device, and a source is never removed from elsewhere.
+        final id = source(name[0]);
+        if (id == null || v == null) return false;
+        db.execute('UPDATE sources SET name = ? WHERE id = ?', [v['name'], id]);
+      case 'category' || 'item':
+        final id = source(name[0]);
+        if (id == null) return false;
+        final table = family == 'category' ? 'category_edits' : 'item_edits';
+        final key = [id, name[1], name[2]];
+        if (v == null) {
+          db.execute(
+            'DELETE FROM $table WHERE source_id = ? AND kind = ? '
+            'AND external_id = ?',
+            key,
+          );
+        } else {
+          final epg = family == 'item';
+          db.execute(
+            'INSERT OR REPLACE INTO $table (source_id, kind, external_id, '
+            'name, hidden, position${epg ? ', epg_id' : ''}) '
+            'VALUES (?, ?, ?, ?, ?, ?${epg ? ', ?' : ''})',
+            [
+              ...key,
+              v['name'],
+              v['hidden'] ?? 0,
+              v['position'],
+              if (epg) v['epg'],
+            ],
+          );
+        }
+      case 'group':
+        if (v == null) {
+          db.execute('DELETE FROM custom_groups WHERE uid = ?', [name[0]]);
+        } else {
+          db.execute(
+            'INSERT INTO custom_groups (kind, name, position, created_at, uid) '
+            'VALUES (?, ?, ?, ?, ?) ON CONFLICT (uid) DO UPDATE SET '
+            'kind = excluded.kind, name = excluded.name, '
+            'position = excluded.position',
+            [
+              v['kind'],
+              v['name'],
+              v['position'],
+              DateTime.now().millisecondsSinceEpoch,
+              name[0],
+            ],
+          );
+        }
+      case 'member':
+        final id = source(name[1]);
+        final group = db.select('SELECT id FROM custom_groups WHERE uid = ?', [
+          name[0],
+        ]);
+        if (id == null || group.isEmpty) return false;
+        final key = [group.first['id'], id, name[2], name[3]];
+        if (v == null) {
+          db.execute(
+            'DELETE FROM custom_group_items WHERE group_id = ? '
+            'AND source_id = ? AND kind = ? AND external_id = ?',
+            key,
+          );
+        } else {
+          db.execute(
+            'INSERT OR REPLACE INTO custom_group_items '
+            '(group_id, source_id, kind, external_id, position) '
+            'VALUES (?, ?, ?, ?, ?)',
+            [...key, v['position']],
+          );
+        }
+      case 'favorite':
+        final id = source(name[0]);
+        if (id == null) return false;
+        final key = [id, name[1], name[2]];
+        if (v == null) {
+          db.execute(
+            'DELETE FROM favorites WHERE source_id = ? AND kind = ? '
+            'AND key = ?',
+            key,
+          );
+        } else {
+          db.execute(
+            'INSERT OR REPLACE INTO favorites (source_id, kind, key, '
+            'added_at) VALUES (?, ?, ?, ?)',
+            [...key, v['added']],
+          );
+        }
+      case 'progress':
+        final id = source(name[0]);
+        if (id == null) return false;
+        final key = [id, name[1], name[2]];
+        if (v == null) {
+          db.execute(
+            'DELETE FROM progress WHERE source_id = ? AND kind = ? '
+            'AND external_id = ?',
+            key,
+          );
+        } else {
+          db.execute(
+            'INSERT OR REPLACE INTO progress (source_id, kind, external_id, '
+            'group_key, label, parent_id, position_ms, duration_ms, '
+            'updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [
+              ...key,
+              v['group'],
+              v['label'],
+              v['parent'],
+              v['position'],
+              v['duration'],
+              v['updated'],
+            ],
+          );
+        }
+      case 'watch':
+        if (v == null) {
+          db.execute('DELETE FROM watch_events WHERE id = ?', [name[0]]);
+        } else {
+          db.execute(
+            'INSERT OR REPLACE INTO watch_events '
+            '(id, target, tmdb_id, watched, at, device, title) '
+            'VALUES (?, ?, ?, ?, ?, ?, ?)',
+            [
+              name[0],
+              v['target'],
+              v['tmdb'],
+              v['watched'],
+              v['at'],
+              v['device'],
+              v['title'],
+            ],
+          );
+        }
+      case 'match':
+        if (v == null) {
+          db.execute(
+            'DELETE FROM tmdb_matches WHERE group_key = ? AND manual = 1',
+            [name[0]],
+          );
+        } else {
+          db.execute(
+            'INSERT OR REPLACE INTO tmdb_matches (group_key, '
+            '${_matchColumns.join(', ')}, manual) '
+            'VALUES (?, ${List.filled(_matchColumns.length, '?').join(', ')},'
+            ' 1)',
+            [name[0], for (final c in _matchColumns) v[c]],
+          );
+        }
+      case 'setting':
+        final key = name[0] as String;
+        if (!sharedSettings.contains(key)) return false;
+        if (v == null) {
+          db.execute('DELETE FROM settings WHERE key = ?', [key]);
+        } else {
+          db.execute('INSERT OR REPLACE INTO settings VALUES (?, ?)', [
+            key,
+            v['value'],
+          ]);
+        }
+      default:
+        return false; // From a newer version: kept in the file, not used.
+    }
+    return true;
+  }
+
+  /// The state agreed at the last synchronisation.
+  Map<String, SyncEntry> syncBase() => {
+    for (final r in db.select('SELECT * FROM sync_base'))
+      r['key'] as String: SyncEntry(r['value'] as String?, r['at'] as int),
+  };
+
+  void saveSyncBase(Map<String, SyncEntry> base) {
+    final insert = db.prepare(
+      'INSERT INTO sync_base (key, value, at) VALUES (?, ?, ?)',
+    );
+    db.execute('BEGIN');
+    try {
+      db.execute('DELETE FROM sync_base');
+      base.forEach((k, e) => insert.execute([k, e.value, e.at]));
+      db.execute('COMMIT');
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    } finally {
+      insert.close();
+    }
+  }
+
+  /// Forgets the synchronisation (disconnected): the next one starts over.
+  void clearSyncBase() => db.execute('DELETE FROM sync_base');
+
+  /// Sources of the other devices that are not on this one.
+  List<PendingSource> pendingSources() {
+    final here = _sourceUids().values.toSet();
+    return [
+      for (final MapEntry(:key, value: e) in syncBase().entries)
+        if (key.startsWith('source:') && !e.deleted)
+          if (parseSyncKey(key).$2.first case final String uid
+              when !here.contains(uid))
+            _pending(uid, jsonDecode(e.value!) as Map<String, Object?>),
+    ]..sort((a, b) => a.name.compareTo(b.name));
+  }
+
+  PendingSource _pending(String uid, Map<String, Object?> v) => PendingSource(
+    uid: uid,
+    kind: SourceKind.values.byName(v['kind'] as String),
+    name: v['name'] as String,
+    server: v['server'] as String?,
+  );
+
+  Map<int, String> _sourceUids() => {
+    for (final r in db.select('SELECT id, uid FROM sources'))
+      r['id'] as int: r['uid'] as String,
+  };
+}
+
+const _matchColumns = [
+  'tmdb_id',
+  'title',
+  'original_title',
+  'year',
+  'poster',
+  'backdrop',
+  'overview',
+  'rating',
+  'checked_at',
+  'original_language',
+  'english_title',
+];
+
+/// Groups before their members; deletions and additions in any order
+/// otherwise.
+int _order(String key) => key.startsWith('group:')
+    ? 0
+    : key.startsWith('member:')
+    ? 2
+    : 1;
+
+String syncKey(String family, List<Object?> name) =>
+    '$family:${jsonEncode(name)}';
+
+(String, List<Object?>) parseSyncKey(String key) {
+  final colon = key.indexOf(':');
+  return (
+    key.substring(0, colon),
+    jsonDecode(key.substring(colon + 1)) as List<Object?>,
+  );
+}

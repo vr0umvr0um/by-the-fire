@@ -11,10 +11,14 @@ import '../data/source_secrets.dart';
 /// address, login or password), checks it, then starts the import in the
 /// background.
 class AddSourceScreen extends ConsumerStatefulWidget {
-  const AddSourceScreen({super.key, this.source});
+  const AddSourceScreen({super.key, this.source, this.pending});
 
   /// The source to change, or null to add one.
   final CatalogSource? source;
+
+  /// A source of another device to add here: same name, same server, and
+  /// its favorites, progress and edits follow once added.
+  final PendingSource? pending;
 
   @override
   ConsumerState<AddSourceScreen> createState() => _AddSourceScreenState();
@@ -39,6 +43,12 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
   @override
   void initState() {
     super.initState();
+    final pending = widget.pending;
+    if (pending != null) {
+      _kind = pending.kind;
+      _name.text = pending.name;
+      _server.text = pending.server ?? '';
+    }
     final source = _editing;
     if (source == null) return;
     _kind = source.kind;
@@ -167,7 +177,12 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
     final store = ref.read(catalogStoreProvider);
     final source = _editing;
     if (source == null) {
-      return store.addSource(kind: kind, name: name, url: url);
+      return store.addSource(
+        kind: kind,
+        name: name,
+        url: url,
+        uid: widget.pending?.uid,
+      );
     }
     store.updateSource(source.id, name: name, url: url);
     return source.id;
@@ -183,7 +198,11 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          _editing == null ? 'Ajouter une source' : 'Modifier la source',
+          _editing != null
+              ? 'Modifier la source'
+              : widget.pending != null
+              ? 'Ajouter « ${widget.pending!.name} » ici'
+              : 'Ajouter une source',
         ),
       ),
       body: Center(
@@ -192,7 +211,15 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
           child: ListView(
             padding: const EdgeInsets.all(24),
             children: [
-              if (_editing == null)
+              if (widget.pending != null)
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 16),
+                  child: Text(
+                    'Cette source vient d’un autre appareil. Ses identifiants '
+                    'n’y sont jamais envoyés : saisis-les ici.',
+                  ),
+                ),
+              if (_editing == null && widget.pending == null)
                 SegmentedButton<SourceKind>(
                   segments: const [
                     ButtonSegment(

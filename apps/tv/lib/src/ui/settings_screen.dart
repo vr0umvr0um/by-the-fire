@@ -5,10 +5,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/guide.dart';
 import '../data/providers.dart';
+import '../data/sync_controller.dart';
 import '../update/update_ui.dart';
 import 'add_source_screen.dart';
 import 'focus_tile.dart';
 import 'playlist_editor_screen.dart';
+import 'sync_settings.dart';
 import 'tmdb_settings.dart';
 import 'watch_journal_screen.dart';
 
@@ -22,6 +24,8 @@ class SettingsScreen extends ConsumerWidget {
     final active = ref.watch(activeSourceProvider);
     final imports = ref.watch(importControllerProvider);
     final store = ref.watch(catalogStoreProvider);
+    ref.watch(syncControllerProvider.select((s) => s.pending));
+    final pending = store.pendingSources();
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
@@ -37,6 +41,50 @@ class SettingsScreen extends ConsumerWidget {
                 k: store.count(sourceId: s.id, kind: k),
             },
             lastRefresh: store.lastRefresh(s.id, ContentKind.live),
+          ),
+        for (final p in pending)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: FocusTile(
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => AddSourceScreen(pending: p),
+                ),
+              ),
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          p.name,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        Text(
+                          [
+                            if (p.kind == SourceKind.xtream)
+                              'Xtream'
+                            else
+                              'M3U',
+                            ?p.server,
+                          ].join(' · '),
+                          style: const TextStyle(color: BtfColors.blush),
+                        ),
+                        const SizedBox(height: 6),
+                        const Text(
+                          'Sur un autre appareil. Saisis ses identifiants pour '
+                          'l’avoir ici aussi, avec tes favoris et ta '
+                          'progression.',
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Icon(Icons.add_circle_outline, color: BtfColors.rose),
+                ],
+              ),
+            ),
           ),
         const SizedBox(height: 12),
         Wrap(
@@ -64,6 +112,8 @@ class SettingsScreen extends ConsumerWidget {
               ),
           ],
         ),
+        const SizedBox(height: 32),
+        const SyncSettingsTile(),
         const SizedBox(height: 32),
         const TmdbSettingsTile(),
         const SizedBox(height: 32),

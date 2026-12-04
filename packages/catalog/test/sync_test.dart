@@ -1,0 +1,421 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:btf_catalog/btf_catalog.dart';
+import 'package:test/test.dart';
+
+/// A tiny Google: device sign-in, tokens, and a hidden Drive folder.
+class FakeGoogle {
+  FakeGoogle._(this._server) {
+    _server.listen(_handle);
+  }
+
+  static Future<FakeGoogle> start() async =>
+      FakeGoogle._(await HttpServer.bind(InternetAddress.loopbackIPv4, 0));
+
+  final HttpServer _server;
+  final files = <String, ({String name, List<int> bytes})>{};
+  var _next = 0;
+  var pendingPolls = 1;
+  var tokensGiven = 0;
+  var refusals = 0;
+  String validToken = 'access-1';
+
+  String get base => 'http://127.0.0.1:${_server.port}';
+
+  Future<void> close() => _server.close(force: true);
+
+  Future<void> _handle(HttpRequest request) async {
+    final body = await request.fold<List<int>>([], (a, c) => a..addAll(c));
+    final path = request.uri.path;
+    final response = request.response;
+    void json(Object value, [int status = 200]) => response
+      ..statusCode = status
+      ..headers.contentType = ContentType.json
+      ..write(jsonEncode(value));
+
+    if (path == '/device/code') {
+      json({
+        'device_code': 'dev',
+        'user_code': 'ABCD-EFGH',
+        'verification_url': 'https://www.google.com/device',
+        'expires_in': 60,
+        'interval': 0,
+      });
+    } else if (path == '/token') {
+      final form = Uri.splitQueryString(utf8.decode(body));
+      if (form['grant_type'] == 'refresh_token') {
+        if (form['refresh_token'] != 'refresh') {
+          json({'error': 'invalid_grant'}, 400);
+        } else {
+          tokensGiven++;
+          json({'access_token': validToken, 'expires_in': 3600});
+        }
+      } else if (pendingPolls-- > 0) {
+        json({'error': 'authorization_pending'}, 428);
+      } else {
+        tokensGiven++;
+        json({
+          'access_token': validToken,
+          'refresh_token': 'refresh',
+          'expires_in': 3600,
+        });
+      }
+    } else if (request.headers.value('authorization') != 'Bearer $validToken') {
+      refusals++;
+      json({'error': 'unauthorized'}, 401);
+    } else if (path == '/drive/v3/files' && request.method == 'GET') {
+      expect(request.uri.queryParameters['spaces'], 'appDataFolder');
+      final name = RegExp("name = '([^']+)'")
+          .firstMatch(request.uri.queryParameters['q']!)![1];
+      json({
+        'files': [
+          for (final MapEntry(:key, :value) in files.entries)
+            if (value.name == name) {'id': key},
+        ],
+      });
+    } else if (path.startsWith('/drive/v3/files/')) {
+      final file = files[path.split('/').last];
+      if (file == null) {
+        json({'error': 'not found'}, 404);
+      } else {
+        response.add(file.bytes);
+      }
+    } else if (path.startsWith('/upload/drive/v3/files/') &&
+        request.method == 'PATCH') {
+      final id = path.split('/').last;
+      files[id] = (name: files[id]!.name, bytes: body);
+      json({'id': id});
+    } else if (path == '/upload/drive/v3/files' && request.method == 'POST') {
+      final text = latin1.decode(body);
+      final metadata = RegExp(r'\{[^}]*\}').firstMatch(text)![0]!;
+      expect(jsonDecode(metadata)['parents'], ['appDataFolder']);
+      final start = text.indexOf('\r\n\r\n', text.indexOf('octet-stream')) + 4;
+      final end = text.lastIndexOf('\r\n--');
+      final id = 'file${_next++}';
+      files[id] = (
+        name: jsonDecode(metadata)['name'] as String,
+        bytes: body.sublist(start, end),
+      );
+      json({'id': id});
+    } else {
+      json({'error': 'unknown $path'}, 404);
+    }
+    await response.close();
+  }
+}
+
+void main() {
+  group('merge', () {
+    String v(Object value) => canonicalJson(value);
+
+    test('the latest change wins, element by element', () {
+      final m = mergeSync(
+        local: {'a': v(1), 'b': v(2)},
+        base: {'a': SyncEntry(v(0), 10), 'b': SyncEntry(v(0), 10)},
+        remote: {'a': SyncEntry(v(9), 50), 'b': SyncEntry(v(0), 10)},
+        now: 40,
+      );
+      // "a" changed here at 40, elsewhere at 50: elsewhere wins.
+      expect(m.merged['a'], SyncEntry(v(9), 50));
+      expect(m.apply, {'a': v(9)});
+      // "b" changed only here.
+      expect(m.merged['b'], SyncEntry(v(2), 40));
+    });
+
+    test('deletions travel, missing elements are put back', () {
+      final m = mergeSync(
+        local: {'kept': v(1), 'lost': v(2)},
+        base: {
+          'kept': SyncEntry(v(1), 10),
+          'lost': SyncEntry(v(2), 10),
+          'gone': SyncEntry(v(3), 10),
+        },
+        // "lost" was overwritten by another device writing at the same
+        // time; "kept" was deleted elsewhere.
+        remote: {'kept': SyncEntry(null, 20), 'gone': SyncEntry(v(3), 10)},
+        now: 30,
+      );
+      expect(m.apply, {'kept': null});
+      expect(m.merged['lost'], SyncEntry(v(2), 10));
+      // "gone" was deleted here.
+      expect(m.merged['gone'], SyncEntry(null, 30));
+    });
+
+    test('elements of a source this device lacks wait for it', () {
+      final m = mergeSync(
+        local: {},
+        base: {'other': SyncEntry(v(1), 10)},
+        remote: {'other': SyncEntry(v(1), 10), 'new': SyncEntry(v(2), 20)},
+        now: 30,
+        inScope: (k) => false,
+      );
+      expect(m.apply, isEmpty);
+      expect(m.merged['other'], SyncEntry(v(1), 10));
+    });
+
+    test('a source removed elsewhere stays here; old deletions go', () {
+      final m = mergeSync(
+        local: {'source': v('tv')},
+        base: {'source': SyncEntry(v('tv'), 10)},
+        remote: {'source': SyncEntry(null, 20), 'old': SyncEntry(null, 0)},
+        now: const Duration(days: 365).inMilliseconds,
+        keepOnDelete: (k) => k == 'source',
+      );
+      expect(m.apply, isEmpty);
+      expect(m.merged['source']!.value, v('tv'));
+      expect(m.merged.containsKey('old'), isFalse);
+    });
+  });
+
+  group('two devices', () {
+    late FakeGoogle google;
+    late Directory dir;
+    late File playlist;
+    final stores = <CatalogStore>[];
+
+    setUp(() async {
+      google = await FakeGoogle.start();
+      dir = await Directory.systemTemp.createTemp('btf');
+      playlist = File('${dir.path}/list.m3u');
+      await playlist.writeAsString(
+        [
+          '#EXTM3U',
+          '#EXTINF:-1 group-title="FR| GENERAL",FR| TF1 HD',
+          'http://x/live/1.ts',
+          '#EXTINF:-1 group-title="FR| GENERAL",FR| France 2',
+          'http://x/live/2.ts',
+          '#EXTINF:-1 group-title="FR| SPORT",FR| Eurosport 1',
+          'http://x/live/3.ts',
+          '#EXTINF:-1 group-title="FR| FILMS",FR| Inception (2010)',
+          'http://x/movie/4.mkv',
+        ].join('\n'),
+      );
+    });
+
+    tearDown(() async {
+      for (final s in stores) {
+        s.close();
+      }
+      stores.clear();
+      await google.close();
+      await dir.delete(recursive: true);
+    });
+
+    CatalogStore device() => CatalogStore.inMemory()..let(stores.add);
+
+    Future<int> addSource(CatalogStore store, {String? uid}) async {
+      final id = store.addSource(
+        kind: SourceKind.m3u,
+        name: 'Ma playlist',
+        url: playlist.path,
+        uid: uid,
+      );
+      await M3uImporter(
+        store: store,
+        sourceId: id,
+        location: playlist.path,
+      ).run();
+      return id;
+    }
+
+    Future<SyncReport> sync(CatalogStore store, {DateTime? at}) {
+      final auth = GoogleAuth(
+        const GoogleClient(id: 'id', secret: 'secret'),
+        accountsBase: google.base,
+      );
+      final drive = DriveAppData(
+        () => auth.accessToken('refresh'),
+        onRefused: auth.forget,
+        base: google.base,
+      );
+      return SyncEngine(store, drive).run(now: at);
+    }
+
+    CatalogItem channel(CatalogStore s, int source, String title) => s
+        .items(source, ContentKind.live, includeHidden: true)
+        .firstWhere((i) => i.title == title);
+
+    test('share edits, favorites, progress, journal and groups', () async {
+      final a = device();
+      final tv = await addSource(a);
+      a.renameItems([channel(a, tv, 'TF1')], 'TF1 Paris');
+      final sport = a
+          .categories(tv, ContentKind.live)
+          .firstWhere((c) => c.name == 'FR| SPORT')
+          .externalId;
+      a.setCategoryHidden(tv, ContentKind.live, sport, true);
+      a.setFavorite(
+        tv,
+        ContentKind.live,
+        channel(a, tv, 'France 2').externalId,
+        true,
+      );
+      final group = a.createGroup(ContentKind.live, 'Mes chaînes');
+      a.addToGroup(group, channel(a, tv, 'France 2'));
+      a.watchThreshold = 0.85;
+      final film = a.items(tv, ContentKind.movie).single;
+      a.saveProgress(
+        PlaybackProgress(
+          sourceId: tv,
+          kind: ContentKind.movie,
+          externalId: film.externalId,
+          groupKey: film.groupKey,
+          position: const Duration(minutes: 42),
+          duration: const Duration(minutes: 148),
+          updatedAt: DateTime(2026, 12, 5, 21),
+        ),
+      );
+      a.setManualMatch(
+        [film.groupKey],
+        const TmdbCandidate(
+          id: 27205,
+          title: 'Inception',
+          originalTitle: 'Inception',
+        ),
+      );
+      a.logWatch(
+        const WatchTarget.movie(27205),
+        device: 'pc',
+        title: 'Inception',
+      );
+      final report = await sync(a);
+      expect(report.uploaded, isTrue);
+      expect(google.files, hasLength(1));
+      // Never the M3U address: it may hold the password.
+      final shared = utf8.decode(gzip.decode(google.files.values.first.bytes));
+      expect(shared, isNot(contains(playlist.path.replaceAll(r'\', r'\\'))));
+      expect(shared, contains('Ma playlist'));
+
+      // A new device: what does not need the source comes at once.
+      final b = device();
+      final first = await sync(b);
+      expect(first.pending, 1);
+      expect(b.watchThreshold, 0.85);
+      expect(b.watchHistory().single.title, 'Inception');
+      expect(b.customGroups(ContentKind.live).single.name, 'Mes chaînes');
+      final pending = b.pendingSources().single;
+      expect(pending.name, 'Ma playlist');
+      expect(pending.kind, SourceKind.m3u);
+
+      // Once its credentials are entered here, the rest follows.
+      b.addSource(kind: SourceKind.m3u, name: 'autre', url: 'y'); // id shift
+      final tvB = await addSource(b, uid: pending.uid);
+      expect((await sync(b)).pending, 0);
+      expect(channel(b, tvB, 'TF1 Paris').renamed, isTrue);
+      expect(
+        b.categories(tvB, ContentKind.live).map((c) => c.name),
+        isNot(contains('FR| SPORT')),
+      );
+      expect(b.favoriteChannels(tvB).single.title, 'France 2');
+      final groupB = b.customGroups(ContentKind.live).single.id;
+      expect(b.groupItems(groupB).single.title, 'France 2');
+      expect(b.sources().firstWhere((s) => s.id == tvB).name, 'Ma playlist');
+      final filmB = b.items(tvB, ContentKind.movie).single;
+      final resume = b.progress(tvB, ContentKind.movie, filmB.externalId)!;
+      expect(resume.position, const Duration(minutes: 42));
+      expect(resume.updatedAt, DateTime(2026, 12, 5, 21));
+      expect(b.hasManualMatch(filmB.groupKey), isTrue);
+    });
+
+    test('changes go both ways; the latest wins', () async {
+      final a = device();
+      final tv = await addSource(a);
+      await sync(a);
+      final b = device();
+      final uid = b.pendingSourcesAfter(await sync(b)).single.uid;
+      final tvB = await addSource(b, uid: uid);
+      await sync(b);
+
+      final t0 = DateTime(2026, 12, 5, 10);
+      // Both rename France 2 while apart; B does it later.
+      a.renameItems([channel(a, tv, 'France 2')], 'France 2 (A)');
+      await sync(a, at: t0);
+      b.renameItems([channel(b, tvB, 'France 2')], 'France 2 (B)');
+      b.setFavorite(
+        tvB,
+        ContentKind.live,
+        channel(b, tvB, 'TF1').externalId,
+        true,
+      );
+      await sync(b, at: t0.add(const Duration(minutes: 1)));
+      await sync(a, at: t0.add(const Duration(minutes: 2)));
+      expect(channel(a, tv, 'France 2 (B)').renamed, isTrue);
+      expect(a.favoriteChannels(tv).single.title, 'TF1');
+
+      // Taking a favorite back travels too.
+      a.setFavorite(
+        tv,
+        ContentKind.live,
+        channel(a, tv, 'TF1').externalId,
+        false,
+      );
+      await sync(a, at: t0.add(const Duration(minutes: 3)));
+      await sync(b, at: t0.add(const Duration(minutes: 4)));
+      expect(b.favoriteChannels(tvB), isEmpty);
+    });
+
+    test('removing a source here leaves it on the other devices', () async {
+      final a = device();
+      final tv = await addSource(a);
+      a.setFavorite(
+        tv,
+        ContentKind.live,
+        channel(a, tv, 'TF1').externalId,
+        true,
+      );
+      await sync(a);
+      final b = device();
+      final uid = b.pendingSourcesAfter(await sync(b)).single.uid;
+      final tvB = await addSource(b, uid: uid);
+      await sync(b);
+      expect(b.favoriteChannels(tvB), hasLength(1));
+
+      a.removeSource(tv);
+      await sync(a);
+      await sync(b);
+      // B keeps its source and its favorite...
+      expect(b.sources().map((s) => s.uid), contains(uid));
+      expect(b.favoriteChannels(tvB), hasLength(1));
+      // ...and A sees it again among the other devices' sources.
+      await sync(a);
+      expect(a.pendingSources().single.uid, uid);
+    });
+
+    test('sign in with a code, then tokens renew themselves', () async {
+      final auth = GoogleAuth(
+        const GoogleClient(id: 'id', secret: 'secret'),
+        accountsBase: google.base,
+      );
+      final code = await auth.start();
+      expect(code.code, 'ABCD-EFGH');
+      expect(code.url, 'https://www.google.com/device');
+      expect(await auth.finish(code), 'refresh');
+
+      // The access token changed on Google's side: one refusal, then a new
+      // token, without signing in again.
+      google.validToken = 'access-2';
+      final drive = DriveAppData(
+        () => auth.accessToken('refresh'),
+        onRefused: auth.forget,
+        base: google.base,
+      );
+      expect(await drive.find(SyncEngine.fileName), isNull);
+      expect(google.refusals, 1);
+
+      auth.forget();
+      await expectLater(
+        auth.accessToken('revoked'),
+        throwsA(
+          isA<GoogleException>().having((e) => e.signedOut, 'signedOut', true),
+        ),
+      );
+    });
+  });
+}
+
+extension on CatalogStore {
+  void let(void Function(CatalogStore) f) => f(this);
+
+  List<PendingSource> pendingSourcesAfter(SyncReport _) => pendingSources();
+}

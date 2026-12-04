@@ -76,6 +76,16 @@ class SourceSecrets {
       ? _storage.delete(key: _tmdbKey)
       : _storage.write(key: _tmdbKey, value: key);
 
+  static const _googleKey = 'google.refresh';
+
+  /// Google access for the synchronisation (step 7): never leaves the
+  /// device's secure storage.
+  Future<String?> googleRefreshToken() => _storage.read(key: _googleKey);
+
+  Future<void> saveGoogleRefreshToken(String? token) => token == null
+      ? _storage.delete(key: _googleKey)
+      : _storage.write(key: _googleKey, value: token);
+
   Future<Map<String, Object?>?> _read(int sourceId) async {
     final raw = await _storage.read(key: _key(sourceId));
     return raw == null ? null : (jsonDecode(raw) as Map).cast();

@@ -25,6 +25,10 @@ on:
         required: false
       TMDB_API_KEY:
         required: false
+      GOOGLE_CLIENT_ID:
+        required: false
+      GOOGLE_CLIENT_SECRET:
+        required: false
 
 jobs:
   build:
@@ -65,6 +69,8 @@ jobs:
         working-directory: apps/${{ inputs.app }}
         env:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
         run: >
           flutter build apk --release --split-per-abi
           --target-platform android-arm,android-arm64
@@ -72,6 +78,8 @@ jobs:
           --build-number "${{ github.run_number }}"
           --dart-define "BTF_VERSION=${{ inputs.version }}"
           --dart-define "TMDB_API_KEY=$TMDB_API_KEY"
+          --dart-define "GOOGLE_CLIENT_ID=$GOOGLE_CLIENT_ID"
+          --dart-define "GOOGLE_CLIENT_SECRET=$GOOGLE_CLIENT_SECRET"
 
       - name: Rename APKs
         run: |

@@ -21,11 +21,15 @@ class CatalogSource {
     required this.kind,
     required this.name,
     required this.url,
+    this.uid,
   });
 
   final int id;
   final SourceKind kind;
   final String name;
+
+  /// The same source on every device (synchronisation).
+  final String? uid;
 
   /// Server base URL (Xtream) or playlist location (M3U). Never contains the
   /// password: credentials are kept outside the catalog database.

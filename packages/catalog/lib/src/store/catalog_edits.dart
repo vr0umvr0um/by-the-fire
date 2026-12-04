@@ -265,8 +265,8 @@ extension CatalogEdits on CatalogStore {
                 .columnAt(0)
             as int;
     db.execute(
-      'INSERT INTO custom_groups (kind, name, position, created_at) '
-      'VALUES (?, ?, ?, ?)',
+      'INSERT INTO custom_groups (kind, name, position, created_at, uid) '
+      'VALUES (?, ?, ?, ?, ${CatalogStore.newUidSql})',
       [kind.name, name.trim(), next, DateTime.now().millisecondsSinceEpoch],
     );
     return db.lastInsertRowId;
