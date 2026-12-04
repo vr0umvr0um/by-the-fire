@@ -89,6 +89,13 @@ class ImportRunner {
   }
 
   static Future<void> _main(_Args args) async {
+    final xtream = args.xtream == null
+        ? null
+        : XtreamCredentials.fromJson(args.xtream!);
+    // Network errors (HttpException, SocketException…) may quote the whole
+    // URL, password included: nothing leaves the isolate unredacted.
+    String clean(Object e) =>
+        redactSecrets('$e', xtream: xtream, m3uLocation: args.m3uLocation);
     final send = args.port.send;
     CatalogStore? store;
     try {
@@ -101,8 +108,8 @@ class ImportRunner {
         ImportPhase.kindFailed => ['progress', p.kind?.name, 0],
       });
       final ImportReport report;
-      if (args.xtream != null) {
-        final client = XtreamClient(XtreamCredentials.fromJson(args.xtream!));
+      if (xtream != null) {
+        final client = XtreamClient(xtream);
         try {
           report = await XtreamImporter(
             store: store,
@@ -128,12 +135,12 @@ class ImportRunner {
       }
       send([
         'finished',
-        report.toString(),
-        {for (final f in report.failures.entries) f.key.name: '${f.value}'},
+        clean(report),
+        {for (final f in report.failures.entries) f.key.name: clean(f.value)},
         report.changed,
       ]);
     } catch (e) {
-      send(['crashed', '$e']);
+      send(['crashed', clean(e)]);
     } finally {
       store?.close();
     }
@@ -175,4 +182,30 @@ class _Args {
   final Map<String, String>? xtream;
   final String? m3uLocation;
   final Map<String, String> customTags;
+}
+
+/// Hides what must never be shown or logged: the Xtream password (raw and
+/// URL-encoded) and the M3U location, which may hold one in its query.
+String redactSecrets(
+  String text, {
+  XtreamCredentials? xtream,
+  String? m3uLocation,
+}) {
+  final secrets = <String>{
+    if (m3uLocation != null && m3uLocation.isNotEmpty) m3uLocation,
+    if (xtream != null && xtream.password.isNotEmpty) ...[
+      xtream.password,
+      Uri.encodeQueryComponent(xtream.password),
+      Uri.encodeComponent(xtream.password),
+      Uri(pathSegments: [xtream.password]).toString(), // stream URLs
+    ],
+  }.toList()..sort((a, b) => b.length.compareTo(a.length));
+  for (final secret in secrets) {
+    text = text.replaceAll(secret, '***');
+  }
+  // Any other URL carrying credentials in its query.
+  return text.replaceAllMapped(
+    RegExp(r'(password=)[^&\s]*', caseSensitive: false),
+    (m) => '${m[1]}***',
+  );
 }

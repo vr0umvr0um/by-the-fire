@@ -8,6 +8,8 @@
         android:label="By The Fire TV"
         android:banner="@drawable/banner"
         android:name="${applicationName}"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:usesCleartextTraffic="true">
         <activity
