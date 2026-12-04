@@ -1,0 +1,250 @@
+import 'dart:async';
+import 'dart:collection';
+
+import '../parsing/language_table.dart';
+import '../parsing/normalize.dart';
+import '../store/catalog_store.dart';
+import 'tmdb_client.dart';
+
+/// A work waiting for its TMDB match.
+class TmdbQuery {
+  const TmdbQuery({
+    required this.groupKey,
+    required this.kind,
+    required this.title,
+    this.year,
+    this.language,
+  });
+
+  final String groupKey;
+  final TmdbKind kind;
+  final String title;
+  final int? year;
+
+  /// Audio language of one version (ISO 639-1), to search a translated
+  /// title in its own language.
+  final String? language;
+
+  /// TMDB id already given by the provider (`movie:tmdb:603`).
+  int? get knownId {
+    final m = RegExp(r':tmdb:(\d+)$').firstMatch(groupKey);
+    return m == null ? null : int.parse(m[1]!);
+  }
+}
+
+class TmdbMatchProgress {
+  const TmdbMatchProgress(this.done, this.total, this.matched);
+  final int done;
+  final int total;
+  final int matched;
+}
+
+/// Finds the TMDB entry of every movie and series of the catalog, in the
+/// background, and keeps the result by group key: done once, then only for
+/// new titles. Titles without a match are tried again after [retryAfter].
+class TmdbMatcher {
+  TmdbMatcher({
+    required this.store,
+    required this.client,
+    this.onProgress,
+    this.concurrency = 4,
+    this.requestsPerSecond = 20,
+    this.retryAfter = const Duration(days: 30),
+    this.batchSize = 100,
+  });
+
+  final CatalogStore store;
+  final TmdbClient client;
+  final void Function(TmdbMatchProgress progress)? onProgress;
+  final int concurrency;
+  final int requestsPerSecond;
+  final Duration retryAfter;
+  final int batchSize;
+
+  bool _cancelled = false;
+  void cancel() => _cancelled = true;
+
+  /// Works with no match yet (or an old miss), in provider order.
+  List<TmdbQuery> pending({int? limit}) {
+    final retryBefore = DateTime.now()
+        .subtract(retryAfter)
+        .millisecondsSinceEpoch;
+    return [
+      for (final r in store.db.select(
+        '''
+        SELECT i.group_key, i.kind, MIN(i.title) AS title, MAX(i.year) AS year,
+          MIN(i.audio) AS audio, MIN(i.position) AS p
+        FROM items i LEFT JOIN tmdb_matches m ON m.group_key = i.group_key
+        WHERE i.kind IN ('movie', 'series', 'episode')
+          AND (m.group_key IS NULL
+            OR (m.tmdb_id IS NULL AND m.checked_at < ?))
+        GROUP BY i.group_key ORDER BY p
+        ${limit == null ? '' : 'LIMIT $limit'}
+        ''',
+        [retryBefore],
+      ))
+        TmdbQuery(
+          groupKey: r['group_key'] as String,
+          kind: r['kind'] == 'movie' ? TmdbKind.movie : TmdbKind.tv,
+          title: r['title'] as String,
+          year: r['year'] as int?,
+          language: _languageOf(r['audio'] as String),
+        ),
+    ];
+  }
+
+  static String? _languageOf(String audio) {
+    for (final l in audio.split(',')) {
+      if (l.length == 2 && l != multiLanguage) return l;
+    }
+    return null;
+  }
+
+  /// Matches every pending work. Returns how many were found.
+  Future<int> run({int? limit}) async {
+    final queue = Queue.of(pending(limit: limit));
+    final total = queue.length;
+    var done = 0, matched = 0;
+    final batch = <(TmdbQuery, TmdbCandidate?)>[];
+    final interval = Duration(microseconds: 1000000 ~/ requestsPerSecond);
+    var nextSlot = DateTime.now();
+
+    Future<void> throttle() async {
+      final now = DateTime.now();
+      final slot = nextSlot.isAfter(now) ? nextSlot : now;
+      nextSlot = slot.add(interval);
+      final wait = slot.difference(now);
+      if (wait > Duration.zero) await Future<void>.delayed(wait);
+    }
+
+    void flush() {
+      if (batch.isEmpty) return;
+      _save(batch);
+      batch.clear();
+      onProgress?.call(TmdbMatchProgress(done, total, matched));
+    }
+
+    Future<void> worker() async {
+      while (queue.isNotEmpty && !_cancelled) {
+        final q = queue.removeFirst();
+        TmdbCandidate? found;
+        try {
+          found = await match(q, throttle);
+        } on TmdbException catch (e) {
+          if (e.isAuthError) {
+            _cancelled = true;
+            rethrow;
+          }
+          continue; // Network trouble: tried again on the next run.
+        }
+        done++;
+        if (found != null) matched++;
+        batch.add((q, found));
+        if (batch.length >= batchSize) flush();
+      }
+    }
+
+    try {
+      await Future.wait([for (var i = 0; i < concurrency; i++) worker()]);
+    } finally {
+      flush();
+    }
+    return matched;
+  }
+
+  /// Best TMDB entry for [q], or null.
+  Future<TmdbCandidate?> match(
+    TmdbQuery q, [
+    Future<void> Function()? throttle,
+  ]) async {
+    final id = q.knownId;
+    if (id != null) {
+      await throttle?.call();
+      return client.details(q.kind, id);
+    }
+    final attempts = [
+      (client.language, q.year),
+      if (q.language != null && !client.language.startsWith(q.language!))
+        (q.language, q.year),
+      if (q.year != null) (client.language, null),
+    ];
+    for (final (language, year) in attempts) {
+      await throttle?.call();
+      final results = await client.search(
+        q.kind,
+        q.title,
+        year: year,
+        language: language,
+      );
+      final best = pick(results, q.title, q.year);
+      if (best != null) return best;
+    }
+    return null;
+  }
+
+  /// The result whose title (translated or original) is the one searched,
+  /// with a compatible year; the most popular if several. A strict rule:
+  /// no poster is better than a wrong one.
+  static TmdbCandidate? pick(
+    List<TmdbCandidate> results,
+    String title,
+    int? year,
+  ) {
+    final wanted = normalizeTitle(title);
+    bool sameTitle(TmdbCandidate c) =>
+        normalizeTitle(c.title) == wanted ||
+        normalizeTitle(c.originalTitle) == wanted;
+    bool yearOk(TmdbCandidate c) =>
+        year == null || c.year == null || (c.year! - year).abs() <= 1;
+    final strict = results.where((c) => sameTitle(c) && yearOk(c)).toList()
+      ..sort((a, b) => b.popularity.compareTo(a.popularity));
+    if (strict.isNotEmpty) return strict.first;
+    // A title written differently (subtitle, punctuation) but the only
+    // result of that exact year among very few.
+    if (year != null && results.length <= 3) {
+      final sameYear = results.where((c) => c.year == year).toList();
+      if (sameYear.length == 1 &&
+          _shareWord(normalizeTitle(sameYear.single.title), wanted)) {
+        return sameYear.single;
+      }
+    }
+    return null;
+  }
+
+  static bool _shareWord(String a, String b) {
+    final words = {...a.split(' ').where((w) => w.length >= 4)};
+    return b.split(' ').any(words.contains);
+  }
+
+  void _save(List<(TmdbQuery, TmdbCandidate?)> results) {
+    final db = store.db;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    db.execute('BEGIN');
+    try {
+      final insert = db.prepare('''
+        INSERT OR REPLACE INTO tmdb_matches (group_key, tmdb_id, title,
+          original_title, year, poster, backdrop, overview, rating, checked_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ''');
+      for (final (q, c) in results) {
+        insert.execute([
+          q.groupKey,
+          c?.id,
+          c?.title,
+          c?.originalTitle,
+          c?.year,
+          c?.poster,
+          c?.backdrop,
+          c?.overview,
+          c?.rating,
+          now,
+        ]);
+      }
+      insert.close();
+      db.execute('COMMIT');
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+}

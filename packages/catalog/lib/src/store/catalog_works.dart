@@ -55,10 +55,13 @@ extension CatalogWorks on CatalogStore {
   /// list this takes a fraction of a second: call it off the UI isolate.
   List<int> workIds(int sourceId, ContentKind kind, {String? categoryId}) => [
     for (final r in db.select(
-      'SELECT id, MIN(position) AS p FROM items '
-      'WHERE source_id = ? AND kind = ?'
-      '${categoryId == null ? '' : ' AND category_external_id = ?'} '
-      'GROUP BY group_key ORDER BY p',
+      // Titles TMDB recognised as the same work (e.g. "Le Parrain" and
+      // "The Godfather") make one tile.
+      'SELECT i.id, MIN(i.position) AS p FROM items i '
+      'LEFT JOIN tmdb_matches m ON m.group_key = i.group_key '
+      'WHERE i.source_id = ? AND i.kind = ?'
+      '${categoryId == null ? '' : ' AND i.category_external_id = ?'} '
+      'GROUP BY COALESCE(m.tmdb_id, i.group_key) ORDER BY p',
       [sourceId, kind.name, ?categoryId],
     ))
       r['id'] as int,
@@ -86,10 +89,7 @@ extension CatalogWorks on CatalogStore {
     if (ids.isEmpty) return const [];
     final marks = List.filled(ids.length, '?').join(',');
     final byId = {
-      for (final r in db.select(
-        'SELECT $itemColumns FROM items WHERE id IN ($marks)',
-        ids,
-      ))
+      for (final r in db.select('$itemSelect WHERE i.id IN ($marks)', ids))
         r['id'] as int: CatalogItem.fromRow(r),
     };
     final missing = byId.values
@@ -115,18 +115,17 @@ extension CatalogWorks on CatalogStore {
   }
 
   /// Every version of a work, from every category.
-  List<CatalogItem> versions(
-    int sourceId,
-    ContentKind kind,
-    String groupKey,
-  ) => [
-    for (final r in db.select(
-      'SELECT $itemColumns FROM items '
-      'WHERE source_id = ? AND kind = ? AND group_key = ? ORDER BY position',
-      [sourceId, kind.name, groupKey],
-    ))
-      CatalogItem.fromRow(r),
-  ];
+  List<CatalogItem> versions(int sourceId, ContentKind kind, String groupKey) =>
+      [
+        for (final r in db.select(
+          '$itemSelect WHERE i.source_id = ? AND i.kind = ? '
+          'AND (i.group_key = ? OR m.tmdb_id = '
+          '(SELECT tmdb_id FROM tmdb_matches WHERE group_key = ?)) '
+          'ORDER BY i.position',
+          [sourceId, kind.name, groupKey, groupKey],
+        ))
+          CatalogItem.fromRow(r),
+      ];
 
   /// Category names of a kind, by external id.
   Map<String, String> categoryNames(int sourceId, ContentKind kind) => {
@@ -239,8 +238,7 @@ extension CatalogWorks on CatalogStore {
   /// Favorite channels, in the order they were added.
   List<CatalogItem> favoriteChannels(int sourceId) => [
     for (final r in db.select(
-      'SELECT ${itemColumns.replaceAllMapped(RegExp(r'(\w+)'), (m) => 'i.${m[1]}')} '
-      'FROM favorites f JOIN items i ON i.source_id = f.source_id '
+      '$itemSelect JOIN favorites f ON i.source_id = f.source_id '
       'AND i.kind = f.kind AND i.external_id = f.key '
       "WHERE f.source_id = ? AND f.kind = 'live' ORDER BY f.added_at",
       [sourceId],

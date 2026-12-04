@@ -1,6 +1,9 @@
+import 'package:sqlite3/sqlite3.dart';
+
 import '../model.dart';
 import '../parsing/language_table.dart';
 import '../parsing/normalize.dart';
+import 'catalog_browse.dart';
 import 'catalog_store.dart';
 
 /// One playable version of a search result (a language, a quality…).
@@ -40,6 +43,9 @@ class SearchResult {
   final String title;
   final int? year;
   String? logo;
+
+  /// Original title, once TMDB knows the work.
+  String? originalTitle;
   final versions = <SearchVersion>[];
 
   /// Every audio language available across versions.
@@ -87,11 +93,13 @@ extension CatalogSearch on CatalogStore {
     final kindArgs = [for (final k in kinds ?? <ContentKind>{}) k.name];
     const columns = '''
       i.id, i.source_id, i.kind, i.raw_name, i.title, i.year, i.audio,
-      i.subtitles, i.quality, i.logo, i.group_key, c.name AS category_name
+      i.subtitles, i.quality, i.logo, i.group_key, c.name AS category_name,
+      m.tmdb_id, m.original_title, m.poster
     ''';
     const join = '''
       LEFT JOIN categories c ON c.source_id = i.source_id AND c.kind = i.kind
         AND c.external_id = i.category_external_id
+      LEFT JOIN tmdb_matches m ON m.group_key = i.group_key
     ''';
 
     // The trigram index needs at least 3 characters per word; shorter words
@@ -117,23 +125,29 @@ extension CatalogSearch on CatalogStore {
           );
 
     final groups = <String, SearchResult>{};
-    for (final r in rows) {
-      final title = r['title'] as String;
-      if (short.isNotEmpty) {
-        final folded = foldDiacritics(title);
-        if (!short.every(folded.contains)) continue;
-      }
-      final key = r['group_key'] as String;
+    final seen = <int>{};
+    void add(Row r) {
+      if (!seen.add(r['id'] as int)) return;
+      // Titles TMDB recognised as one work are one result.
+      final tmdbId = r['tmdb_id'] as int?;
+      final kind = r['kind'] as String;
+      final key = tmdbId == null
+          ? r['group_key'] as String
+          : '${kind == 'movie' ? 'movie' : 'series'}:tmdb:$tmdbId';
       final result = groups.putIfAbsent(
         key,
         () => SearchResult(
           groupKey: key,
-          kind: ContentKind.byName(r['kind'] as String),
-          title: title,
+          kind: ContentKind.byName(kind),
+          title: r['title'] as String,
           year: r['year'] as int?,
         ),
       );
-      result.logo ??= r['logo'] as String?;
+      final poster = r['poster'] as String?;
+      result.logo ??= poster != null
+          ? '${TmdbInfo.imageBase}/w185$poster'
+          : r['logo'] as String?;
+      result.originalTitle ??= r['original_title'] as String?;
       result.versions.add(
         SearchVersion(
           itemId: r['id'] as int,
@@ -145,6 +159,30 @@ extension CatalogSearch on CatalogStore {
           categoryName: r['category_name'] as String?,
         ),
       );
+    }
+
+    for (final r in rows) {
+      if (short.isNotEmpty) {
+        final folded = foldDiacritics(r['title'] as String);
+        if (!short.every(folded.contains)) continue;
+      }
+      add(r);
+    }
+
+    // A work found by one of its titles brings its versions under other
+    // titles ("god" finds The Godfather, Le Parrain and Der Pate).
+    final tmdbIds = {for (final r in rows) ?r['tmdb_id'] as int?};
+    if (tmdbIds.isNotEmpty) {
+      for (final r in db.select(
+        'SELECT $columns FROM items i $join '
+        'WHERE m.tmdb_id IN (${List.filled(tmdbIds.length, '?').join(',')})'
+        " AND i.kind IN ('movie', 'series', 'episode')$kindFilter",
+        [...tmdbIds, ...kindArgs],
+      )) {
+        final key =
+            '${r['kind'] == 'movie' ? 'movie' : 'series'}:tmdb:${r['tmdb_id']}';
+        if (groups.containsKey(key)) add(r);
+      }
     }
 
     var results = groups.values.toList();

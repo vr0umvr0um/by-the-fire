@@ -225,7 +225,7 @@ class PosterTile extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  Poster(url: item.logo, title: item.title),
+                  Poster(url: item.poster, title: item.title),
                   if (progress != null)
                     Align(
                       alignment: Alignment.bottomCenter,
@@ -242,14 +242,15 @@ class PosterTile extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            item.title,
+            // The original title, as soon as TMDB knows it.
+            item.originalTitle,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontSize: 12, height: 1.2),
           ),
-          if (item.year != null)
+          if ((item.tmdb?.year ?? item.year) != null)
             Text(
-              '${item.year}',
+              '${item.tmdb?.year ?? item.year}',
               style: const TextStyle(fontSize: 11, color: BtfColors.smoke),
             ),
         ],

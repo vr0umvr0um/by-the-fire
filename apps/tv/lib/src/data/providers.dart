@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 
@@ -7,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../platform/form_factor.dart';
 import 'import_runner.dart';
 import 'source_secrets.dart';
+import 'tmdb_runner.dart';
 
 /// Set in `main` once the device is known.
 final formFactorProvider = Provider<FormFactor>(
@@ -189,6 +191,8 @@ class ImportController extends Notifier<Map<int, ImportStatus>> {
           _set(sourceId, ImportStatus(running: true, kind: kind, count: count));
           revision.bump();
         case ImportFinished(:final summary, :final failures):
+          // New titles: look them up on TMDB once the import is written.
+          Future.microtask(ref.read(tmdbControllerProvider.notifier).start);
           _set(
             sourceId,
             ImportStatus(
@@ -246,3 +250,147 @@ final workIdsProvider = FutureProvider.autoDispose
         }
       });
     });
+
+/// Where the TMDB matching stands.
+class TmdbStatus {
+  const TmdbStatus({
+    this.hasKey = false,
+    this.running = false,
+    this.done = 0,
+    this.total = 0,
+    this.matched = 0,
+    this.error,
+  });
+
+  final bool hasKey;
+  final bool running;
+  final int done;
+  final int total;
+  final int matched;
+  final String? error;
+
+  TmdbStatus copyWith({
+    bool? hasKey,
+    bool? running,
+    int? done,
+    int? total,
+    int? matched,
+    String? error,
+  }) => TmdbStatus(
+    hasKey: hasKey ?? this.hasKey,
+    running: running ?? this.running,
+    done: done ?? this.done,
+    total: total ?? this.total,
+    matched: matched ?? this.matched,
+    error: error,
+  );
+}
+
+final tmdbControllerProvider = NotifierProvider<TmdbController, TmdbStatus>(
+  TmdbController.new,
+);
+
+class TmdbController extends Notifier<TmdbStatus> {
+  TmdbRunner? _runner;
+
+  @override
+  TmdbStatus build() {
+    ref.onDispose(() => _runner?.stop());
+    return const TmdbStatus(hasKey: builtInTmdbKey != '');
+  }
+
+  Future<String?> _key() async {
+    final saved = await ref.read(sourceSecretsProvider).tmdbKey();
+    return saved != null && saved.isNotEmpty
+        ? saved
+        : (builtInTmdbKey.isEmpty ? null : builtInTmdbKey);
+  }
+
+  /// Looks up the titles not matched yet. Does nothing without a key, or
+  /// while an import of the catalog is running.
+  Future<void> start() async {
+    if (state.running) return;
+    final path = ref.read(dbPathProvider);
+    final key = await _key();
+    state = state.copyWith(hasKey: key != null);
+    if (key == null || path == null) return;
+    if (ref.read(importControllerProvider).values.any((s) => s.running)) {
+      return; // Started again when the import finishes.
+    }
+    state = state.copyWith(running: true, done: 0, total: 0, matched: 0);
+    final runner = _runner = TmdbRunner.start(
+      dbPath: path,
+      key: key,
+      language: ref.read(preferredLanguagesProvider).first,
+    );
+    final revision = ref.read(catalogRevisionProvider.notifier);
+    var shown = 0;
+    await for (final event in runner.events) {
+      switch (event) {
+        case TmdbProgressed(:final done, :final total, :final matched):
+          state = state.copyWith(done: done, total: total, matched: matched);
+          // Posters and merged works appear as the matching goes, without
+          // reloading the lists too often.
+          if (matched - shown >= 1000) {
+            shown = matched;
+            revision.bump();
+          }
+        case TmdbFinished(:final matched, :final total):
+          state = state.copyWith(
+            running: false,
+            matched: matched,
+            done: total,
+            total: total,
+          );
+          if (matched > 0) revision.bump();
+        case TmdbFailed(:final message):
+          state = state.copyWith(running: false, error: message);
+          if (state.matched > shown) revision.bump();
+      }
+    }
+    _runner = null;
+    if (state.running) state = state.copyWith(running: false);
+  }
+
+  void stop() {
+    _runner?.stop();
+    _runner = null;
+    state = state.copyWith(running: false);
+    ref.read(catalogRevisionProvider.notifier).bump();
+  }
+
+  /// Checks and saves a key (empty: forget it), then starts the matching.
+  Future<String?> saveKey(String key) async {
+    key = key.trim();
+    if (key.isNotEmpty) {
+      final client = TmdbClient(key);
+      try {
+        await client.check();
+      } on TmdbException catch (e) {
+        return e.isAuthError ? 'Clé refusée par TMDB.' : 'TMDB injoignable.';
+      } finally {
+        client.close();
+      }
+    }
+    await ref.read(sourceSecretsProvider).saveTmdbKey(key);
+    if (key.isEmpty && builtInTmdbKey.isEmpty) {
+      stop();
+      state = const TmdbStatus();
+      return null;
+    }
+    unawaited(start());
+    return null;
+  }
+
+  /// Matched titles in the catalog (for the settings).
+  int matchedCount() =>
+      ref
+              .read(catalogStoreProvider)
+              .db
+              .select(
+                'SELECT COUNT(*) FROM tmdb_matches WHERE tmdb_id IS NOT NULL',
+              )
+              .first
+              .columnAt(0)
+          as int;
+}

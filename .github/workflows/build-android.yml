@@ -23,6 +23,8 @@ on:
         required: false
       ANDROID_KEY_ALIAS:
         required: false
+      TMDB_API_KEY:
+        required: false
 
 jobs:
   build:
@@ -61,12 +63,15 @@ jobs:
       - run: flutter pub get
       - name: Build APKs
         working-directory: apps/${{ inputs.app }}
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: >
           flutter build apk --release --split-per-abi
           --target-platform android-arm,android-arm64
           --build-name "${{ inputs.version }}"
           --build-number "${{ github.run_number }}"
           --dart-define "BTF_VERSION=${{ inputs.version }}"
+          --dart-define "TMDB_API_KEY=$TMDB_API_KEY"
 
       - name: Rename APKs
         run: |

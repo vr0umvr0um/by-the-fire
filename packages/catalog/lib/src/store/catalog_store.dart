@@ -21,7 +21,7 @@ class CatalogStore {
 
   final Database db;
 
-  static const schemaVersion = 2;
+  static const schemaVersion = 3;
 
   void _configure() {
     // The UI and the import isolate each hold a connection: wait for the
@@ -41,6 +41,7 @@ class CatalogStore {
     try {
       if (version < 1) _createV1();
       if (version < 2) _createV2();
+      if (version < 3) _createV3();
       db.execute('PRAGMA user_version = $schemaVersion');
       db.execute('COMMIT');
     } catch (_) {
@@ -113,6 +114,26 @@ class CatalogStore {
           tokenize = 'trigram remove_diacritics 1'
         );
       ''');
+  }
+
+  /// TMDB matches, by group key: they do not depend on the source and
+  /// survive refreshes and source removal.
+  void _createV3() {
+    db.execute('''
+      CREATE TABLE IF NOT EXISTS tmdb_matches (
+        group_key TEXT PRIMARY KEY,
+        tmdb_id INTEGER,
+        title TEXT,
+        original_title TEXT,
+        year INTEGER,
+        poster TEXT,
+        backdrop TEXT,
+        overview TEXT,
+        rating REAL,
+        checked_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS tmdb_matches_id ON tmdb_matches (tmdb_id);
+    ''');
   }
 
   /// Works, playback progress and favorites.

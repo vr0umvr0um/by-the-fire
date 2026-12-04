@@ -64,10 +64,10 @@ class _WorkScreenState extends ConsumerState<WorkScreen> {
                   .value
             : null;
         info = (
-          plot: details?.plot,
-          original: details?.originalTitle,
+          plot: lead.tmdb?.overview ?? details?.plot,
+          original: lead.tmdb?.originalTitle ?? details?.originalTitle,
           genre: details?.genre,
-          rating: details?.rating ?? lead.rating,
+          rating: lead.tmdb?.rating ?? details?.rating ?? lead.rating,
         );
         body = _MovieVersions(versions: versions, categories: categories);
       case ContentKind.series:
@@ -76,10 +76,10 @@ class _WorkScreenState extends ConsumerState<WorkScreen> {
           seriesDetailsProvider((source.id, version.externalId)),
         );
         info = (
-          plot: details.value?.plot,
-          original: null,
+          plot: lead.tmdb?.overview ?? details.value?.plot,
+          original: lead.tmdb?.originalTitle,
           genre: details.value?.genre,
-          rating: details.value?.rating ?? lead.rating,
+          rating: lead.tmdb?.rating ?? details.value?.rating ?? lead.rating,
         );
         body = _XtreamSeries(
           versions: versions,
@@ -94,7 +94,12 @@ class _WorkScreenState extends ConsumerState<WorkScreen> {
           onSeason: (s) => setState(() => _season = s),
         );
       case ContentKind.episode:
-        info = (plot: null, original: null, genre: null, rating: null);
+        info = (
+          plot: lead.tmdb?.overview,
+          original: lead.tmdb?.originalTitle,
+          genre: null,
+          rating: lead.tmdb?.rating,
+        );
         body = _M3uEpisodes(versions: versions);
       case ContentKind.live:
         info = (plot: null, original: null, genre: null, rating: null);
@@ -153,16 +158,21 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final facts = [
-      if (item.year != null) '${item.year}',
+      if ((item.tmdb?.year ?? item.year) != null)
+        '${item.tmdb?.year ?? item.year}',
       ?genre,
       if (rating != null && rating! > 0) '★ ${rating!.toStringAsFixed(1)}',
     ].join(' · ');
     final text = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(item.title, style: Theme.of(context).textTheme.headlineSmall),
+        Text(
+          item.tmdb?.title ?? item.title,
+          style: Theme.of(context).textTheme.headlineSmall,
+        ),
         if (original != null &&
-            normalizeTitle(original!) != normalizeTitle(item.title))
+            normalizeTitle(original!) !=
+                normalizeTitle(item.tmdb?.title ?? item.title))
           Text(
             original!,
             style: const TextStyle(
@@ -195,7 +205,7 @@ class _Header extends StatelessWidget {
         aspectRatio: 2 / 3,
         child: ClipRRect(
           borderRadius: BorderRadius.circular(8),
-          child: Poster(url: item.logo, title: item.title),
+          child: Poster(url: item.poster, title: item.title),
         ),
       ),
     );

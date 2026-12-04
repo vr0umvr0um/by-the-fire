@@ -35,6 +35,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       ref.read(importControllerProvider.notifier).refreshStale();
+      ref.read(tmdbControllerProvider.notifier).start();
       final update = await ref.read(updateControllerProvider.notifier).check();
       if (update != null && mounted) await showUpdateDialog(context, update);
     });

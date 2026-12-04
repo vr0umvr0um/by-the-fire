@@ -203,6 +203,19 @@ class _ResultTile extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
+                  if (r.originalTitle != null &&
+                      normalizeTitle(r.originalTitle!) !=
+                          normalizeTitle(r.title))
+                    Text(
+                      r.originalTitle!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: BtfColors.smoke,
+                        fontStyle: FontStyle.italic,
+                        fontSize: 12,
+                      ),
+                    ),
                   const SizedBox(height: 4),
                   Wrap(
                     runSpacing: 4,

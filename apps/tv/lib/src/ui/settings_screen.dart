@@ -7,6 +7,7 @@ import '../data/providers.dart';
 import '../update/update_ui.dart';
 import 'add_source_screen.dart';
 import 'focus_tile.dart';
+import 'tmdb_settings.dart';
 
 /// Sources: refresh, choose the one shown, remove, add.
 class SettingsScreen extends ConsumerWidget {
@@ -45,6 +46,8 @@ class SettingsScreen extends ConsumerWidget {
             ),
           ),
         ),
+        const SizedBox(height: 32),
+        const TmdbSettingsTile(),
         const SizedBox(height: 32),
         const UpdateSettingsTile(),
       ],

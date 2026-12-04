@@ -44,6 +44,15 @@ class SourceSecrets {
 
   Future<void> delete(int sourceId) => _storage.delete(key: _key(sourceId));
 
+  static const _tmdbKey = 'tmdb.key';
+
+  /// TMDB API key or read access token saved in the settings.
+  Future<String?> tmdbKey() => _storage.read(key: _tmdbKey);
+
+  Future<void> saveTmdbKey(String? key) => key == null || key.isEmpty
+      ? _storage.delete(key: _tmdbKey)
+      : _storage.write(key: _tmdbKey, value: key);
+
   Future<Map<String, Object?>?> _read(int sourceId) async {
     final raw = await _storage.read(key: _key(sourceId));
     return raw == null ? null : (jsonDecode(raw) as Map).cast();

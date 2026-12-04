@@ -18,6 +18,39 @@ class CategoryEntry {
   final int itemCount;
 }
 
+/// What TMDB knows about a work (see `TmdbMatcher`).
+class TmdbInfo {
+  const TmdbInfo({
+    required this.id,
+    this.title,
+    this.originalTitle,
+    this.year,
+    this.poster,
+    this.backdrop,
+    this.overview,
+    this.rating,
+  });
+
+  static const imageBase = 'https://image.tmdb.org/t/p';
+
+  final int id;
+
+  /// Title in the preferred language.
+  final String? title;
+  final String? originalTitle;
+  final int? year;
+
+  /// Image paths, e.g. `/abc.jpg`: see [posterUrl] and [backdropUrl].
+  final String? poster;
+  final String? backdrop;
+  final String? overview;
+  final double? rating;
+
+  String? get posterUrl => poster == null ? null : '$imageBase/w342$poster';
+  String? get backdropUrl =>
+      backdrop == null ? null : '$imageBase/w1280$backdrop';
+}
+
 /// One catalog entry, with what the UI and the player need.
 class CatalogItem {
   const CatalogItem({
@@ -41,6 +74,7 @@ class CatalogItem {
     this.container,
     this.url,
     this.epgId,
+    this.tmdb,
   });
 
   factory CatalogItem.fromRow(Row r) => CatalogItem(
@@ -58,6 +92,18 @@ class CatalogItem {
     season: r['season'] as int?,
     episode: r['episode'] as int?,
     rating: (r['rating'] as num?)?.toDouble(),
+    tmdb: r['match_tmdb_id'] == null
+        ? null
+        : TmdbInfo(
+            id: r['match_tmdb_id'] as int,
+            title: r['match_title'] as String?,
+            originalTitle: r['match_original_title'] as String?,
+            year: r['match_year'] as int?,
+            poster: r['match_poster'] as String?,
+            backdrop: r['match_backdrop'] as String?,
+            overview: r['match_overview'] as String?,
+            rating: (r['match_rating'] as num?)?.toDouble(),
+          ),
     categoryExternalId: r['category_external_id'] as String?,
     year: r['year'] as int?,
     logo: r['logo'] as String?,
@@ -82,6 +128,16 @@ class CatalogItem {
   final int? season;
   final int? episode;
   final double? rating;
+
+  /// TMDB match of the work, once found.
+  final TmdbInfo? tmdb;
+
+  /// Poster to show: TMDB's (clean, in the preferred language), else the
+  /// provider's.
+  String? get poster => tmdb?.posterUrl ?? logo;
+
+  /// Title under the poster: the original title when TMDB knows it.
+  String get originalTitle => tmdb?.originalTitle ?? title;
   final String? categoryExternalId;
   final int? year;
   final String? logo;
@@ -112,16 +168,24 @@ class CatalogItem {
     container: container,
     url: url,
     epgId: epgId,
+    tmdb: tmdb,
   );
 
   static Set<String> split(String s) =>
       s.isEmpty ? const {} : s.split(',').toSet();
 }
 
-const itemColumns = '''
-  id, source_id, kind, external_id, title, raw_name, audio, subtitles,
-  quality, position, category_external_id, year, logo, container, url, epg_id,
-  group_key, season, episode, rating
+/// An item and its TMDB match. Filter with `i.` columns.
+const itemSelect = '''
+  SELECT i.id, i.source_id, i.kind, i.external_id, i.title, i.raw_name,
+    i.audio, i.subtitles, i.quality, i.position, i.category_external_id,
+    i.year, i.logo, i.container, i.url, i.epg_id, i.group_key, i.season,
+    i.episode, i.rating,
+    m.tmdb_id AS match_tmdb_id, m.title AS match_title,
+    m.original_title AS match_original_title, m.year AS match_year,
+    m.poster AS match_poster, m.backdrop AS match_backdrop,
+    m.overview AS match_overview, m.rating AS match_rating
+  FROM items i LEFT JOIN tmdb_matches m ON m.group_key = i.group_key
 ''';
 
 /// Read queries used by the menus. They are fast enough to run on the UI
@@ -171,16 +235,16 @@ extension CatalogBrowse on CatalogStore {
     int limit = 100,
   }) => [
     for (final r in db.select(
-      'SELECT $itemColumns FROM items WHERE source_id = ? AND kind = ?'
-      '${categoryId == null ? '' : ' AND category_external_id = ?'} '
-      'ORDER BY position LIMIT ? OFFSET ?',
+      '$itemSelect WHERE i.source_id = ? AND i.kind = ?'
+      '${categoryId == null ? '' : ' AND i.category_external_id = ?'} '
+      'ORDER BY i.position LIMIT ? OFFSET ?',
       [sourceId, kind.name, ?categoryId, limit, offset],
     ))
       CatalogItem.fromRow(r),
   ];
 
   CatalogItem? item(int id) {
-    final rows = db.select('SELECT $itemColumns FROM items WHERE id = ?', [id]);
+    final rows = db.select('$itemSelect WHERE i.id = ?', [id]);
     return rows.isEmpty ? null : CatalogItem.fromRow(rows.first);
   }
 }
