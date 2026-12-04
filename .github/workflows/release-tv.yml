@@ -115,3 +115,20 @@ jobs:
           args=(--title "By The Fire TV $VERSION" --notes-file notes.md --verify-tag)
           [[ "$VERSION" == *-* ]] && args+=(--prerelease)
           gh release create "$GITHUB_REF_NAME" "${args[@]}" dist/*
+
+      - name: Publish in the public releases repository
+        # The code is private; the files to install are public there, and
+        # the apps look for their updates there. RELEASES_TOKEN: a token
+        # allowed to write the contents of that repository only.
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Secret RELEASES_TOKEN missing"
+            exit 1
+          fi
+          args=(--repo vr0umvr0um/by-the-fire-releases --target main
+                --title "By The Fire TV $VERSION" --notes-file notes.md)
+          [[ "$VERSION" == *-* ]] && args+=(--prerelease)
+          gh release create "$GITHUB_REF_NAME" "${args[@]}" dist/*

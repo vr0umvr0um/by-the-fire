@@ -10,7 +10,8 @@ import 'package:flutter/services.dart';
 /// update themselves.
 const currentVersion = String.fromEnvironment('BTF_VERSION');
 
-const _repository = 'vr0umvr0um/by-the-fire';
+/// Public repository of the files to install (the code's one is private).
+const _repository = 'vr0umvr0um/by-the-fire-releases';
 const _tagPrefix = 'tv-v';
 
 /// A version such as `0.3.0` or `0.3.0-beta.1`.

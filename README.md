@@ -11,7 +11,7 @@ Lecteur uniquement : aucun contenu n'est fourni. Le plan complet est dans [PLAN.
 
 ## Télécharger
 
-Les fichiers à installer sont dans les [releases](https://github.com/vr0umvr0um/by-the-fire/releases) :
+Le code est privé. Les fichiers à installer sont publics, dans les [releases du dépôt `by-the-fire-releases`](https://github.com/vr0umvr0um/by-the-fire-releases/releases) :
 
 - `ByTheFireTV-<version>-windows-setup.exe` : installateur Windows.
 - `ByTheFireTV-<version>-windows-portable.zip` : version Windows sans installation.
@@ -20,7 +20,7 @@ Les fichiers à installer sont dans les [releases](https://github.com/vr0umvr0um
 - `ByTheFireTracker-<version>-android-*.apk` : app de suivi.
 - `SHA256SUMS.txt` : empreintes des fichiers. Pour vérifier un téléchargement sous Windows, comparer avec `Get-FileHash <fichier>`.
 
-**Mises à jour** : à partir de la 0.3.0, By The Fire TV cherche une nouvelle version au démarrage (et dans Réglages). Elle la télécharge, vérifie son empreinte SHA-256, puis l'installe par-dessus : sources et réglages sont conservés. Sur Windows l'app redémarre seule ; sur Android, le système demande de confirmer l'installation (la première fois, il faut autoriser l'app à installer des applications).
+**Mises à jour** : à partir de la 0.3.0, By The Fire TV cherche une nouvelle version au démarrage (et dans Réglages), dans `by-the-fire-releases` depuis la 0.9.0. Les workflows de release y publient chaque version avec le secret `RELEASES_TOKEN` : un jeton GitHub limité au contenu de ce dépôt. Elle la télécharge, vérifie son empreinte SHA-256, puis l'installe par-dessus : sources et réglages sont conservés. Sur Windows l'app redémarre seule ; sur Android, le système demande de confirmer l'installation (la première fois, il faut autoriser l'app à installer des applications).
 
 **TMDB** : avec une clé API TMDB (gratuite, sur themoviedb.org → Paramètres → API), l'app reconnaît films et séries en arrière-plan : titre original sous l'affiche, affiches manquantes, versions traduites regroupées. La clé se saisit dans Réglages → TMDB ; elle est gardée dans le stockage sécurisé de l'appareil. Une clé peut aussi être intégrée aux releases via le secret GitHub `TMDB_API_KEY` (elle est alors lisible par quiconque décompile l'app).
 
