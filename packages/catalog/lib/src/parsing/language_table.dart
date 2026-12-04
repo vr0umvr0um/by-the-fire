@@ -167,6 +167,15 @@ const Map<String, String> languageWords = {
 
 /// Prefix words that are neither part of the title nor a language: removed
 /// with the language tags ("VIP| …", "24/7-GR| …", "UEFA-UK| …").
+/// Noise words recognised in any case ("[Dubbed]", "MULTISUB/Audio").
+const Set<String> anyCaseNoiseTags = {
+  'AUDIO',
+  'DUBBED',
+  'DUB',
+  'UNCEN',
+  'UNCENSORED',
+};
+
 const Set<String> noiseTags = {
   'VIP',
   'PPV',
@@ -304,6 +313,13 @@ const Map<String, String> qualityTags = {
   '3D': '3D',
   '60FPS': '60FPS',
   '50FPS': '50FPS',
+  // Filmed in a cinema: worth knowing before playing.
+  'HDTS': 'CAM',
+  'HDCAM': 'CAM',
+  'HDTC': 'CAM',
+  'CAM': 'CAM',
+  'CAMRIP': 'CAM',
+  'TELESYNC': 'CAM',
 };
 
 enum ReleaseTagKind { audio, subtitles, original }

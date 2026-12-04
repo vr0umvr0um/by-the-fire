@@ -99,4 +99,38 @@ void main() {
     await import();
     expect(names(), ['FR | INFOS', 'XX | FOR ADULT']);
   });
+
+  test('all the entries follow the order of the categories', () async {
+    final store = CatalogStore.inMemory();
+    addTearDown(store.close);
+    final id = store.addSource(kind: SourceKind.m3u, name: 'T', url: 'x');
+    final dir = await Directory.systemTemp.createTemp('btf');
+    addTearDown(() => dir.delete(recursive: true));
+    final file = File('${dir.path}/list.m3u');
+    await file.writeAsString(
+      [
+        '#EXTM3U',
+        for (final (g, t) in [
+          ('VIP | SPORT', 'Replay FIFA'),
+          ('AR | FILMS', 'Film arabe'),
+          ('FR | FILMS', 'Dune'),
+          ('FR | FILMS', 'Inception'),
+        ])
+          '#EXTINF:-1 group-title="$g",$t\nhttp://x/movie/u/p/$t.mkv',
+      ].join('\n'),
+    );
+    await M3uImporter(store: store, sourceId: id, location: file.path).run();
+    store.preferredLanguages = ['fr'];
+    const all = ['Dune', 'Inception', 'Replay FIFA', 'Film arabe'];
+    expect([for (final i in store.items(id, ContentKind.movie)) i.title], all);
+    // Paged across categories.
+    expect([
+      for (final i in store.items(id, ContentKind.movie, offset: 1, limit: 2))
+        i.title,
+    ], all.sublist(1, 3));
+    expect([
+      for (final w in store.workIds(id, ContentKind.movie))
+        store.item(w)!.title,
+    ], all);
+  });
 }

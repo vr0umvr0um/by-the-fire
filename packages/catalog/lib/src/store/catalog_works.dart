@@ -51,14 +51,18 @@ class PlaybackProgress {
 /// Movies and series shown as works: one tile per work whatever its
 /// languages, qualities and categories, with every version behind it.
 extension CatalogWorks on CatalogStore {
-  /// One item id per work (its first version), in provider order. On a huge
+  /// One item id per work (its first version), in the menu's order. On a huge
   /// list this takes a fraction of a second: call it off the UI isolate.
   List<int> workIds(int sourceId, ContentKind kind, {String? categoryId}) => [
     for (final r in db.select(
       // Titles TMDB recognised as the same work (e.g. "Le Parrain" and
       // "The Godfather") make one tile.
-      'SELECT i.id, MIN(i.position) AS p FROM items i '
+      // Across categories, the works follow the menu's order of categories.
+      '${categoryId == null ? categoryOrderWith(sourceId, kind) : ''}'
+      'SELECT i.id, MIN(${categoryId == null ? 'COALESCE(cr.k, 999999999) * 10000000 + ' : ''}'
+      'i.position) AS p FROM items i '
       'LEFT JOIN tmdb_matches m ON m.group_key = i.group_key $editJoins'
+      '${categoryId == null ? 'LEFT JOIN cr ON cr.id = i.category_external_id ' : ''}'
       'WHERE i.source_id = ? AND i.kind = ? AND $visibleItem'
       '${categoryId == null ? '' : ' AND i.category_external_id = ?'} '
       'GROUP BY COALESCE(m.tmdb_id, i.group_key) ORDER BY p',
@@ -265,7 +269,8 @@ extension CatalogWorks on CatalogStore {
 }
 
 /// Versions in the order of the detail page: preferred languages first,
-/// then MULTI, then the others; inside each, best quality first.
+/// then MULTI, then English (most often the original, and the one with
+/// subtitles), then the others; inside each, best quality first.
 List<CatalogItem> orderVersions(
   Iterable<CatalogItem> versions,
   List<String> preferredLanguages,
@@ -275,7 +280,8 @@ List<CatalogItem> orderVersions(
       if (v.audio.contains(l)) return i;
     }
     if (v.audio.contains(multiLanguage)) return preferredLanguages.length;
-    return preferredLanguages.length + 1;
+    if (v.audio.contains('en')) return preferredLanguages.length + 1;
+    return preferredLanguages.length + 2;
   }
 
   int qualityRank(CatalogItem v) => switch (v.quality) {

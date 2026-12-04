@@ -96,6 +96,12 @@ void main() {
       'mul FHD',
       'fr HD',
     ]);
+    // None in the preferred language: English before the others.
+    expect(orderVersions(versions, ['de']).map(describe), [
+      'mul FHD',
+      'en 4K',
+      'fr HD',
+    ]);
     expect(
       store.categoryNames(sourceId, ContentKind.movie)['20'],
       'EN | MOVIES',
