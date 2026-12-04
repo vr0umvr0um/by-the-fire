@@ -192,6 +192,52 @@ void main() {
       expect(store.favoriteWorkIds(source.id, ContentKind.movie), hasLength(1));
     });
 
+    testWidgets('watch journal: mark a movie watched, see it', (tester) async {
+      final store = (await tester.runAsync(
+        () => _storeWithChannels(3, extra: movies),
+      ))!;
+      addTearDown(store.close);
+      final source = store.sources().single;
+      final inception = store
+          .items(source.id, ContentKind.movie)
+          .where((i) => i.title == 'Inception');
+      store.setManualMatch(
+        {for (final i in inception) i.groupKey},
+        const TmdbCandidate(
+          id: 27205,
+          title: 'Inception',
+          originalTitle: 'Inception',
+          year: 2010,
+        ),
+      );
+      await tester.pumpWidget(_app(store, FormFactor.desktop));
+      await tester.pump();
+      await tester.tap(find.text('Films'));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.check), findsNothing);
+      await tester.tap(find.text('Inception').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Modifier'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Marquer comme vu'));
+      await tester.pumpAndSettle();
+      expect(store.watchState(const WatchTarget.movie(27205)), isTrue);
+      expect(find.text('Vu'), findsNWidgets(2));
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.check), findsOneWidget);
+
+      await tester.tap(find.text('Réglages'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Voir le journal'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Voir le journal'));
+      await tester.pumpAndSettle();
+      expect(find.text('Inception'), findsOneWidget);
+      expect(find.textContaining('Vu le'), findsOneWidget);
+    });
+
     testWidgets('search groups versions and shows languages', (tester) async {
       final store = (await tester.runAsync(
         () => _storeWithChannels(3, extra: movies),

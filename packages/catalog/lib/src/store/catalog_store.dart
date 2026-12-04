@@ -21,7 +21,7 @@ class CatalogStore {
 
   final Database db;
 
-  static const schemaVersion = 5;
+  static const schemaVersion = 6;
 
   void _configure() {
     // The UI and the import isolate each hold a connection: wait for the
@@ -44,6 +44,7 @@ class CatalogStore {
       if (version < 3) _createV3();
       if (version < 4) _createV4();
       if (version < 5) _createV5();
+      if (version < 6) _createV6();
       db.execute('PRAGMA user_version = $schemaVersion');
       db.execute('COMMIT');
     } catch (_) {
@@ -227,6 +228,31 @@ class CatalogStore {
         refreshed_at INTEGER NOT NULL,
         programme_count INTEGER NOT NULL,
         channel_count INTEGER NOT NULL
+      );
+    ''');
+  }
+
+  /// Journal of what was watched, by TMDB identity (kept when a source is
+  /// removed), and small settings.
+  void _createV6() {
+    db.execute('''
+      CREATE TABLE IF NOT EXISTS watch_events (
+        id TEXT PRIMARY KEY,
+        target TEXT NOT NULL,
+        tmdb_id INTEGER NOT NULL,
+        watched INTEGER NOT NULL,
+        at INTEGER NOT NULL,
+        device TEXT NOT NULL,
+        title TEXT
+      );
+      CREATE INDEX IF NOT EXISTS watch_events_target
+        ON watch_events (target, at);
+      CREATE INDEX IF NOT EXISTS watch_events_work
+        ON watch_events (tmdb_id);
+      CREATE INDEX IF NOT EXISTS watch_events_at ON watch_events (at);
+      CREATE TABLE IF NOT EXISTS settings (
+        key TEXT PRIMARY KEY,
+        value TEXT
       );
     ''');
   }

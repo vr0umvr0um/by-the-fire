@@ -1,0 +1,219 @@
+import 'dart:math';
+
+import '../store/catalog_store.dart';
+
+/// What was watched, by its TMDB identity: a movie, or an episode of a
+/// series (series id, season, episode). The same on every device and in
+/// the tracker app, whatever the playlist.
+class WatchTarget {
+  const WatchTarget.movie(this.tmdbId) : season = null, episode = null;
+
+  const WatchTarget.episode(this.tmdbId, int this.season, int this.episode);
+
+  final int tmdbId;
+  final int? season;
+  final int? episode;
+
+  bool get isEpisode => season != null;
+
+  /// `movie:603` or `episode:1399:1:2`.
+  String get key =>
+      isEpisode ? 'episode:$tmdbId:$season:$episode' : 'movie:$tmdbId';
+
+  static WatchTarget? parse(String key) {
+    final p = key.split(':');
+    final id = p.length > 1 ? int.tryParse(p[1]) : null;
+    if (id == null) return null;
+    if (p[0] == 'movie' && p.length == 2) return WatchTarget.movie(id);
+    if (p[0] == 'episode' && p.length == 4) {
+      final s = int.tryParse(p[2]);
+      final e = int.tryParse(p[3]);
+      if (s != null && e != null) return WatchTarget.episode(id, s, e);
+    }
+    return null;
+  }
+
+  @override
+  bool operator ==(Object other) => other is WatchTarget && other.key == key;
+
+  @override
+  int get hashCode => key.hashCode;
+
+  @override
+  String toString() => key;
+}
+
+/// One entry of the journal: watched (or, to take it back, not watched),
+/// when, and on which device. Entries are only ever added, so journals of
+/// several devices merge without conflict.
+class WatchEvent {
+  const WatchEvent({
+    required this.id,
+    required this.target,
+    required this.watched,
+    required this.at,
+    required this.device,
+    this.title,
+  });
+
+  /// Random and unique: the same event read twice is kept once.
+  final String id;
+  final WatchTarget target;
+  final bool watched;
+  final DateTime at;
+  final String device;
+
+  /// What to show, e.g. `Breaking Bad · S01E02`.
+  final String? title;
+}
+
+final _random = Random.secure();
+
+String _newId() => [
+  for (var i = 0; i < 16; i++)
+    _random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+].join();
+
+/// Journal of what was watched (step 6), and small settings.
+extension WatchJournal on CatalogStore {
+  /// Share of a movie or an episode to watch before it counts as watched.
+  static const defaultThreshold = 0.9;
+
+  double get watchThreshold =>
+      double.tryParse(setting('watch.threshold') ?? '') ?? defaultThreshold;
+
+  set watchThreshold(double value) =>
+      setSetting('watch.threshold', value.toString());
+
+  String? setting(String key) {
+    final rows = db.select('SELECT value FROM settings WHERE key = ?', [key]);
+    return rows.isEmpty ? null : rows.first['value'] as String?;
+  }
+
+  void setSetting(String key, String? value) => value == null
+      ? db.execute('DELETE FROM settings WHERE key = ?', [key])
+      : db.execute(
+          'INSERT INTO settings (key, value) VALUES (?, ?) '
+          'ON CONFLICT (key) DO UPDATE SET value = excluded.value',
+          [key, value],
+        );
+
+  /// Adds "watched" (or "not watched") to the journal.
+  WatchEvent logWatch(
+    WatchTarget target, {
+    required String device,
+    bool watched = true,
+    String? title,
+    DateTime? at,
+  }) {
+    final event = WatchEvent(
+      id: _newId(),
+      target: target,
+      watched: watched,
+      at: at ?? DateTime.now(),
+      device: device,
+      title: title,
+    );
+    mergeWatchEvents([event]);
+    return event;
+  }
+
+  /// Adds events read elsewhere (another device); those already known are
+  /// skipped. Returns how many were new.
+  int mergeWatchEvents(Iterable<WatchEvent> events) {
+    final insert = db.prepare(
+      'INSERT OR IGNORE INTO watch_events '
+      '(id, target, tmdb_id, watched, at, device, title) '
+      'VALUES (?, ?, ?, ?, ?, ?, ?)',
+    );
+    var added = 0;
+    db.execute('BEGIN');
+    try {
+      for (final e in events) {
+        insert.execute([
+          e.id,
+          e.target.key,
+          e.target.tmdbId,
+          e.watched ? 1 : 0,
+          e.at.millisecondsSinceEpoch,
+          e.device,
+          e.title,
+        ]);
+        added += db.updatedRows;
+      }
+      db.execute('COMMIT');
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    } finally {
+      insert.close();
+    }
+    return added;
+  }
+
+  /// The last word of the journal on [target]: true (watched), false
+  /// (taken back) or null (never marked).
+  bool? watchState(WatchTarget target) {
+    final rows = db.select(
+      'SELECT watched FROM watch_events WHERE target = ? '
+      'ORDER BY at DESC, id DESC LIMIT 1',
+      [target.key],
+    );
+    return rows.isEmpty ? null : rows.first['watched'] == 1;
+  }
+
+  /// Times [target] was watched (rewatches included).
+  int watchCount(WatchTarget target) =>
+      db
+              .select(
+                'SELECT COUNT(*) FROM watch_events '
+                'WHERE target = ? AND watched = 1',
+                [target.key],
+              )
+              .first
+              .columnAt(0)
+          as int;
+
+  /// When [target] was last marked watched, if it was.
+  DateTime? lastWatched(WatchTarget target) {
+    final rows = db.select(
+      'SELECT MAX(at) AS at FROM watch_events '
+      'WHERE target = ? AND watched = 1',
+      [target.key],
+    );
+    final at = rows.first['at'] as int?;
+    return at == null ? null : DateTime.fromMillisecondsSinceEpoch(at);
+  }
+
+  /// Journal state of every movie or episode of TMDB work [tmdbId]: for a
+  /// series, the targets of its episodes.
+  Map<WatchTarget, bool> watchStates(int tmdbId) {
+    final out = <WatchTarget, bool>{};
+    for (final r in db.select(
+      'SELECT target, watched FROM watch_events WHERE tmdb_id = ? '
+      'ORDER BY at, id',
+      [tmdbId],
+    )) {
+      final t = WatchTarget.parse(r['target'] as String);
+      if (t != null) out[t] = r['watched'] == 1;
+    }
+    return out;
+  }
+
+  /// The journal, most recent first.
+  List<WatchEvent> watchHistory({int limit = 200, int offset = 0}) => [
+    for (final r in db.select(
+      'SELECT * FROM watch_events ORDER BY at DESC, id DESC LIMIT ? OFFSET ?',
+      [limit, offset],
+    ))
+      if (WatchTarget.parse(r['target'] as String) case final t?)
+        WatchEvent(
+          id: r['id'] as String,
+          target: t,
+          watched: r['watched'] == 1,
+          at: DateTime.fromMillisecondsSinceEpoch(r['at'] as int),
+          device: r['device'] as String,
+          title: r['title'] as String?,
+        ),
+  ];
+}

@@ -180,6 +180,12 @@ extension CatalogWorks on CatalogStore {
     return rows.isEmpty ? null : _progress(rows.first);
   }
 
+  /// Forgets where a movie or an episode was left.
+  void clearProgress(int sourceId, ContentKind kind, String id) => db.execute(
+    'DELETE FROM progress WHERE source_id = ? AND kind = ? AND external_id = ?',
+    [sourceId, kind.name, id],
+  );
+
   /// Progress of every episode of a series (or every version of a movie),
   /// by external id.
   Map<String, PlaybackProgress> progressOfWork(int sourceId, String groupKey) =>

@@ -22,6 +22,7 @@ export 'src/store/catalog_store.dart';
 export 'src/store/catalog_works.dart';
 export 'src/tmdb/tmdb_client.dart';
 export 'src/tmdb/tmdb_matcher.dart';
+export 'src/tracking/watch_journal.dart';
 export 'src/xtream/json_array_splitter.dart';
 export 'src/xtream/xtream_client.dart';
 export 'src/xtream/xtream_details.dart';

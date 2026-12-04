@@ -9,6 +9,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import '../data/providers.dart';
+import '../data/watch.dart';
 import '../platform/form_factor.dart';
 import 'tracks_dialog.dart';
 
@@ -24,6 +25,7 @@ class VodEntry {
     this.container,
     this.url,
     this.parentId,
+    this.watch,
   });
 
   final int sourceId;
@@ -45,6 +47,9 @@ class VodEntry {
 
   /// Xtream series id of an episode.
   final String? parentId;
+
+  /// Its TMDB identity, to log it in the journal once watched.
+  final WatchTarget? watch;
 }
 
 /// Full-screen player for movies and episodes.
@@ -92,6 +97,11 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
   bool _failed = false;
   bool _fullscreen = false;
   DateTime _lastSave = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// Logged in the journal during this playback of the current entry.
+  bool _logged = false;
+  late final double _threshold;
+  late final String _device;
   Duration _position = Duration.zero;
   Duration _duration = Duration.zero;
 
@@ -100,10 +110,13 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
     super.initState();
     _store = ref.read(catalogStoreProvider);
     _userData = ref.read(userDataRevisionProvider.notifier);
+    _threshold = _store.watchThreshold;
+    _device = ref.read(deviceNameProvider);
     _subscriptions
       ..add(
         _player.stream.position.listen((p) {
           _position = p;
+          _logIfWatched();
           if (DateTime.now().difference(_lastSave).inSeconds >= 10) _save();
         }),
       )
@@ -129,6 +142,7 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
         _player.stream.completed.listen((done) {
           if (!done || _duration == Duration.zero) return;
           _position = _duration;
+          _logIfWatched();
           _save();
           if (_index + 1 < widget.queue.length) _open(_index + 1);
         }),
@@ -152,6 +166,7 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
     if (index != _index) _save();
     setState(() {
       _index = index;
+      _logged = false;
       _failed = false;
       _status = 'Chargement…';
       _position = Duration.zero;
@@ -203,6 +218,37 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
     // Lists showing the progress refresh after the current frame.
     Future.microtask(_userData.bump);
   }
+
+  /// Past the threshold, the movie or episode goes to the journal: once per
+  /// playback, and not again if it was logged in the last hours (watching
+  /// the end twice is not a rewatch).
+  void _logIfWatched() {
+    final target = _entry.watch;
+    if (_logged || target == null || _duration < const Duration(minutes: 1)) {
+      return;
+    }
+    if (_position.inMilliseconds < _duration.inMilliseconds * _threshold) {
+      return;
+    }
+    _logged = true;
+    final last = _store.lastWatched(target);
+    if (_store.watchState(target) == true &&
+        last != null &&
+        DateTime.now().difference(last) < const Duration(hours: 6)) {
+      return;
+    }
+    final e = _entry;
+    _store.logWatch(
+      target,
+      device: _device,
+      title: [e.title, if (target.isEpisode) _code(target)].join(' · '),
+    );
+    Future.microtask(_userData.bump);
+  }
+
+  static String _code(WatchTarget t) =>
+      'S${t.season.toString().padLeft(2, '0')}'
+      'E${t.episode.toString().padLeft(2, '0')}';
 
   void _seekBy(Duration delta) {
     if (_duration == Duration.zero) return;

@@ -10,6 +10,7 @@ import 'add_source_screen.dart';
 import 'focus_tile.dart';
 import 'playlist_editor_screen.dart';
 import 'tmdb_settings.dart';
+import 'watch_journal_screen.dart';
 
 /// Sources: refresh, choose the one shown, remove, add.
 class SettingsScreen extends ConsumerWidget {
@@ -65,6 +66,8 @@ class SettingsScreen extends ConsumerWidget {
         ),
         const SizedBox(height: 32),
         const TmdbSettingsTile(),
+        const SizedBox(height: 32),
+        const WatchSettingsTile(),
         const SizedBox(height: 32),
         const UpdateSettingsTile(),
       ],

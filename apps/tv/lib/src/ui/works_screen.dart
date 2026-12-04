@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/providers.dart';
+import '../data/watch.dart';
 import 'category_browser.dart';
 import 'focus_tile.dart';
 import 'work_screen.dart';
@@ -170,6 +171,8 @@ class PosterGrid extends ConsumerWidget {
       return const Center(child: Text('Rien ici pour l’instant.'));
     }
     final mobile = ref.watch(formFactorProvider).isMobile;
+    ref.watch(userDataRevisionProvider);
+    final store = ref.watch(catalogStoreProvider);
     final width = mobile ? 120.0 : 170.0;
     return GridView.builder(
       padding: const EdgeInsets.all(12),
@@ -186,6 +189,10 @@ class PosterGrid extends ConsumerWidget {
         return PosterTile(
           item: item,
           progress: progressAt?.call(i),
+          watched: switch (movieTarget(item)) {
+            final t? => store.watchState(t) ?? false,
+            null => false,
+          },
           autofocus: i == 0 && !mobile,
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(builder: (_) => WorkScreen(item: item)),
@@ -202,12 +209,16 @@ class PosterTile extends StatelessWidget {
     required this.item,
     required this.onTap,
     this.progress,
+    this.watched = false,
     this.autofocus = false,
   });
 
   final CatalogItem item;
   final VoidCallback onTap;
   final double? progress;
+
+  /// A movie of the journal: a check in the corner.
+  final bool watched;
   final bool autofocus;
 
   @override
@@ -226,6 +237,27 @@ class PosterTile extends StatelessWidget {
                 fit: StackFit.expand,
                 children: [
                   Poster(url: item.poster, title: item.title),
+                  if (watched)
+                    const Align(
+                      alignment: Alignment.topRight,
+                      child: Padding(
+                        padding: EdgeInsets.all(4),
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: BtfColors.night,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Padding(
+                            padding: EdgeInsets.all(3),
+                            child: Icon(
+                              Icons.check,
+                              size: 16,
+                              color: BtfColors.rose,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   if (progress != null)
                     Align(
                       alignment: Alignment.bottomCenter,

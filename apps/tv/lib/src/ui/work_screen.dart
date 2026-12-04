@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/providers.dart';
+import '../data/watch.dart';
 import 'edit_actions.dart';
 import 'focus_tile.dart';
 import 'live_screen.dart';
@@ -48,6 +49,9 @@ class _WorkScreenState extends ConsumerState<WorkScreen> {
       );
     }
     final categories = store.categoryNames(_item.sourceId, _item.kind);
+    final journal = versions.first.tmdb == null
+        ? const <WatchTarget, bool>{}
+        : store.watchStates(versions.first.tmdb!.id);
     final xtream = source.kind == SourceKind.xtream;
     final lead = versions.first;
     final favorite = store.isFavorite(
@@ -72,7 +76,11 @@ class _WorkScreenState extends ConsumerState<WorkScreen> {
           genre: details?.genre,
           rating: lead.tmdb?.rating ?? details?.rating ?? lead.rating,
         );
-        body = _MovieVersions(versions: versions, categories: categories);
+        body = _MovieVersions(
+          versions: versions,
+          categories: categories,
+          journal: journal,
+        );
       case ContentKind.series:
         final version = versions[_version.clamp(0, versions.length - 1)];
         final details = ref.watch(
@@ -95,6 +103,7 @@ class _WorkScreenState extends ConsumerState<WorkScreen> {
           details: details,
           season: _season,
           onSeason: (s) => setState(() => _season = s),
+          journal: journal,
         );
       case ContentKind.episode:
         info = (
@@ -103,7 +112,7 @@ class _WorkScreenState extends ConsumerState<WorkScreen> {
           genre: null,
           rating: lead.tmdb?.rating,
         );
-        body = _M3uEpisodes(versions: versions);
+        body = _M3uEpisodes(versions: versions, journal: journal);
       case ContentKind.live:
         info = (plot: null, original: null, genre: null, rating: null);
     }
@@ -143,7 +152,49 @@ class _WorkScreenState extends ConsumerState<WorkScreen> {
     final messenger = ScaffoldMessenger.maybeOf(context);
     final navigator = Navigator.of(context);
     final what = lead.kind == ContentKind.movie ? 'ce film' : 'cette série';
+    final target = movieTarget(lead);
+    final saved = store.progressOfWork(lead.sourceId, lead.groupKey);
+    final watched =
+        lead.kind == ContentKind.movie &&
+        isWatched(
+          target == null ? const {} : store.watchStates(target.tmdbId),
+          target,
+          saved.values.where((p) => p.finished).firstOrNull,
+        );
     return showActions(context, lead.title, [
+      if (lead.kind == ContentKind.movie)
+        EditAction(
+          watched ? Icons.remove_done : Icons.done_all,
+          watched ? 'Marquer comme non vu' : 'Marquer comme vu',
+          () {
+            if (target == null && watched) {
+              for (final p in saved.values) {
+                store.clearProgress(p.sourceId, p.kind, p.externalId);
+              }
+            }
+            setWatched(
+              ref,
+              watched: !watched,
+              target: target,
+              title: lead.title,
+              sourceId: lead.sourceId,
+              kind: ContentKind.movie,
+              externalId: lead.externalId,
+              groupKey: lead.groupKey,
+              label: lead.title,
+            );
+            if (target == null) {
+              messenger?.showSnackBar(
+                const SnackBar(
+                  content: Text(
+                    'Sans fiche TMDB, ce visionnage reste dans cette '
+                    'playlist et n’entre pas dans le journal.',
+                  ),
+                ),
+              );
+            }
+          },
+        ),
       EditAction(Icons.edit_outlined, 'Renommer', () async {
         final name = await askName(
           context,
@@ -289,10 +340,15 @@ class _SectionTitle extends StatelessWidget {
 
 /// One line per version of a movie; the first one has the focus.
 class _MovieVersions extends ConsumerWidget {
-  const _MovieVersions({required this.versions, required this.categories});
+  const _MovieVersions({
+    required this.versions,
+    required this.categories,
+    required this.journal,
+  });
 
   final List<CatalogItem> versions;
   final Map<String, String> categories;
+  final Map<WatchTarget, bool> journal;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -300,6 +356,13 @@ class _MovieVersions extends ConsumerWidget {
     final saved = store.progressOfWork(
       versions.first.sourceId,
       versions.first.groupKey,
+    );
+    final target = movieTarget(versions.first);
+    // Watched in any version, or according to the journal.
+    final watched = isWatched(
+      journal,
+      target,
+      saved.values.where((p) => p.finished).firstOrNull,
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -312,6 +375,7 @@ class _MovieVersions extends ConsumerWidget {
             item: v,
             category: categories[v.categoryExternalId],
             progress: saved[v.externalId],
+            watched: watched,
             autofocus: i == 0,
             onPlay: (resume) => Navigator.of(context).push(
               MaterialPageRoute<void>(
@@ -326,6 +390,7 @@ class _MovieVersions extends ConsumerWidget {
                       subtitle: _versionLabel(v),
                       container: v.container,
                       url: v.url,
+                      watch: movieTarget(v),
                     ),
                   ],
                   index: 0,
@@ -351,12 +416,14 @@ class _VersionTile extends StatelessWidget {
     required this.onPlay,
     this.category,
     this.progress,
+    this.watched = false,
     this.autofocus = false,
   });
 
   final CatalogItem item;
   final String? category;
   final PlaybackProgress? progress;
+  final bool watched;
   final bool autofocus;
 
   /// Called with true to resume where it was left.
@@ -398,8 +465,15 @@ class _VersionTile extends StatelessWidget {
                       'Reprendre à ${formatDuration(progress!.position)}',
                       style: const TextStyle(color: BtfColors.rose),
                     )
-                  else if (progress?.finished ?? false)
-                    const Text('Vu', style: TextStyle(color: BtfColors.blush)),
+                  else if (watched)
+                    const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.check, color: BtfColors.blush, size: 18),
+                        SizedBox(width: 4),
+                        Text('Vu', style: TextStyle(color: BtfColors.blush)),
+                      ],
+                    ),
                 ],
               ),
             ),
@@ -428,10 +502,12 @@ class _XtreamSeries extends ConsumerWidget {
     required this.details,
     required this.season,
     required this.onSeason,
+    required this.journal,
   });
 
   final List<CatalogItem> versions;
   final Map<String, String> categories;
+  final Map<WatchTarget, bool> journal;
   final int version;
   final ValueChanged<int> onVersion;
   final AsyncValue<SeriesDetails?> details;
@@ -515,8 +591,11 @@ class _XtreamSeries extends ConsumerWidget {
                 subtitle: '${e.code} · ${e.title}',
                 container: e.container,
                 parentId: current.externalId,
+                watch: episodeTarget(current, e.season, e.number),
               ),
         ];
+        VodEntry entryOf(SeriesEpisode e) =>
+            queue.firstWhere((q) => q.externalId == e.id);
         children.addAll([
           if (seasons.length > 1) ...[
             Wrap(
@@ -541,6 +620,29 @@ class _XtreamSeries extends ConsumerWidget {
               plot: e.plot,
               image: e.image,
               progress: saved[e.id],
+              watched: isWatched(journal, entryOf(e).watch, saved[e.id]),
+              onActions: (watched) => _episodeActions(
+                context,
+                ref,
+                entry: entryOf(e),
+                watched: watched,
+                season: [for (final x in d.seasons[shown]!) entryOf(x)],
+                upTo: queue.sublist(
+                  0,
+                  queue.indexWhere((q) => q.externalId == e.id) + 1,
+                ),
+                isWatched: (q) =>
+                    isWatched(journal, q.watch, saved[q.externalId]),
+                onPlayFromStart: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => VodPlayerScreen(
+                      queue: queue,
+                      index: queue.indexWhere((q) => q.externalId == e.id),
+                      resume: false,
+                    ),
+                  ),
+                ),
+              ),
               autofocus:
                   versions.length == 1 &&
                   seasons.length == 1 &&
@@ -579,9 +681,10 @@ class _XtreamSeries extends ConsumerWidget {
 
 /// M3U series: the episodes are catalog entries, every version listed.
 class _M3uEpisodes extends ConsumerWidget {
-  const _M3uEpisodes({required this.versions});
+  const _M3uEpisodes({required this.versions, required this.journal});
 
   final List<CatalogItem> versions;
+  final Map<WatchTarget, bool> journal;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -609,8 +712,11 @@ class _M3uEpisodes extends ConsumerWidget {
           title: e.title,
           subtitle: '${code(e)} · ${_versionLabel(e)}',
           url: e.url,
+          watch: episodeTarget(versions.first, e.season, e.episode),
         ),
     ];
+    bool watchedOf(VodEntry q) =>
+        isWatched(journal, q.watch, saved[q.externalId]);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -620,6 +726,25 @@ class _M3uEpisodes extends ConsumerWidget {
             code: code(e),
             title: _versionLabel(e),
             progress: saved[e.externalId],
+            watched: watchedOf(queue[i]),
+            onActions: (watched) => _episodeActions(
+              context,
+              ref,
+              entry: queue[i],
+              watched: watched,
+              season: [
+                for (final (j, x) in episodes.indexed)
+                  if (x.season == e.season) queue[j],
+              ],
+              upTo: queue.sublist(0, i + 1),
+              isWatched: watchedOf,
+              onPlayFromStart: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) =>
+                      VodPlayerScreen(queue: queue, index: i, resume: false),
+                ),
+              ),
+            ),
             autofocus: i == 0,
             onPlay: (resume) => Navigator.of(context).push(
               MaterialPageRoute<void>(
@@ -638,12 +763,17 @@ class _EpisodeTile extends StatelessWidget {
     required this.code,
     required this.title,
     required this.onPlay,
+    required this.onActions,
     this.plot,
     this.image,
     this.progress,
+    this.watched = false,
     this.autofocus = false,
   });
 
+  /// Opens the episode menu (play from the start, mark watched…).
+  final ValueChanged<bool> onActions;
+  final bool watched;
   final String code;
   final String title;
   final String? plot;
@@ -660,7 +790,7 @@ class _EpisodeTile extends StatelessWidget {
       child: FocusTile(
         autofocus: autofocus,
         onTap: () => onPlay(true),
-        onLongPress: () => onPlay(false),
+        onLongPress: () => onActions(watched),
         child: Row(
           children: [
             if (image != null)
@@ -705,7 +835,7 @@ class _EpisodeTile extends StatelessWidget {
                 ],
               ),
             ),
-            if (p != null && p.finished)
+            if (watched)
               const Padding(
                 padding: EdgeInsets.only(left: 12),
                 child: Icon(Icons.check, color: BtfColors.blush),
@@ -738,4 +868,58 @@ class _Chip extends StatelessWidget {
     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
     child: Text(label),
   );
+}
+
+/// Menu of an episode: play from the start, mark it (or the season, or every
+/// episode up to it) watched or not.
+Future<void> _episodeActions(
+  BuildContext context,
+  WidgetRef ref, {
+  required VodEntry entry,
+  required bool watched,
+  required List<VodEntry> season,
+  required List<VodEntry> upTo,
+  required bool Function(VodEntry) isWatched,
+  required VoidCallback onPlayFromStart,
+}) {
+  void mark(Iterable<VodEntry> entries, bool value) {
+    for (final q in entries) {
+      if (isWatched(q) == value) continue;
+      setWatched(
+        ref,
+        watched: value,
+        target: q.watch,
+        title: [q.title, ?q.subtitle?.split(' · ').first].join(' · '),
+        sourceId: q.sourceId,
+        kind: q.kind,
+        externalId: q.externalId,
+        groupKey: q.groupKey,
+        label: [q.title, ?q.subtitle].join(' · '),
+        parentId: q.parentId,
+      );
+    }
+  }
+
+  return showActions(context, entry.subtitle ?? entry.title, [
+    EditAction(Icons.replay, 'Lire depuis le début', onPlayFromStart),
+    EditAction(
+      watched ? Icons.remove_done : Icons.done,
+      watched ? 'Marquer comme non vu' : 'Marquer comme vu',
+      () => mark([entry], !watched),
+    ),
+    if (upTo.length > 1)
+      EditAction(
+        Icons.playlist_add_check,
+        'Vu jusqu’ici',
+        () => mark(upTo, true),
+      ),
+    if (season.any((q) => !isWatched(q)))
+      EditAction(Icons.done_all, 'Marquer la saison comme vue', () {
+        mark(season, true);
+      })
+    else
+      EditAction(Icons.remove_done, 'Marquer la saison comme non vue', () {
+        mark(season, false);
+      }),
+  ]);
 }
