@@ -160,25 +160,67 @@ class _PlaylistEditorScreenState extends ConsumerState<PlaylistEditorScreen> {
   }
 }
 
+/// The label a provider puts before its category names: "AR" for
+/// "AR | ARAB SPORT", "EN" for "[EN] NETFLIX". Null without one.
+String? categoryPrefix(String name) {
+  final m = RegExp(r'^\s*(?:\[([^\]]{1,12})\]|([^|:\[\]]{1,12}?)\s*[|:])')
+      .firstMatch(name);
+  final prefix = (m?[1] ?? m?[2])?.trim().toUpperCase();
+  return prefix == null || prefix.isEmpty ? null : prefix;
+}
+
 /// Categories of a kind, hidden ones included, and the hidden entries.
-class _CategoryEditor extends ConsumerWidget {
+class _CategoryEditor extends ConsumerStatefulWidget {
   const _CategoryEditor({required this.source, required this.kind});
 
   final CatalogSource source;
   final ContentKind kind;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_CategoryEditor> createState() => _CategoryEditorState();
+}
+
+class _CategoryEditorState extends ConsumerState<_CategoryEditor> {
+  String _filter = '';
+
+  CatalogSource get source => widget.source;
+  ContentKind get kind => widget.kind;
+
+  @override
+  Widget build(BuildContext context) {
     ref.watch(catalogRevisionProvider);
     final store = ref.watch(catalogStoreProvider);
-    final categories = store.categories(source.id, kind, includeHidden: true);
+    final filter = _filter.trim().toLowerCase();
+    // Empty categories are of no use: not listed.
+    final all = [
+      for (final c in store.categories(source.id, kind, includeHidden: true))
+        if (c.itemCount > 0) c,
+    ];
+    final categories = [
+      for (final c in all)
+        if (filter.isEmpty ||
+            c.name.toLowerCase().contains(filter) ||
+            (c.originalName?.toLowerCase().contains(filter) ?? false))
+          c,
+    ];
     final hidden = store.hiddenItemCount(source.id, kind);
-    if (categories.isEmpty && hidden == 0) {
+    if (all.isEmpty && hidden == 0) {
       return const Center(child: Text('Rien dans cette partie.'));
     }
     return ListView(
       padding: const EdgeInsets.all(8),
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+          child: TextField(
+            onChanged: (v) => setState(() => _filter = v),
+            decoration: const InputDecoration(
+              prefixIcon: Icon(Icons.search),
+              hintText: 'Chercher une catégorie',
+              isDense: true,
+            ),
+          ),
+        ),
         if (hidden > 0)
           FocusTile(
             onTap: () => _open(
@@ -202,8 +244,8 @@ class _CategoryEditor extends ConsumerWidget {
         for (final (i, c) in categories.indexed)
           FocusTile(
             autofocus: i == 0 && hidden == 0,
-            onTap: () => _actions(context, ref, c),
-            onLongPress: () => _actions(context, ref, c),
+            onTap: () => _actions(context, ref, c, all),
+            onLongPress: () => _actions(context, ref, c, all),
             child: _NameRow(
               name: c.name,
               original: c.originalName,
@@ -215,12 +257,55 @@ class _CategoryEditor extends ConsumerWidget {
     );
   }
 
-  void _actions(BuildContext context, WidgetRef ref, CategoryEntry c) {
+  void _actions(
+    BuildContext context,
+    WidgetRef ref,
+    CategoryEntry c,
+    List<CategoryEntry> all,
+  ) {
     final store = ref.read(catalogStoreProvider);
     final messenger = ScaffoldMessenger.maybeOf(context);
     void done(String message, Undo undo) =>
         applyEdit(ref, messenger, message, undo);
+    // Every category with the same label: "AR | …", "[EN] …".
+    final prefix = categoryPrefix(c.originalName ?? c.name);
+    final family = prefix == null
+        ? const <CategoryEntry>[]
+        : [
+            for (final x in all)
+              if (categoryPrefix(x.originalName ?? x.name) == prefix) x,
+          ];
+    void setFamilyHidden(bool value) {
+      final undos = [
+        for (final x in family)
+          if (x.hidden != value)
+            store.setCategoryHidden(source.id, kind, x.externalId, value),
+      ];
+      done(
+        value
+            ? '${undos.length} catégories « $prefix » masquées'
+            : '${undos.length} catégories « $prefix » affichées',
+        () {
+          for (final u in undos.reversed) {
+            u();
+          }
+        },
+      );
+    }
+
     showActions(context, c.name, [
+      if (family.length > 1 && family.any((x) => !x.hidden))
+        EditAction(
+          Icons.visibility_off,
+          'Masquer les ${family.length} catégories « $prefix »',
+          () => setFamilyHidden(true),
+        ),
+      if (family.length > 1 && family.any((x) => x.hidden))
+        EditAction(
+          Icons.visibility,
+          'Afficher les ${family.length} catégories « $prefix »',
+          () => setFamilyHidden(false),
+        ),
       EditAction(Icons.list, 'Voir le contenu', () {
         _open(
           context,

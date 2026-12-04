@@ -35,4 +35,36 @@ void main() {
       expect(names(), ['FR | INFOS', 'AR | NEWS', 'VIP | SPORT']);
     },
   );
+
+  test('adult categories hidden once, separators left out', () async {
+    final store = CatalogStore.inMemory();
+    addTearDown(store.close);
+    final id = store.addSource(kind: SourceKind.m3u, name: 'T', url: 'x');
+    final dir = await Directory.systemTemp.createTemp('btf');
+    addTearDown(() => dir.delete(recursive: true));
+    final file = File('${dir.path}/list.m3u');
+    await file.writeAsString(
+      [
+        '#EXTM3U',
+        '#EXTINF:-1 group-title="FR | INFOS",✦✦✦ INFOS ✦✦✦\nhttp://x/0.ts',
+        '#EXTINF:-1 group-title="FR | INFOS",FR: France 24\nhttp://x/1.ts',
+        '#EXTINF:-1 group-title="XX | FOR ADULT",Nuit\nhttp://x/2.ts',
+      ].join('\n'),
+    );
+    Future<void> import() =>
+        M3uImporter(store: store, sourceId: id, location: file.path).run();
+    await import();
+    List<String> names() => [
+      for (final c in store.categories(id, ContentKind.live)) c.name,
+    ];
+    expect(names(), ['FR | INFOS']);
+    expect(store.itemCount(id, ContentKind.live), 1);
+    final adult = store
+        .categories(id, ContentKind.live, includeHidden: true)
+        .firstWhere((c) => c.name.startsWith('XX'));
+    expect(adult.hidden, isTrue);
+    store.setCategoryHidden(id, ContentKind.live, adult.externalId, false);
+    await import();
+    expect(names(), ['FR | INFOS', 'XX | FOR ADULT']);
+  });
 }

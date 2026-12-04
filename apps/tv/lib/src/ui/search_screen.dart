@@ -55,11 +55,57 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     );
   }
 
-  void _open(SearchResult r) {
+  /// The copies of a channel (same name, other quality or category), to
+  /// play a given one.
+  Future<void> _chooseCopy(SearchResult r) async {
+    final store = ref.read(catalogStoreProvider);
+    final copies = [
+      for (final v in r.versions)
+        if (store.item(v.itemId) case final item?) (v, item),
+    ];
+    final chosen = await showDialog<CatalogItem>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('${r.title} : ${copies.length} copies'),
+        content: SizedBox(
+          width: 520,
+          height: 420,
+          child: ListView(
+            children: [
+              for (final (i, (v, item)) in copies.indexed)
+                ListTile(
+                  autofocus: i == 0,
+                  leading: ChannelLogo(url: item.logo, size: 36),
+                  title: Text(v.rawName),
+                  subtitle: Text(
+                    [
+                      ?v.categoryName,
+                      if (item.epgId?.isNotEmpty ?? false) 'avec guide',
+                    ].join(' · '),
+                    style: const TextStyle(color: BtfColors.blush),
+                  ),
+                  onTap: () => Navigator.pop(context, item),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Annuler'),
+          ),
+        ],
+      ),
+    );
+    if (chosen != null) _open(r, copy: chosen);
+  }
+
+  void _open(SearchResult r, {CatalogItem? copy}) {
     final store = ref.read(catalogStoreProvider);
     if (r.kind == ContentKind.live) {
       // Of the copies of a channel, the first one with a guide.
       CatalogItem? pick(SearchResult c) {
+        if (identical(c, r) && copy != null) return copy;
         CatalogItem? first;
         for (final v in c.versions.take(12)) {
           final item = store.item(v.itemId);
@@ -162,6 +208,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   itemBuilder: (context, i) => _ResultTile(
                     result: _results[i],
                     onTap: () => _open(_results[i]),
+                    onLongPress:
+                        _results[i].kind == ContentKind.live &&
+                            _results[i].versions.length > 1
+                        ? () => _chooseCopy(_results[i])
+                        : null,
                   ),
                 ),
         ),
@@ -171,10 +222,17 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 }
 
 class _ResultTile extends StatelessWidget {
-  const _ResultTile({required this.result, required this.onTap});
+  const _ResultTile({
+    required this.result,
+    required this.onTap,
+    this.onLongPress,
+  });
 
   final SearchResult result;
   final VoidCallback onTap;
+
+  /// A channel with several copies: choose which one to play.
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -189,12 +247,15 @@ class _ResultTile extends StatelessWidget {
       for (final l in r.languages)
         l == multiLanguage ? 'MULTI' : l.toUpperCase(),
     ]..sort();
-    final subtitles = [for (final l in r.subtitleLanguages) l.toUpperCase()]
-      ..sort();
+    final subtitles = [
+      for (final l in r.subtitleLanguages)
+        l == multiLanguage ? 'MULTI' : l.toUpperCase(),
+    ]..sort();
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
       child: FocusTile(
         onTap: onTap,
+        onLongPress: onLongPress,
         child: Row(
           children: [
             SizedBox(
@@ -244,7 +305,9 @@ class _ResultTile extends StatelessWidget {
             ),
             if (r.versions.length > 1)
               Text(
-                '${r.versions.length} versions',
+                live
+                    ? '${r.versions.length} copies'
+                    : '${r.versions.length} versions',
                 style: const TextStyle(color: BtfColors.blush, fontSize: 12),
               ),
           ],

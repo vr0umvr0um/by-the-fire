@@ -78,12 +78,23 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               selectedIndex: _tab,
               onDestinationSelected: (i) => setState(() => _tab = i),
               labelType: NavigationRailLabelType.all,
-              leading: const Padding(
-                padding: EdgeInsets.symmetric(vertical: 16),
-                child: Icon(
-                  Icons.local_fire_department,
-                  color: BtfColors.rose,
-                  size: 36,
+              // The logo leads back to live TV (mouse and touch; the remote
+              // skips it).
+              leading: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                child: Tooltip(
+                  message: 'By The Fire TV · retour au direct',
+                  child: GestureDetector(
+                    onTap: () => setState(() => _tab = 0),
+                    child: const MouseRegion(
+                      cursor: SystemMouseCursors.click,
+                      child: Icon(
+                        Icons.local_fire_department,
+                        color: BtfColors.rose,
+                        size: 36,
+                      ),
+                    ),
+                  ),
                 ),
               ),
               destinations: [

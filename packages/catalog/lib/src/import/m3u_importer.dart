@@ -50,6 +50,7 @@ class M3uImporter {
       await for (final e in parseM3u(await _open())) {
         final group = e.group;
         if (group != null) groups[e.kind]!.add(group);
+        if (e.kind == ContentKind.live && isSeparatorName(e.name)) continue;
         final hash = fnv1a64(
           utf8.encode(
             [signature, e.name, group, e.logo, e.tvgId].join('\u0001'),

@@ -512,3 +512,21 @@ class _Platform extends _Tag {
 class _Noise extends _Tag {
   const _Noise();
 }
+
+final _separator = RegExp(
+  r'^\s*([^\p{L}\p{N}\s])\1{2,}.*?([^\p{L}\p{N}\s])\2{2,}\s*$',
+  unicode: true,
+);
+final _adultCategory = RegExp(
+  r'(^|[^\p{L}])(XXX?|ADULTS?|FOR ADULTS?|18\s?\+|\+\s?18|PORN\w*|EROTI[CK]\w*)'
+  r'($|[^\p{L}])',
+  unicode: true,
+  caseSensitive: false,
+);
+
+/// A heading the provider slips among the channels: "✦✦✦ REPLAYS ✦✦✦",
+/// "##### FRANCE #####". Not a channel.
+bool isSeparatorName(String name) => _separator.hasMatch(name);
+
+/// A category for adults only: hidden until the user shows it.
+bool isAdultCategory(String name) => _adultCategory.hasMatch(name);

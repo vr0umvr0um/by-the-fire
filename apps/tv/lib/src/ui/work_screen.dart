@@ -253,7 +253,10 @@ class _Header extends StatelessWidget {
       if ((item.tmdb?.year ?? item.year) != null)
         '${item.tmdb?.year ?? item.year}',
       ?genre,
-      if (rating != null && rating! > 0) '★ ${rating!.toStringAsFixed(1)}',
+      // 0 and a perfect 10 are placeholders of the provider (or a handful
+      // of votes), not ratings.
+      if (rating != null && rating! > 0 && rating! < 10)
+        '★ ${rating!.toStringAsFixed(1)}',
     ].join(' · ');
     final text = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -883,7 +886,18 @@ Future<void> _episodeActions(
   required bool Function(VodEntry) isWatched,
   required VoidCallback onPlayFromStart,
 }) {
+  final messenger = ScaffoldMessenger.maybeOf(context);
   void mark(Iterable<VodEntry> entries, bool value) {
+    if (entries.any((q) => q.watch == null)) {
+      messenger?.showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Sans fiche TMDB, ce visionnage reste dans cette playlist et '
+            'n’entre pas dans le journal.',
+          ),
+        ),
+      );
+    }
     for (final q in entries) {
       if (isWatched(q) == value) continue;
       setWatched(

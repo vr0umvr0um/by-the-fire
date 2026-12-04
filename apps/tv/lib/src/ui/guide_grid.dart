@@ -122,6 +122,19 @@ class _GuideGridState extends ConsumerState<GuideGrid> {
             Expanded(
               child: Stack(
                 children: [
+                  // The line of the present time.
+                  if (now.isAfter(_start) && now.isBefore(end))
+                    Positioned(
+                      left: 8 + channelWidth + x(now),
+                      top: 0,
+                      bottom: 0,
+                      child: IgnorePointer(
+                        child: Container(
+                          width: 2,
+                          color: BtfColors.rose.withValues(alpha: 0.6),
+                        ),
+                      ),
+                    ),
                   ListView.builder(
                     padding: const EdgeInsets.all(8),
                     itemExtent: _rowHeight,
@@ -153,16 +166,6 @@ class _GuideGridState extends ConsumerState<GuideGrid> {
                       );
                     },
                   ),
-                  // The line of the present time.
-                  if (now.isAfter(_start) && now.isBefore(end))
-                    Positioned(
-                      left: 8 + channelWidth + x(now),
-                      top: 0,
-                      bottom: 0,
-                      child: IgnorePointer(
-                        child: Container(width: 2, color: BtfColors.rose),
-                      ),
-                    ),
                 ],
               ),
             ),
@@ -271,32 +274,28 @@ class _GuideRow extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             onTap: onPlay,
             onLongPress: onLongPress,
-            child: Row(
-              children: [
-                ChannelLogo(url: item.logo, size: 36),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    item.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 13),
+            child: Opacity(
+              opacity: programmes.isEmpty ? 0.55 : 1,
+              child: Row(
+                children: [
+                  ChannelLogo(url: item.logo, size: 36),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      item.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 13),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
         if (cells.isEmpty)
-          const Expanded(
-            child: Padding(
-              padding: EdgeInsets.only(left: 12),
-              child: Text(
-                'Pas de programme',
-                style: TextStyle(color: BtfColors.blush, fontSize: 12),
-              ),
-            ),
-          )
+          // No guide for this channel: an empty, quiet row.
+          const Spacer()
         else
           Expanded(
             child: ClipRect(child: Row(children: cells)),

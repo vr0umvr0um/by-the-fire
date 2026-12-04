@@ -130,6 +130,7 @@ class XtreamImporter {
     };
 
     final categoryName = categoryNames[categoryId];
+    if (kind == ContentKind.live && isSeparatorName(name)) return null;
 
     // The "num" field is the position in the list: left out of the hash so
     // that an insertion at the top does not mark everything as changed.

@@ -84,6 +84,19 @@ void main() {
     expect(episodeTitle('Friends 1x05 : The One'), 'The One');
   });
 
+  test('separators and adult categories', () {
+    expect(isSeparatorName('✦✦✦ FIFA WC-REPLAYS ✦✦✦'), isTrue);
+    expect(isSeparatorName('##### FRANCE #####'), isTrue);
+    expect(isSeparatorName('FR: TF1'), isFalse);
+    expect(isSeparatorName('*** Star ***'), isTrue);
+    expect(isSeparatorName('M6+'), isFalse);
+    expect(isAdultCategory('XX | FOR ADULT'), isTrue);
+    expect(isAdultCategory('FR | ADULTES'), isFalse);
+    expect(isAdultCategory('EN | 18+'), isTrue);
+    expect(isAdultCategory('FR | XXL'), isFalse);
+    expect(isAdultCategory('FR | SPORT'), isFalse);
+  });
+
   group('MULTI-SUB and friends', () {
     test('several subtitles, not several audio tracks', () {
       final r = p('7 Days Out [MULTI-SUB]');

@@ -284,6 +284,22 @@ void writeCategories(
       upsert.execute([sourceId, kind.name, c.id, c.name, i, langs.join(',')]);
     }
     upsert.close();
+    // Adult categories start hidden, once: shown again by the user, they
+    // stay shown (the settings remember it was done).
+    for (final c in categories) {
+      if (!isAdultCategory(c.name)) continue;
+      final key = 'adult.hidden.$sourceId.${kind.name}.${c.id}';
+      if (db.select('SELECT 1 FROM settings WHERE key = ?', [key]).isNotEmpty) {
+        continue;
+      }
+      db.execute(
+        'INSERT INTO category_edits (source_id, kind, external_id, hidden) '
+        'VALUES (?, ?, ?, 1) ON CONFLICT (source_id, kind, external_id) '
+        'DO UPDATE SET hidden = 1',
+        [sourceId, kind.name, c.id],
+      );
+      db.execute('INSERT INTO settings (key, value) VALUES (?, ?)', [key, '1']);
+    }
     final marks = List.filled(ids.length, '?').join(',');
     db.execute(
       'DELETE FROM categories WHERE source_id = ? AND kind = ?'

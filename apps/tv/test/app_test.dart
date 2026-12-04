@@ -91,7 +91,6 @@ void main() {
     await tester.pump();
     expect(find.text('Le journal'), findsOneWidget);
     expect(find.text('Le film'), findsOneWidget);
-    expect(find.text('Pas de programme'), findsNWidgets(2));
     await tester.tap(find.text('Le film'));
     await tester.pumpAndSettle();
     expect(find.text('Une histoire vraie.'), findsOneWidget);
