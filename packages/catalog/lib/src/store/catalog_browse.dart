@@ -287,6 +287,39 @@ const itemOrder = 'COALESCE(ie.position, i.position), i.id';
 /// Read queries used by the menus. They are fast enough to run on the UI
 /// isolate (indexed, paged).
 extension CatalogBrowse on CatalogStore {
+  /// SQL rank of a category `c` (with its edits `e`): "FR | FILMS" before
+  /// "VIP | …" for a French user, and among them the language's own country
+  /// first ("EU | FRANCE" before "AF | SENEGAL"). Never over an order chosen
+  /// by hand (then every category has a position of its own).
+  String categoryRank() {
+    final langs = [
+      for (final l in preferredLanguages)
+        if (RegExp(r'^[a-z]{2,3}$').hasMatch(l)) l,
+    ];
+    final preferred = langs.isEmpty
+        ? '0'
+        : 'e.position IS NULL AND (${[for (final l in langs) "instr(',' || c.languages || ',', ',$l,') > 0"].join(' OR ')})';
+    final homeTokens = {
+      for (final l in langs) ...[l.toUpperCase(), ...?_homeWords[l]],
+    };
+    final home = homeTokens.isEmpty
+        ? '0'
+        : '$preferred AND (${[for (final t in homeTokens) "(' ' || upper(c.name) || ' ') GLOB '*[^A-Z]$t[^A-Z]*'"].join(' OR ')})';
+    return 'CASE WHEN $home THEN 0 WHEN $preferred THEN 1 ELSE 2 END';
+  }
+
+  /// A `WITH` clause naming `cr`: for each category id, `k`, its place in
+  /// the menu ([categoryRank], then position). Computed once, then joined.
+  String categoryOrderWith(int sourceId, ContentKind kind) =>
+      '''
+  WITH cr AS MATERIALIZED (SELECT c.external_id AS id,
+      (${categoryRank()}) * 100000000 + COALESCE(e.position, c.position) AS k
+    FROM categories c
+    LEFT JOIN category_edits e ON e.source_id = c.source_id
+      AND e.kind = c.kind AND e.external_id = c.external_id
+    WHERE c.source_id = $sourceId AND c.kind = '${kind.name}')
+''';
+
   /// Categories of a kind, in the personal order, with their entry count.
   /// Empty and hidden categories are left out, unless [includeHidden]
   /// (playlist editor), which also counts hidden entries.
@@ -295,23 +328,6 @@ extension CatalogBrowse on CatalogStore {
     ContentKind kind, {
     bool includeHidden = false,
   }) {
-    // "FR | FILMS" before "VIP | …" for a French user; never over an order
-    // chosen by hand (then every category has a position of its own).
-    final langs = [
-      for (final l in preferredLanguages)
-        if (RegExp(r'^[a-z]{2,3}$').hasMatch(l)) l,
-    ];
-    final preferred = langs.isEmpty
-        ? '0'
-        : 'e.position IS NULL AND (${[for (final l in langs) "instr(',' || c.languages || ',', ',$l,') > 0"].join(' OR ')})';
-    // Among them, the language's own country first: "EU | FRANCE" before
-    // "AF | SENEGAL" (also French).
-    final homeTokens = {
-      for (final l in langs) ...[l.toUpperCase(), ...?_homeWords[l]],
-    };
-    final home = homeTokens.isEmpty
-        ? '0'
-        : '$preferred AND (${[for (final t in homeTokens) "(' ' || upper(c.name) || ' ') GLOB '*[^A-Z]$t[^A-Z]*'"].join(' OR ')})';
     return [
       for (final r in db.select(
         '''
@@ -330,8 +346,7 @@ extension CatalogBrowse on CatalogStore {
         AND e.kind = c.kind AND e.external_id = c.external_id
       WHERE c.source_id = ? AND c.kind = ?
         ${includeHidden ? '' : 'AND (e.hidden IS NULL OR e.hidden = 0)'}
-      ORDER BY CASE WHEN $home THEN 0 WHEN $preferred THEN 1 ELSE 2 END,
-        p, c.id
+      ORDER BY ${categoryRank()}, p, c.id
       ''',
         [sourceId, kind.name],
       ))
@@ -369,7 +384,8 @@ extension CatalogBrowse on CatalogStore {
           as int;
 
   /// One page of entries, in the personal order. Hidden entries are listed
-  /// only with [includeHidden].
+  /// only with [includeHidden]. Without a category, the entries of every
+  /// category, in the menu's order of categories.
   List<CatalogItem> items(
     int sourceId,
     ContentKind kind, {
@@ -377,13 +393,71 @@ extension CatalogBrowse on CatalogStore {
     bool includeHidden = false,
     int offset = 0,
     int limit = 100,
+  }) {
+    if (categoryId != null) {
+      return _categoryItems(
+        sourceId,
+        kind,
+        categoryId,
+        includeHidden: includeHidden,
+        offset: offset,
+        limit: limit,
+      );
+    }
+    // One query per category is far quicker than sorting the whole list.
+    final page = <CatalogItem>[];
+    var skip = offset;
+    for (final c in categories(sourceId, kind, includeHidden: includeHidden)) {
+      if (page.length >= limit) break;
+      if (c.hidden && !includeHidden) continue;
+      if (skip >= c.itemCount) {
+        skip -= c.itemCount;
+        continue;
+      }
+      page.addAll(
+        _categoryItems(
+          sourceId,
+          kind,
+          c.externalId,
+          includeHidden: includeHidden,
+          offset: skip,
+          limit: limit - page.length,
+        ),
+      );
+      skip = 0;
+    }
+    // Last, entries whose category the provider left out of its list.
+    if (page.length < limit) {
+      page.addAll([
+        for (final r in db.select(
+          '$itemSelect WHERE i.source_id = ? AND i.kind = ?'
+          '${includeHidden ? '' : ' AND $visibleItem'} '
+          'AND NOT EXISTS (SELECT 1 FROM categories c '
+          'WHERE c.source_id = i.source_id AND c.kind = i.kind '
+          'AND c.external_id = i.category_external_id) '
+          'ORDER BY $itemOrder LIMIT ? OFFSET ?',
+          [sourceId, kind.name, limit - page.length, skip],
+        ))
+          CatalogItem.fromRow(r),
+      ]);
+    }
+    return page;
+  }
+
+  List<CatalogItem> _categoryItems(
+    int sourceId,
+    ContentKind kind,
+    String categoryId, {
+    required bool includeHidden,
+    required int offset,
+    required int limit,
   }) => [
     for (final r in db.select(
       '$itemSelect WHERE i.source_id = ? AND i.kind = ?'
-      '${categoryId == null ? '' : ' AND i.category_external_id = ?'}'
+      ' AND i.category_external_id = ?'
       '${includeHidden ? '' : ' AND $visibleItem'} '
       'ORDER BY $itemOrder LIMIT ? OFFSET ?',
-      [sourceId, kind.name, ?categoryId, limit, offset],
+      [sourceId, kind.name, categoryId, limit, offset],
     ))
       CatalogItem.fromRow(r),
   ];

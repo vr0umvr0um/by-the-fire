@@ -117,7 +117,7 @@ class TitleParser {
 
   /// Bump when the built-in rules change, so that every entry is parsed
   /// again on the next refresh.
-  static const rulesVersion = 4;
+  static const rulesVersion = 5;
 
   final Map<String, String> _custom;
   final int _maxYear;
@@ -155,8 +155,9 @@ class TitleParser {
   static final _hdot = RegExp(r'\bH\.(26[45])\b', caseSensitive: false);
 
   /// "MULTI-SUB", "MULTI SUBS", "MULTI-AUDIO", "MULTI-LANG": one word each.
+  /// Common misspellings too: "MUTLI-SUB", "MULIT-SUB", "MULTI-UB".
   static final _multi = RegExp(
-    r'\bMULTI[\s\-_]*(SUBS?|AUDIO|LANG|LANGUES?)\b',
+    r'\bMU(?:LTII?|TLI|LIT|LT)[\s\-_]*(SUBS?|UB|AUDIO|LANG|LANGUES?)\b',
     caseSensitive: false,
   );
 
@@ -169,7 +170,7 @@ class TitleParser {
         .replaceAll(_twentyFourSeven, '247')
         .replaceAllMapped(
           _multi,
-          (m) => m[1]!.toUpperCase().startsWith('SUB') ? 'MULTISUB' : 'MULTI',
+          (m) => m[1]!.toUpperCase().contains('UB') ? 'MULTISUB' : 'MULTI',
         )
         .trim();
 
@@ -186,7 +187,11 @@ class TitleParser {
         final tags = _allTags(m[1]!);
         if (tags == null) return m[0]!;
         tags.forEach(acc.apply);
-        return ' ';
+        // "IN| TELUGU| Title": the code before stays a prefix of its own.
+        final before = m.input.substring(0, m.start).trim();
+        return group == _pipeGroup && _providerCode.hasMatch(before)
+            ? '| '
+            : ' ';
       });
     }
 
@@ -389,6 +394,7 @@ class TitleParser {
       return _Platform(upper);
     }
     if (isUpper && noiseTags.contains(upper)) return const _Noise();
+    if (anyCaseNoiseTags.contains(upper)) return const _Noise();
     final word = languageWords[upper];
     if (word != null) return _Lang(word, short: false);
     if (isUpper && upper.length <= 3) {

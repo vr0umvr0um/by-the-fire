@@ -19,7 +19,11 @@ class UpdateChecking extends UpdateState {
 }
 
 class UpdateUpToDate extends UpdateState {
-  const UpdateUpToDate();
+  UpdateUpToDate({DateTime? checkedAt})
+    : checkedAt = checkedAt ?? DateTime.now();
+
+  /// When GitHub said so: the app may stay open for days.
+  final DateTime checkedAt;
 }
 
 class UpdateAvailable extends UpdateState {
@@ -68,7 +72,7 @@ class UpdateController extends Notifier<UpdateState> {
     state = const UpdateChecking();
     try {
       final update = await ref.read(updaterProvider).check();
-      state = update == null ? const UpdateUpToDate() : UpdateAvailable(update);
+      state = update == null ? UpdateUpToDate() : UpdateAvailable(update);
       return update;
     } on Object catch (e) {
       state = UpdateFailed(_message(e));

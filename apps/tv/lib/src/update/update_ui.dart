@@ -37,7 +37,7 @@ class _UpdateDialog extends ConsumerWidget {
                 constraints: const BoxConstraints(maxHeight: 200),
                 child: SingleChildScrollView(
                   child: Text(
-                    _plain(update.notes),
+                    releaseNotesText(update.notes),
                     style: const TextStyle(color: BtfColors.blush),
                   ),
                 ),
@@ -85,15 +85,32 @@ class _UpdateDialog extends ConsumerWidget {
       ],
     );
   }
+}
 
-  /// Release notes come in Markdown: keep them readable as plain text.
-  static String _plain(String markdown) => markdown
-      // GitHub's link to the code changes means nothing to the user.
-      .replaceAll(RegExp(r'^.*Full Changelog.*$', multiLine: true), '')
-      .replaceAll(RegExp(r'^#+\s*', multiLine: true), '')
-      .replaceAll(RegExp(r'\*\*|__|`'), '')
-      .replaceAll(RegExp(r'\[([^\]]+)\]\([^)]+\)'), r'$1')
-      .trim();
+/// Release notes come in Markdown: keep them readable as plain text.
+String releaseNotesText(String markdown) => markdown
+    // GitHub's link to the code changes means nothing to the user.
+    .replaceAll(RegExp(r'^.*Full Changelog.*$', multiLine: true), '')
+    .replaceAll(RegExp(r'^#+\s*', multiLine: true), '')
+    .replaceAll(RegExp(r'\*\*|__|`'), '')
+    .replaceAll(RegExp(r'\[([^\]]+)\]\([^)]+\)'), r'$1')
+    // A commit message is wrapped at 72 columns: a line that goes on the
+    // sentence of the one before joins it (not a list item, not after a
+    // blank line).
+    .replaceAll(
+      RegExp(r'(?<=\S)[ \t]*\r?\n[ \t]*(?![-*•]\s|\d+[.)]\s|\s)'),
+      ' ',
+    )
+    .replaceAll(RegExp(r'\n{3,}'), '\n\n')
+    .trim();
+
+/// "à 22h13" today, else "le 03/12".
+String _when(DateTime t) {
+  String two(int n) => n.toString().padLeft(2, '0');
+  final now = DateTime.now();
+  return t.year == now.year && t.month == now.month && t.day == now.day
+      ? 'à ${t.hour}h${two(t.minute)}'
+      : 'le ${two(t.day)}/${two(t.month)}';
 }
 
 /// "Application" block of the settings: version and manual check.
@@ -107,7 +124,8 @@ class UpdateSettingsTile extends ConsumerWidget {
     final version = currentVersion.isEmpty ? 'développement' : currentVersion;
     final status = switch (state) {
       UpdateChecking() => 'Recherche…',
-      UpdateUpToDate() => 'Tu as la dernière version.',
+      UpdateUpToDate(:final checkedAt) =>
+        'Tu as la dernière version (vérifié ${_when(checkedAt)}).',
       UpdateAvailable(:final update) => 'Version ${update.version} disponible.',
       UpdateDownloading(:final progress) =>
         'Téléchargement… ${(progress * 100).round()} %',

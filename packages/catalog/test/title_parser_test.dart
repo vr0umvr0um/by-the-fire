@@ -102,6 +102,40 @@ void main() {
     expect(isAdultCategory('FR | SPORT'), isFalse);
   });
 
+  group('seen in the second PC test', () {
+    test('two prefixes: country, then language', () {
+      final r = p('IN| TELUGU| Hanuman Ansh - 2026');
+      expect(r.title, 'Hanuman Ansh');
+      expect(r.year, 2026);
+      expect(r.audio, contains('te'));
+      expect(p('IN| MALAYALAM| Orijinal - 2026').title, 'Orijinal');
+    });
+    test('cinema recordings: a quality, not part of the title', () {
+      final r = p('IN| Yeh Prem Mol Liya - 2026 [HDTS]');
+      expect(r.title, 'Yeh Prem Mol Liya');
+      expect(r.year, 2026);
+      expect(r.quality, {'CAM'});
+      expect(p('Hershey - 2026 [HDCAM]').title, 'Hershey');
+    });
+    test('misspelled and combined MULTI tags', () {
+      for (final name in [
+        'Dune [MUTLI-SUB]',
+        'Dune [MULIT-SUB]',
+        'Dune [MULTI-UB]',
+        'Dune [MULTI-SUB-AUDIO]',
+        'Dune [MULTI-SUB/Audio]',
+        'Dune [Dubbed]',
+      ]) {
+        expect(p(name).title, 'Dune', reason: name);
+      }
+      expect(p('Dune [MUTLI-SUB]').subtitles, {multiLanguage});
+    });
+    test('a title starting with In stays whole', () {
+      expect(p('In Bruges').title, 'In Bruges');
+      expect(p('EN| In a Holidaze - 2026').title, 'In a Holidaze');
+    });
+  });
+
   group('MULTI-SUB and friends', () {
     test('several subtitles, not several audio tracks', () {
       final r = p('7 Days Out [MULTI-SUB]');
