@@ -3,10 +3,12 @@ import 'package:btf_ui/btf_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../data/guide.dart';
 import '../data/providers.dart';
 import 'category_browser.dart';
 import 'edit_actions.dart';
 import 'focus_tile.dart';
+import 'guide_grid.dart';
 import 'player_screen.dart';
 
 /// Live TV: categories on the left, channels on the right (TV and desktop),
@@ -95,6 +97,59 @@ class ChannelList extends ConsumerWidget {
         categoryKey == allKey ? null : categoryKey,
       );
     }
+    final movable = categoryKey != favoritesKey && categoryKey != allKey;
+    final guide = ref.watch(liveGuideModeProvider);
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: SegmentedButton<bool>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(
+                  value: false,
+                  icon: Icon(Icons.list),
+                  label: Text('Liste'),
+                ),
+                ButtonSegment(
+                  value: true,
+                  icon: Icon(Icons.calendar_view_week),
+                  label: Text('Guide'),
+                ),
+              ],
+              selected: {guide},
+              onSelectionChanged: (v) =>
+                  ref.read(liveGuideModeProvider.notifier).set(v.first),
+            ),
+          ),
+        ),
+        Expanded(
+          child: guide
+              ? GuideGrid(
+                  playlist: playlist,
+                  onLongPress: (item) => showChannelActions(
+                    context,
+                    ref,
+                    item,
+                    groupId: group,
+                    movable: movable,
+                  ),
+                )
+              : _list(context, ref, playlist, group, movable),
+        ),
+      ],
+    );
+  }
+
+  Widget _list(
+    BuildContext context,
+    WidgetRef ref,
+    LivePlaylist playlist,
+    int? group,
+    bool movable,
+  ) {
     return ListView.builder(
       padding: const EdgeInsets.all(8),
       itemExtent: _rowHeight,
@@ -114,7 +169,7 @@ class ChannelList extends ConsumerWidget {
             ref,
             item,
             groupId: group,
-            movable: categoryKey != favoritesKey && categoryKey != allKey,
+            movable: movable,
           ),
           child: ChannelRow(item: item, number: i + 1),
         );
@@ -123,14 +178,17 @@ class ChannelList extends ConsumerWidget {
   }
 }
 
-class ChannelRow extends StatelessWidget {
+class ChannelRow extends ConsumerWidget {
   const ChannelRow({super.key, required this.item, required this.number});
 
   final CatalogItem item;
   final int number;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(guideRevisionProvider);
+    final now = ref.watch(clockProvider);
+    final current = ref.read(epgServiceProvider).nowNext(item, now).current;
     return Row(
       children: [
         SizedBox(
@@ -147,15 +205,50 @@ class ChannelRow extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-              const SizedBox(height: 2),
-              Row(children: [...itemTags(item)]),
+              Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      item.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  ...itemTags(item),
+                ],
+              ),
+              if (current != null) ...[
+                const SizedBox(height: 2),
+                Text(
+                  '${formatClock(current.start)} · ${current.title}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: BtfColors.blush, fontSize: 12),
+                ),
+                const SizedBox(height: 3),
+                SizedBox(
+                  width: 160,
+                  child: LinearProgressIndicator(
+                    value: current.progress(now),
+                    minHeight: 2,
+                    backgroundColor: BtfColors.dusk,
+                  ),
+                ),
+              ],
             ],
           ),
         ),
       ],
     );
   }
+}
+
+/// `18:05`, local time.
+String formatClock(DateTime t) {
+  final l = t.toLocal();
+  return '${l.hour.toString().padLeft(2, '0')}:'
+      '${l.minute.toString().padLeft(2, '0')}';
 }
 
 /// Language and quality tags of an entry.

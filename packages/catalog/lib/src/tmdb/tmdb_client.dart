@@ -18,6 +18,8 @@ class TmdbCandidate {
     this.overview,
     this.rating,
     this.popularity = 0,
+    this.originalLanguage,
+    this.englishTitle,
   });
 
   factory TmdbCandidate.fromJson(TmdbKind kind, Map<String, Object?> j) {
@@ -42,8 +44,32 @@ class TmdbCandidate {
       overview: text(j['overview']),
       rating: asDouble(j['vote_average']),
       popularity: asDouble(j['popularity']) ?? 0,
+      originalLanguage: text(j['original_language']),
     );
   }
+
+  /// Language the work was made in (ISO 639-1), e.g. `ja`.
+  final String? originalLanguage;
+
+  /// English title, looked up when the work is neither French nor English.
+  final String? englishTitle;
+
+  /// Whether the original title is shown as is (French or English work).
+  bool get originalIsReadable => isReadableLanguage(originalLanguage);
+
+  TmdbCandidate withEnglishTitle(String? title) => TmdbCandidate(
+    id: id,
+    title: this.title,
+    originalTitle: originalTitle,
+    year: year,
+    poster: poster,
+    backdrop: backdrop,
+    overview: overview,
+    rating: rating,
+    popularity: popularity,
+    originalLanguage: originalLanguage,
+    englishTitle: title,
+  );
 
   final int id;
   final String title;
@@ -55,6 +81,20 @@ class TmdbCandidate {
   final double? rating;
   final double popularity;
 }
+
+/// Original titles shown as they are; others are shown in English.
+bool isReadableLanguage(String? language) =>
+    language == null || language == 'fr' || language == 'en';
+
+/// Title shown under a poster: the original one for a French or English
+/// work, else the English one (« Spirited Away », not « 千と千尋の神隠し »).
+String? shownOriginalTitle(
+  String? original,
+  String? language,
+  String? english,
+) => !isReadableLanguage(language) && english != null && english.isNotEmpty
+    ? english
+    : original;
 
 class TmdbException implements Exception {
   const TmdbException(this.message, {this.statusCode});
@@ -114,6 +154,15 @@ class TmdbClient {
         for (final r in results.whereType<Map<Object?, Object?>>())
           TmdbCandidate.fromJson(kind, r.cast()),
     ];
+  }
+
+  /// Adds the English title to a work that is neither French nor English
+  /// (one more request, unless the client already speaks English).
+  Future<TmdbCandidate> withEnglish(TmdbKind kind, TmdbCandidate c) async {
+    if (c.originalIsReadable || c.englishTitle != null) return c;
+    if (language.startsWith('en')) return c.withEnglishTitle(c.title);
+    final english = await details(kind, c.id, language: 'en');
+    return c.withEnglishTitle(english?.title);
   }
 
   Future<TmdbCandidate?> details(

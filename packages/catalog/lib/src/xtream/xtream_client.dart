@@ -3,7 +3,9 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import '../epg/xmltv.dart';
 import '../model.dart';
+import '../util/lenient.dart';
 import 'json_array_splitter.dart';
 import 'xtream_details.dart';
 
@@ -37,6 +39,12 @@ class XtreamCredentials {
 
   /// Playback URL of a live channel, movie or episode. Live channels use
   /// MPEG-TS unless [container] says otherwise (`m3u8` for HLS).
+  /// URL of the full XMLTV guide of the account (holds the password).
+  Uri get xmltvUrl => server.replace(
+    pathSegments: [...server.pathSegments, 'xmltv.php'],
+    queryParameters: {'username': username, 'password': password},
+  );
+
   Uri streamUrl(ContentKind kind, String id, {String? container}) {
     final segment = switch (kind) {
       ContentKind.live => 'live',
@@ -177,6 +185,48 @@ class XtreamClient {
   Future<MovieDetails> movieInfo(String movieId) async => MovieDetails.fromJson(
     await _object(_api('get_vod_info', {'vod_id': movieId})),
   );
+
+  /// The next programmes of a live channel (short guide), as the server
+  /// knows them. Titles and descriptions come base64-encoded.
+  Future<List<EpgProgramme>> shortEpg(String streamId, {int limit = 24}) async {
+    final json = await _object(
+      _api('get_short_epg', {'stream_id': streamId, 'limit': '$limit'}),
+    );
+    final listings = json['epg_listings'];
+    if (listings is! List) return const [];
+    String? text(Object? v) {
+      final s = asString(v);
+      if (s == null || s.isEmpty) return null;
+      try {
+        return utf8.decode(base64.decode(s), allowMalformed: true).trim();
+      } on FormatException {
+        return s.trim();
+      }
+    }
+
+    DateTime? time(Object? v) {
+      final seconds = asInt(v);
+      return seconds == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(seconds * 1000, isUtc: true);
+    }
+
+    return [
+      for (final l in listings.whereType<Map<Object?, Object?>>())
+        if ((time(l['start_timestamp']), time(l['stop_timestamp']))
+            case (final DateTime start, final DateTime stop)
+            when stop.isAfter(start))
+          EpgProgramme(
+            start: start,
+            stop: stop,
+            title: text(l['title']) ?? '',
+            description: text(l['description']),
+          ),
+    ];
+  }
+
+  /// URL of the full XMLTV guide of the account.
+  Uri get xmltvUrl => credentials.xmltvUrl;
 
   Future<Map<String, Object?>> _object(Uri uri) async {
     final body = await _withRetry(() async {

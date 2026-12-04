@@ -1,6 +1,7 @@
 import 'package:sqlite3/sqlite3.dart';
 
 import '../model.dart';
+import '../tmdb/tmdb_client.dart';
 import 'catalog_store.dart';
 
 /// A category as shown in a menu.
@@ -38,6 +39,7 @@ class TmdbInfo {
     required this.id,
     this.title,
     this.originalTitle,
+    this.originalLanguage,
     this.year,
     this.poster,
     this.backdrop,
@@ -51,7 +53,13 @@ class TmdbInfo {
 
   /// Title in the preferred language.
   final String? title;
+
+  /// Original title, or the English one when the work is neither French
+  /// nor English.
   final String? originalTitle;
+
+  /// Language the work was made in (ISO 639-1).
+  final String? originalLanguage;
   final int? year;
 
   /// Image paths, e.g. `/abc.jpg`: see [posterUrl] and [backdropUrl].
@@ -91,6 +99,7 @@ class CatalogItem {
     this.tmdb,
     this.originalName,
     this.hidden = false,
+    this.providerEpgId,
   });
 
   factory CatalogItem.fromRow(Row r) => CatalogItem(
@@ -113,7 +122,12 @@ class CatalogItem {
         : TmdbInfo(
             id: r['match_tmdb_id'] as int,
             title: r['match_title'] as String?,
-            originalTitle: r['match_original_title'] as String?,
+            originalTitle: shownOriginalTitle(
+              r['match_original_title'] as String?,
+              r['match_original_language'] as String?,
+              r['match_english_title'] as String?,
+            ),
+            originalLanguage: r['match_original_language'] as String?,
             year: r['match_year'] as int?,
             poster: r['match_poster'] as String?,
             backdrop: r['match_backdrop'] as String?,
@@ -130,6 +144,7 @@ class CatalogItem {
         ? null
         : r['provider_title'] as String,
     hidden: (r['hidden'] as int? ?? 0) != 0,
+    providerEpgId: r['provider_epg_id'] as String?,
   );
 
   final int id;
@@ -175,7 +190,17 @@ class CatalogItem {
 
   /// Direct URL (M3U). Null for Xtream: built from the id and credentials.
   final String? url;
+
+  /// Guide channel id: the one chosen by hand, else the provider's.
   final String? epgId;
+
+  /// Guide channel id given by the provider.
+  final String? providerEpgId;
+
+  /// Key of the channel's programmes in the guide.
+  String get epgKey => epgId != null && epgId!.isNotEmpty
+      ? epgId!.toLowerCase()
+      : 'stream:$externalId';
 
   CatalogItem withLogo(String logo) => CatalogItem(
     id: id,
@@ -201,6 +226,7 @@ class CatalogItem {
     tmdb: tmdb,
     originalName: originalName,
     hidden: hidden,
+    providerEpgId: providerEpgId,
   );
 
   static Set<String> split(String s) =>
@@ -215,10 +241,14 @@ const itemSelect =
     ie.name AS edited_name, COALESCE(ie.hidden, 0) AS hidden, i.raw_name,
     i.audio, i.subtitles, i.quality,
     COALESCE(ie.position, i.position) AS position, i.category_external_id,
-    i.year, i.logo, i.container, i.url, i.epg_id, i.group_key, i.season,
+    i.year, i.logo, i.container, i.url,
+    COALESCE(ie.epg_id, i.epg_id) AS epg_id, i.epg_id AS provider_epg_id,
+    i.group_key, i.season,
     i.episode, i.rating,
     m.tmdb_id AS match_tmdb_id, m.title AS match_title,
     m.original_title AS match_original_title, m.year AS match_year,
+    m.original_language AS match_original_language,
+    m.english_title AS match_english_title,
     m.poster AS match_poster, m.backdrop AS match_backdrop,
     m.overview AS match_overview, m.rating AS match_rating
   FROM items i LEFT JOIN tmdb_matches m ON m.group_key = i.group_key

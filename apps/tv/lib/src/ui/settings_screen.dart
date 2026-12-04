@@ -3,6 +3,7 @@ import 'package:btf_ui/btf_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../data/guide.dart';
 import '../data/providers.dart';
 import '../update/update_ui.dart';
 import 'add_source_screen.dart';
@@ -89,6 +90,9 @@ class _SourceCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final running = status?.running ?? false;
+    ref.watch(guideRevisionProvider);
+    final guide = ref.watch(guideControllerProvider)[source.id];
+    final guideInfo = ref.read(catalogStoreProvider).epgRefresh(source.id);
     final summary = [
       for (final e in counts.entries)
         if (e.value > 0) '${kindLabel(e.key)} ${e.value}',
@@ -138,6 +142,26 @@ class _SourceCard extends ConsumerWidget {
                       status!.error!,
                       style: const TextStyle(color: Colors.redAccent),
                     ),
+                  if (guide?.running ?? false)
+                    Text(
+                      'Guide : lecture… ${guide!.programmes} programmes',
+                      style: const TextStyle(fontSize: 12),
+                    )
+                  else if (guide?.error != null)
+                    Text(
+                      guide!.error!,
+                      style: const TextStyle(color: Colors.redAccent),
+                    )
+                  else if (guideInfo != null)
+                    Text(
+                      'Guide : ${guideInfo.channelCount} chaînes, '
+                      '${guideInfo.programmeCount} programmes, '
+                      'le ${_date(guideInfo.refreshedAt)}',
+                      style: const TextStyle(
+                        color: BtfColors.blush,
+                        fontSize: 12,
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -150,9 +174,15 @@ class _SourceCard extends ConsumerWidget {
               IconButton(
                 tooltip: 'Mettre à jour',
                 icon: const Icon(Icons.refresh),
-                onPressed: () => ref
-                    .read(importControllerProvider.notifier)
-                    .refresh(source.id),
+                onPressed: () {
+                  // The guide is read again too, after the catalog.
+                  ref
+                      .read(guideControllerProvider.notifier)
+                      .markForRefresh(source.id);
+                  ref
+                      .read(importControllerProvider.notifier)
+                      .refresh(source.id);
+                },
               ),
               IconButton(
                 tooltip: 'Modifier',

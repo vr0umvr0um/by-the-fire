@@ -242,7 +242,10 @@ void main() {
 
   test('migration from v3 keeps TMDB matches', () {
     final db = store.db;
-    expect(db.select('PRAGMA user_version').first.columnAt(0), 4);
+    expect(
+      db.select('PRAGMA user_version').first.columnAt(0),
+      CatalogStore.schemaVersion,
+    );
     expect(
       db
           .select('PRAGMA table_info(tmdb_matches)')

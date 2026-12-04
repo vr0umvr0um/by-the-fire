@@ -21,7 +21,7 @@ class CatalogStore {
 
   final Database db;
 
-  static const schemaVersion = 4;
+  static const schemaVersion = 5;
 
   void _configure() {
     // The UI and the import isolate each hold a connection: wait for the
@@ -43,6 +43,7 @@ class CatalogStore {
       if (version < 2) _createV2();
       if (version < 3) _createV3();
       if (version < 4) _createV4();
+      if (version < 5) _createV5();
       db.execute('PRAGMA user_version = $schemaVersion');
       db.execute('COMMIT');
     } catch (_) {
@@ -183,6 +184,49 @@ class CatalogStore {
         external_id TEXT NOT NULL,
         position INTEGER NOT NULL,
         PRIMARY KEY (group_id, source_id, kind, external_id)
+      );
+    ''');
+  }
+
+  /// Programme guide (EPG), and the guide channel chosen by hand for a
+  /// channel. Programmes are keyed by guide channel id, in lower case.
+  void _createV5() {
+    final hasEpg = db
+        .select('PRAGMA table_info(item_edits)')
+        .any((r) => r['name'] == 'epg_id');
+    if (!hasEpg) db.execute('ALTER TABLE item_edits ADD COLUMN epg_id TEXT');
+    // Original language of a work, and its English title when the original
+    // one is neither French nor English (filled in by the TMDB matcher).
+    final tmdbColumns = {
+      for (final r in db.select('PRAGMA table_info(tmdb_matches)')) r['name'],
+    };
+    for (final c in ['original_language', 'english_title']) {
+      if (!tmdbColumns.contains(c)) {
+        db.execute('ALTER TABLE tmdb_matches ADD COLUMN $c TEXT');
+      }
+    }
+    db.execute('''
+      CREATE TABLE IF NOT EXISTS epg_channels (
+        source_id INTEGER NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+        id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        PRIMARY KEY (source_id, id)
+      );
+      CREATE TABLE IF NOT EXISTS epg_programmes (
+        source_id INTEGER NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+        channel TEXT NOT NULL,
+        start INTEGER NOT NULL,
+        stop INTEGER NOT NULL,
+        title TEXT NOT NULL,
+        description TEXT,
+        generation INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (source_id, channel, start)
+      ) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS epg_refreshes (
+        source_id INTEGER PRIMARY KEY REFERENCES sources(id) ON DELETE CASCADE,
+        refreshed_at INTEGER NOT NULL,
+        programme_count INTEGER NOT NULL,
+        channel_count INTEGER NOT NULL
       );
     ''');
   }

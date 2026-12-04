@@ -148,6 +148,18 @@ class _TmdbSearchDialogState extends State<_TmdbSearchDialog> {
     }
   }
 
+  /// A work neither French nor English also gets its English title.
+  Future<void> _choose(TmdbCandidate c) async {
+    var chosen = c;
+    try {
+      chosen = await _client.withEnglish(widget.kind, c);
+    } on TmdbException {
+      // Kept without it: the automatic pass will not fix a manual match,
+      // but the original title still shows.
+    }
+    if (mounted) Navigator.pop(context, _Pick(chosen));
+  }
+
   @override
   Widget build(BuildContext context) {
     final results = _results;
@@ -220,7 +232,7 @@ class _TmdbSearchDialogState extends State<_TmdbSearchDialog> {
                                     fontStyle: FontStyle.italic,
                                   ),
                                 ),
-                          onTap: () => Navigator.pop(context, _Pick(c)),
+                          onTap: () => _choose(c),
                         );
                       },
                     ),

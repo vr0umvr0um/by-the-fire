@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import '../data/guide.dart';
 import '../data/providers.dart';
 import '../platform/form_factor.dart';
 import 'live_screen.dart';
@@ -503,6 +504,7 @@ class _InfoOverlay extends StatelessWidget {
                       if (item != null) ...[
                         const SizedBox(height: 4),
                         Row(children: [...itemTags(item)]),
+                        _NowNext(item: item),
                       ],
                     ],
                   ),
@@ -527,6 +529,66 @@ class _InfoOverlay extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// What is on the channel now (with its progress) and next.
+class _NowNext extends ConsumerWidget {
+  const _NowNext({required this.item});
+
+  final CatalogItem item;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(guideRevisionProvider);
+    final now = ref.watch(clockProvider);
+    final (:current, :next) = ref.read(epgServiceProvider).nowNext(item, now);
+    if (current == null && next == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (current != null) ...[
+            Text(
+              '${formatClock(current.start)} – ${formatClock(current.stop)}  '
+              '${current.title}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 16),
+            ),
+            const SizedBox(height: 4),
+            SizedBox(
+              width: 320,
+              child: LinearProgressIndicator(
+                value: current.progress(now),
+                minHeight: 3,
+                backgroundColor: Colors.white24,
+              ),
+            ),
+            if (current.description case final d?) ...[
+              const SizedBox(height: 4),
+              Text(
+                d,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: BtfColors.blush, fontSize: 13),
+              ),
+            ],
+          ],
+          if (next != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              'À suivre · ${formatClock(next.start)}  ${next.title}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: BtfColors.blush),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

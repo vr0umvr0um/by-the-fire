@@ -2,6 +2,9 @@
 /// parsing, local SQLite store and search.
 library;
 
+export 'src/epg/epg_store.dart';
+export 'src/epg/xmltv.dart';
+export 'src/epg/xmltv_importer.dart';
 export 'src/import/import_report.dart';
 export 'src/import/import_writer.dart' show KindImportStats;
 export 'src/import/m3u_importer.dart';

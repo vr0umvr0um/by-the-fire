@@ -1,0 +1,163 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:xml/xml_events.dart';
+
+/// One programme of the guide.
+class EpgProgramme {
+  const EpgProgramme({
+    required this.start,
+    required this.stop,
+    required this.title,
+    this.description,
+  });
+
+  final DateTime start;
+  final DateTime stop;
+  final String title;
+  final String? description;
+
+  bool isOnAir(DateTime now) => !now.isBefore(start) && now.isBefore(stop);
+
+  /// Share already shown, from 0 to 1.
+  double progress(DateTime now) {
+    final total = stop.difference(start).inSeconds;
+    if (total <= 0) return 0;
+    return (now.difference(start).inSeconds / total).clamp(0, 1).toDouble();
+  }
+}
+
+/// What an XMLTV file holds, in order.
+sealed class XmltvRecord {
+  const XmltvRecord();
+}
+
+class XmltvChannel extends XmltvRecord {
+  const XmltvChannel(this.id, this.name);
+  final String id;
+
+  /// First display name, or the id.
+  final String name;
+}
+
+class XmltvProgramme extends XmltvRecord {
+  const XmltvProgramme(this.channel, this.programme);
+  final String channel;
+  final EpgProgramme programme;
+}
+
+/// Reads an XMLTV guide as it downloads, gzip or not: a guide of several
+/// hundred megabytes is never held in memory.
+Stream<XmltvRecord> readXmltv(Stream<List<int>> bytes) async* {
+  String? channelId;
+  String? channelName;
+  String? programmeChannel;
+  DateTime? start;
+  DateTime? stop;
+  String? title;
+  String? description;
+  String? field;
+  final text = StringBuffer();
+
+  await for (final events in gunzipIfNeeded(bytes).toXmlEvents()) {
+    for (final event in events) {
+      switch (event) {
+        case XmlStartElementEvent(:final name, :final attributes):
+          String? attribute(String n) =>
+              attributes.where((a) => a.name == n).firstOrNull?.value;
+          switch (name) {
+            case 'channel':
+              channelId = attribute('id');
+              channelName = null;
+            case 'programme':
+              programmeChannel = attribute('channel');
+              start = parseXmltvTime(attribute('start'));
+              stop = parseXmltvTime(attribute('stop'));
+              title = null;
+              description = null;
+            case 'display-name' || 'title' || 'desc':
+              field = name;
+              text.clear();
+          }
+          if (event.isSelfClosing) field = null;
+        case XmlTextEvent(:final value) when field != null:
+          text.write(value);
+        case XmlCDATAEvent(:final value) when field != null:
+          text.write(value);
+        case XmlEndElementEvent(:final name):
+          switch (name) {
+            case 'display-name' when channelId != null:
+              channelName ??= _clean(text.toString());
+              field = null;
+            case 'title' when programmeChannel != null:
+              title ??= _clean(text.toString());
+              field = null;
+            case 'desc' when programmeChannel != null:
+              description ??= _clean(text.toString());
+              field = null;
+            case 'channel':
+              final id = channelId;
+              if (id != null && id.isNotEmpty) {
+                yield XmltvChannel(id, channelName ?? id);
+              }
+              channelId = null;
+            case 'programme':
+              final channel = programmeChannel;
+              if (channel != null &&
+                  start != null &&
+                  stop != null &&
+                  stop.isAfter(start)) {
+                yield XmltvProgramme(
+                  channel,
+                  EpgProgramme(
+                    start: start,
+                    stop: stop,
+                    title: title ?? '',
+                    description: description,
+                  ),
+                );
+              }
+              programmeChannel = null;
+            default:
+              if (name == field) field = null;
+          }
+        default:
+      }
+    }
+  }
+}
+
+String? _clean(String s) {
+  final t = s.trim();
+  return t.isEmpty ? null : t;
+}
+
+/// `20261204183000 +0100` (seconds and offset optional) in UTC.
+DateTime? parseXmltvTime(String? value) {
+  if (value == null) return null;
+  final m = RegExp(
+    r'^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})?\s*([+-])?(\d{2})?(\d{2})?',
+  ).firstMatch(value.trim());
+  if (m == null) return null;
+  int n(int i) => int.parse(m[i] ?? '0');
+  final local = DateTime.utc(n(1), n(2), n(3), n(4), n(5), n(6));
+  if (m[7] == null) return local;
+  final offset = Duration(hours: n(8), minutes: n(9));
+  return m[7] == '+' ? local.subtract(offset) : local.add(offset);
+}
+
+/// Decompresses the stream if it starts with the gzip signature.
+Stream<List<int>> gunzipIfNeeded(Stream<List<int>> input) async* {
+  final it = StreamIterator(input);
+  if (!await it.moveNext()) return;
+  final first = it.current;
+  Stream<List<int>> all() async* {
+    yield first;
+    while (await it.moveNext()) {
+      yield it.current;
+    }
+  }
+
+  final gz = first.length >= 2 && first[0] == 0x1f && first[1] == 0x8b;
+  yield* gz ? all().transform(gzip.decoder) : all();
+}

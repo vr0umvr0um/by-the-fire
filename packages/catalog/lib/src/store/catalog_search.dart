@@ -96,7 +96,11 @@ extension CatalogSearch on CatalogStore {
       COALESCE(ie.name, i.title) AS title, i.year, i.audio,
       i.subtitles, i.quality, i.logo, i.group_key,
       COALESCE(ce.name, c.name) AS category_name, ie.name AS edited_name,
-      m.tmdb_id, m.original_title, m.poster
+      m.tmdb_id, m.poster,
+      CASE WHEN m.original_language IS NOT NULL
+        AND m.original_language NOT IN ('fr', 'en')
+        AND COALESCE(m.english_title, '') <> ''
+        THEN m.english_title ELSE m.original_title END AS original_title
     ''';
     const join =
         '''

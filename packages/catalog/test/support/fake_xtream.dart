@@ -28,6 +28,12 @@ class FakeXtream {
     'series': [],
   };
 
+  /// Short guide listings by stream id (`get_short_epg`).
+  final shortEpg = <String, List<Map<String, Object?>>>{};
+
+  /// Full guide served at `/xmltv.php`.
+  String xmltv = '<tv></tv>';
+
   /// When set, the list for this action is cut after this many entries and
   /// the connection is closed (simulates a network failure).
   String? breakAction;
@@ -40,6 +46,14 @@ class FakeXtream {
     requests++;
     final q = request.uri.queryParameters;
     final response = request.response;
+    if (request.uri.path == '/xmltv.php' &&
+        q['username'] == username &&
+        q['password'] == password) {
+      response.headers.contentType = ContentType('application', 'xml');
+      response.write(xmltv);
+      await response.close();
+      return;
+    }
     if (request.uri.path != '/player_api.php') {
       response.statusCode = 404;
       await response.close();
@@ -66,6 +80,9 @@ class FakeXtream {
       'get_live_streams' => jsonEncode(streams['live']),
       'get_vod_streams' => jsonEncode(streams['vod']),
       'get_series' => jsonEncode(streams['series']),
+      'get_short_epg' => jsonEncode({
+        'epg_listings': shortEpg[q['stream_id']] ?? [],
+      }),
       _ => '[]',
     };
     response.headers.contentType = ContentType.json;

@@ -442,26 +442,48 @@ class _XtreamSeries extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final current = versions[version.clamp(0, versions.length - 1)];
     final children = <Widget>[
-      if (versions.length > 1) ...[
-        _SectionTitle('${versions.length} versions'),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final (i, v) in versions.indexed)
-              _Chip(
-                label: [
-                  _versionLabel(v),
-                  ?categories[v.categoryExternalId],
-                ].where((s) => s.isNotEmpty).join(' · '),
-                selected: i == version,
-                autofocus: i == version,
-                onTap: () => onVersion(i),
-              ),
-          ],
+      // Like a movie: one line per version, with its languages, subtitles,
+      // quality and category; the chosen one shows its episodes.
+      _SectionTitle(
+        versions.length == 1 ? 'Version' : '${versions.length} versions',
+      ),
+      for (final (i, v) in versions.indexed)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: FocusTile(
+            autofocus: i == version,
+            selected: i == version,
+            onTap: () => onVersion(i),
+            child: Row(
+              children: [
+                Icon(
+                  i == version
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_unchecked,
+                  color: BtfColors.rose,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(children: [...itemTags(v)]),
+                      if (categories[v.categoryExternalId] case final c?)
+                        Text(
+                          c,
+                          style: const TextStyle(
+                            color: BtfColors.blush,
+                            fontSize: 12,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
-        const SizedBox(height: 20),
-      ],
+      const SizedBox(height: 20),
     ];
     switch (details) {
       case AsyncData(value: final d?) when d.seasons.isNotEmpty:
@@ -505,7 +527,7 @@ class _XtreamSeries extends ConsumerWidget {
                   _Chip(
                     label: 'Saison $s',
                     selected: s == shown,
-                    autofocus: versions.length == 1 && s == shown,
+                    autofocus: false,
                     onTap: () => onSeason(s),
                   ),
               ],

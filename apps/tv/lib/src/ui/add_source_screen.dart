@@ -3,7 +3,9 @@ import 'package:btf_ui/btf_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../data/guide.dart';
 import '../data/providers.dart';
+import '../data/source_secrets.dart';
 
 /// Adds an Xtream account or an M3U playlist (or changes [source]: new
 /// address, login or password), checks it, then starts the import in the
@@ -25,6 +27,9 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
   final _username = TextEditingController();
   final _password = TextEditingController();
   final _m3u = TextEditingController();
+  final _guideUrl = TextEditingController();
+  bool _guideFull = false;
+  GuideSettings _savedGuide = const GuideSettings();
   bool _busy = false;
   String? _error;
 
@@ -38,6 +43,12 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
     _kind = source.kind;
     _name.text = source.name;
     final secrets = ref.read(sourceSecretsProvider);
+    secrets.guide(source.id).then((g) {
+      if (!mounted) return;
+      _savedGuide = g;
+      _guideUrl.text = g.url ?? '';
+      setState(() => _guideFull = g.full);
+    });
     if (source.kind == SourceKind.xtream) {
       secrets.xtream(source.id).then((c) {
         if (c == null || !mounted) return;
@@ -54,7 +65,7 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
 
   @override
   void dispose() {
-    for (final c in [_name, _server, _username, _password, _m3u]) {
+    for (final c in [_name, _server, _username, _password, _m3u, _guideUrl]) {
       c.dispose();
     }
     super.dispose();
@@ -121,9 +132,20 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
         );
         await secrets.saveM3u(id, location);
       }
+      final guide = GuideSettings(
+        url: _guideUrl.text.trim().isEmpty ? null : _guideUrl.text.trim(),
+        full: _kind == SourceKind.xtream && _guideFull,
+      );
+      await secrets.saveGuide(id, guide);
+      final guideChanged =
+          guide.url != _savedGuide.url || guide.full != _savedGuide.full;
       ref.invalidate(xtreamCredentialsProvider(id));
       ref.read(catalogRevisionProvider.notifier).bump();
       ref.read(activeSourceProvider.notifier).select(id);
+      if (guideChanged) {
+        // Read after the import, which starts now.
+        ref.read(guideControllerProvider.notifier).markForRefresh(id);
+      }
       ref.read(importControllerProvider.notifier).refresh(id);
       if (mounted) Navigator.of(context).pop();
     } on _FormError catch (e) {
@@ -194,6 +216,32 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
                   hint: 'https://… ou C:\\…\\liste.m3u',
                   keyboard: TextInputType.url,
                 ),
+              const SizedBox(height: 8),
+              Text(
+                'Guide des programmes',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 12),
+              if (_kind == SourceKind.xtream)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: _guideFull,
+                  onChanged: (v) => setState(() => _guideFull = v),
+                  title: const Text('Guide complet du fournisseur'),
+                  subtitle: const Text(
+                    'Plusieurs jours de programmes pour toutes les chaînes, '
+                    'lu en arrière-plan. Sinon, seuls les prochains '
+                    'programmes sont demandés, chaîne par chaîne.',
+                  ),
+                ),
+              _field(
+                _guideUrl,
+                'Adresse d’un guide XMLTV (facultatif)',
+                hint: _kind == SourceKind.xtream
+                    ? 'https://…/guide.xml.gz'
+                    : 'Sinon, celle indiquée dans la liste M3U',
+                keyboard: TextInputType.url,
+              ),
               if (_error != null)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 16),

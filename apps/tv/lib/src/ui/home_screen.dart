@@ -2,6 +2,7 @@ import 'package:btf_ui/btf_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../data/guide.dart';
 import '../data/providers.dart';
 import '../update/update_controller.dart';
 import '../update/update_ui.dart';
@@ -36,6 +37,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       ref.read(importControllerProvider.notifier).refreshStale();
       ref.read(tmdbControllerProvider.notifier).start();
+      ref.read(guideControllerProvider.notifier).refreshStale();
       final update = await ref.read(updateControllerProvider.notifier).check();
       if (update != null && mounted) await showUpdateDialog(context, update);
     });

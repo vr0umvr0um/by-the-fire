@@ -2,6 +2,7 @@ import 'package:btf_catalog/btf_catalog.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../data/guide.dart';
 import '../data/providers.dart';
 
 /// One choice of an action menu.
@@ -197,6 +198,32 @@ Future<void> showChannelActions(
         );
       },
     ),
+    EditAction(Icons.calendar_view_week, 'Associer au guide…', () async {
+      if (store.epgChannelCount(item.sourceId) == 0) {
+        messenger?.showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Pas encore de guide complet pour cette source : '
+              'ajoute-le dans Réglages → Sources.',
+            ),
+          ),
+        );
+        return;
+      }
+      final choice = await showDialog<_EpgChoice>(
+        context: context,
+        builder: (_) => _EpgChannelDialog(item: item),
+      );
+      if (choice == null) return;
+      done(
+        choice.id == null
+            ? 'Guide du fournisseur rétabli'
+            : '${item.title} associée à ${choice.name}',
+        store.setEpgId(item, choice.id),
+      );
+      // The full guide keeps only the channels in use: read it again.
+      await ref.read(guideControllerProvider.notifier).refresh(item.sourceId);
+    }),
     if (groupId == null)
       EditAction(
         Icons.folder_special_outlined,
@@ -290,4 +317,106 @@ List<EditAction> _itemEdits(
       done('Rétabli', store.resetItems([item]));
     }),
   ];
+}
+
+class _EpgChoice {
+  const _EpgChoice(this.id, this.name);
+  final String? id;
+  final String name;
+}
+
+/// Finds the guide channel of a channel, by name or id.
+class _EpgChannelDialog extends ConsumerStatefulWidget {
+  const _EpgChannelDialog({required this.item});
+
+  final CatalogItem item;
+
+  @override
+  ConsumerState<_EpgChannelDialog> createState() => _EpgChannelDialogState();
+}
+
+class _EpgChannelDialogState extends ConsumerState<_EpgChannelDialog> {
+  late final _query = TextEditingController(text: _guess(widget.item.title));
+
+  /// The channel name without its country prefix and quality suffix.
+  static String _guess(String title) => title
+      .replaceFirst(RegExp(r'^[A-Z]{2,3}\s*[|:-]\s*'), '')
+      .replaceAll(
+        RegExp(r'\b(FHD|UHD|HD|SD|4K|HEVC)\b', caseSensitive: false),
+        '',
+      )
+      .trim();
+
+  @override
+  void dispose() {
+    _query.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = ref.read(catalogStoreProvider);
+    final results = store.epgChannels(widget.item.sourceId, _query.text);
+    final current = widget.item.epgKey;
+    return AlertDialog(
+      title: Text('Guide de ${widget.item.title}'),
+      content: SizedBox(
+        width: 520,
+        height: 440,
+        child: Column(
+          children: [
+            TextField(
+              controller: _query,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(
+                labelText: 'Chaîne du guide',
+                prefixIcon: Icon(Icons.search),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: results.isEmpty
+                  ? const Center(child: Text('Aucune chaîne trouvée.'))
+                  : ListView.builder(
+                      itemCount: results.length,
+                      itemBuilder: (context, i) {
+                        final c = results[i];
+                        final now = store
+                            .nowNext(
+                              widget.item.sourceId,
+                              c.id.toLowerCase(),
+                              DateTime.now(),
+                            )
+                            .current;
+                        return ListTile(
+                          autofocus: i == 0,
+                          selected: c.id.toLowerCase() == current,
+                          title: Text(c.name),
+                          subtitle: Text(
+                            now == null ? c.id : '${c.id} · ${now.title}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          onTap: () =>
+                              Navigator.pop(context, _EpgChoice(c.id, c.name)),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        if (widget.item.providerEpgId != widget.item.epgId)
+          TextButton(
+            onPressed: () => Navigator.pop(context, const _EpgChoice(null, '')),
+            child: const Text('Guide du fournisseur'),
+          ),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Annuler'),
+        ),
+      ],
+    );
+  }
 }

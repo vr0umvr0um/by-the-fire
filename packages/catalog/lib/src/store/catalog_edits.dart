@@ -190,6 +190,14 @@ extension CatalogEdits on CatalogStore {
     return undo;
   }
 
+  /// Links a channel to a guide channel by hand; null goes back to the
+  /// provider's.
+  Undo setEpgId(CatalogItem item, String? epgId) {
+    final undo = _keep('item_edits', _editKey, [_keyOf(item)]);
+    _upsertEdit('item_edits', _keyOf(item), {'epg_id': _clean(epgId)});
+    return undo;
+  }
+
   /// Entries hidden by hand, and those of hidden categories.
   List<CatalogItem> hiddenItems(
     int sourceId,
@@ -398,7 +406,8 @@ extension CatalogEdits on CatalogStore {
         db.execute(
           'INSERT OR REPLACE INTO tmdb_matches (group_key, tmdb_id, title, '
           'original_title, year, poster, backdrop, overview, rating, '
-          'checked_at, manual) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)',
+          'checked_at, original_language, english_title, manual) '
+          'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)',
           [
             k,
             match?.id,
@@ -410,6 +419,8 @@ extension CatalogEdits on CatalogStore {
             match?.overview,
             match?.rating,
             now,
+            match?.originalLanguage,
+            match?.englishTitle,
           ],
         );
       }
@@ -512,7 +523,8 @@ extension CatalogEdits on CatalogStore {
     }
     db.execute(
       'DELETE FROM $table WHERE source_id = ? AND kind = ? AND external_id = ? '
-      'AND name IS NULL AND hidden = 0 AND position IS NULL',
+      'AND name IS NULL AND hidden = 0 AND position IS NULL'
+      '${table == 'item_edits' ? ' AND epg_id IS NULL' : ''}',
       key,
     );
   }

@@ -27,6 +27,7 @@ class FakeTmdb {
       original: 'The Godfather',
       titles: {'fr': 'Le Parrain', 'en': 'The Godfather', 'de': 'Der Pate'},
       popularity: 90.0,
+      lang: 'en',
     ),
     (
       kind: 'movie',
@@ -35,6 +36,7 @@ class FakeTmdb {
       original: 'Inception',
       titles: {'fr': 'Inception', 'en': 'Inception'},
       popularity: 80.0,
+      lang: 'en',
     ),
     (
       kind: 'movie',
@@ -43,6 +45,7 @@ class FakeTmdb {
       original: 'Inception',
       titles: {'fr': 'Inception', 'en': 'Inception'},
       popularity: 1.0,
+      lang: 'en',
     ),
     (
       kind: 'tv',
@@ -51,6 +54,16 @@ class FakeTmdb {
       original: 'Breaking Bad',
       titles: {'fr': 'Breaking Bad', 'en': 'Breaking Bad'},
       popularity: 70.0,
+      lang: 'en',
+    ),
+    (
+      kind: 'movie',
+      id: 129,
+      year: 2001,
+      original: '千と千尋の神隠し',
+      titles: {'fr': 'Le Voyage de Chihiro', 'en': 'Spirited Away'},
+      popularity: 60.0,
+      lang: 'ja',
     ),
   ];
 
@@ -78,6 +91,7 @@ class FakeTmdb {
         'overview': 'Résumé $language',
         'vote_average': 8.5,
         'popularity': w.popularity,
+        'original_language': w.lang,
       };
     }
 
@@ -136,6 +150,8 @@ void main() {
         'http://x/movie/3.mkv',
         '#EXTINF:-1 group-title="FR| FILMS",FR| Inception (2010)',
         'http://x/movie/4.mkv',
+        '#EXTINF:-1 group-title="FR| FILMS",FR| Le Voyage de Chihiro (2001)',
+        'http://x/movie/8.mkv',
         '#EXTINF:-1 group-title="FR| FILMS",FR| Film Inconnu (2001)',
         'http://x/movie/5.mkv',
         '#EXTINF:-1 group-title="FR| SERIES",FR| Breaking Bad S01E01',
@@ -169,18 +185,21 @@ void main() {
       requestsPerSecond: 1000,
       onProgress: progress.add,
     );
-    expect(m.pending(), hasLength(6));
-    expect(await m.run(), 5);
-    expect(progress.last.done, 6);
-    expect(progress.last.matched, 5);
+    expect(m.pending(), hasLength(7));
+    expect(await m.run(), 6);
+    expect(progress.last.done, 7);
+    expect(progress.last.matched, 6);
 
     // Le Parrain, The Godfather and Der Pate are one work.
     final works = store.itemsByIds(store.workIds(sourceId, ContentKind.movie));
+    // A Japanese film shows its English title, not the Japanese one.
     expect(works.map((w) => w.originalTitle), [
       'The Godfather',
       'Inception',
+      'Spirited Away',
       'Film Inconnu',
     ]);
+    expect(works[2].tmdb!.originalLanguage, 'ja');
     final godfather = works.first;
     expect(godfather.tmdb!.id, 238);
     expect(godfather.tmdb!.title, 'Le Parrain');
@@ -193,8 +212,9 @@ void main() {
     // Inception (2010), not the unpopular 1995 namesake.
     expect(works[1].tmdb!.id, 27205);
     // No match: provider title and poster stay.
-    expect(works[2].tmdb, isNull);
-    expect(works[2].originalTitle, 'Film Inconnu');
+    expect(works[3].tmdb, isNull);
+    expect(works[3].originalTitle, 'Film Inconnu');
+    expect(store.search('chihiro').single.originalTitle, 'Spirited Away');
 
     final series = store.itemsByIds(
       store.workIds(sourceId, ContentKind.episode),
@@ -206,6 +226,21 @@ void main() {
     expect(results.single.originalTitle, 'The Godfather');
     final all = store.search('god');
     expect(all.single.versions, hasLength(3));
+  });
+
+  test('older matches get their language and English title once', () async {
+    await matcher().run();
+    store.db.execute(
+      'UPDATE tmdb_matches SET original_language = NULL, english_title = NULL',
+    );
+    final m = matcher();
+    expect(m.pendingLanguages(), hasLength(4));
+    await m.run();
+    expect(m.pendingLanguages(), isEmpty);
+    final chihiro = store
+        .itemsByIds(store.workIds(sourceId, ContentKind.movie))
+        .firstWhere((w) => w.tmdb?.id == 129);
+    expect(chihiro.originalTitle, 'Spirited Away');
   });
 
   test('a second run only asks for what is new', () async {

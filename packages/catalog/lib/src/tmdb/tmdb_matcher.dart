@@ -100,10 +100,23 @@ class TmdbMatcher {
     return null;
   }
 
+  /// Works matched before the original language was kept: their language
+  /// and English title are asked for once (id, kind).
+  List<(int, TmdbKind)> pendingLanguages() => [
+    for (final r in store.db.select('''
+      SELECT m.tmdb_id, MAX(i.kind = 'movie') AS movie
+      FROM tmdb_matches m JOIN items i ON i.group_key = m.group_key
+      WHERE m.tmdb_id IS NOT NULL AND m.original_language IS NULL
+      GROUP BY m.tmdb_id, i.kind = 'movie'
+    '''))
+      (r['tmdb_id'] as int, r['movie'] == 1 ? TmdbKind.movie : TmdbKind.tv),
+  ];
+
   /// Matches every pending work. Returns how many were found.
   Future<int> run({int? limit}) async {
     final queue = Queue.of(pending(limit: limit));
-    final total = queue.length;
+    final languages = Queue.of(limit == null ? pendingLanguages() : const []);
+    final total = queue.length + languages.length;
     var done = 0, matched = 0;
     final batch = <(TmdbQuery, TmdbCandidate?)>[];
     final interval = Duration(microseconds: 1000000 ~/ requestsPerSecond);
@@ -144,12 +157,73 @@ class TmdbMatcher {
       }
     }
 
+    final englishBatch = <(int, TmdbKind, TmdbCandidate?)>[];
+    void flushLanguages() {
+      if (englishBatch.isEmpty) return;
+      _saveLanguages(englishBatch);
+      englishBatch.clear();
+      onProgress?.call(TmdbMatchProgress(done, total, matched));
+    }
+
+    Future<void> languageWorker() async {
+      while (languages.isNotEmpty && !_cancelled) {
+        final (id, kind) = languages.removeFirst();
+        TmdbCandidate? english;
+        try {
+          await throttle();
+          english = await client.details(kind, id, language: 'en');
+        } on TmdbException catch (e) {
+          if (e.isAuthError) {
+            _cancelled = true;
+            rethrow;
+          }
+          continue;
+        }
+        done++;
+        englishBatch.add((id, kind, english));
+        if (englishBatch.length >= batchSize) flushLanguages();
+      }
+    }
+
     try {
       await Future.wait([for (var i = 0; i < concurrency; i++) worker()]);
     } finally {
       flush();
     }
+    try {
+      await Future.wait([
+        for (var i = 0; i < concurrency; i++) languageWorker(),
+      ]);
+    } finally {
+      flushLanguages();
+    }
     return matched;
+  }
+
+  void _saveLanguages(List<(int, TmdbKind, TmdbCandidate?)> results) {
+    final db = store.db;
+    db.execute('BEGIN');
+    try {
+      final update = db.prepare('''
+        UPDATE tmdb_matches SET original_language = ?, english_title = ?
+        WHERE tmdb_id = ? AND group_key IN
+          (SELECT group_key FROM items WHERE (kind = 'movie') = ?)
+      ''');
+      for (final (id, kind, c) in results) {
+        update.execute([
+          // Unknown to TMDB now: '' so that it is not asked again.
+          c?.originalLanguage ?? '',
+          c?.title,
+          id,
+          kind == TmdbKind.movie ? 1 : 0,
+        ]);
+      }
+      update.close();
+      db.execute('COMMIT');
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    }
   }
 
   /// Best TMDB entry for [q], or null.
@@ -157,6 +231,16 @@ class TmdbMatcher {
     TmdbQuery q, [
     Future<void> Function()? throttle,
   ]) async {
+    final found = await _find(q, throttle);
+    if (found == null || found.originalIsReadable) return found;
+    await throttle?.call();
+    return client.withEnglish(q.kind, found);
+  }
+
+  Future<TmdbCandidate?> _find(
+    TmdbQuery q,
+    Future<void> Function()? throttle,
+  ) async {
     final id = q.knownId;
     if (id != null) {
       await throttle?.call();
@@ -223,13 +307,16 @@ class TmdbMatcher {
     try {
       final insert = db.prepare('''
         INSERT INTO tmdb_matches (group_key, tmdb_id, title,
-          original_title, year, poster, backdrop, overview, rating, checked_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          original_title, year, poster, backdrop, overview, rating, checked_at,
+          original_language, english_title)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT (group_key) DO UPDATE SET tmdb_id = excluded.tmdb_id,
           title = excluded.title, original_title = excluded.original_title,
           year = excluded.year, poster = excluded.poster,
           backdrop = excluded.backdrop, overview = excluded.overview,
-          rating = excluded.rating, checked_at = excluded.checked_at
+          rating = excluded.rating, checked_at = excluded.checked_at,
+          original_language = excluded.original_language,
+          english_title = excluded.english_title
         -- A correction made by hand is never overwritten.
         WHERE manual = 0
       ''');
@@ -245,6 +332,8 @@ class TmdbMatcher {
           c?.overview,
           c?.rating,
           now,
+          c?.originalLanguage,
+          c?.englishTitle,
         ]);
       }
       insert.close();

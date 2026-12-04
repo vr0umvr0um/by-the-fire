@@ -62,6 +62,43 @@ void main() {
     expect(find.text('HD'), findsWidgets);
   });
 
+  testWidgets('programme guide: now in the list, grid of the hours', (
+    tester,
+  ) async {
+    final store = (await tester.runAsync(() => _storeWithChannels(3)))!;
+    addTearDown(store.close);
+    final source = store.sources().single;
+    final channel = store.items(source.id, ContentKind.live).first;
+    final now = DateTime.now();
+    store.saveProgrammes(source.id, channel.epgKey, [
+      EpgProgramme(
+        start: now.subtract(const Duration(minutes: 20)),
+        stop: now.add(const Duration(minutes: 40)),
+        title: 'Le journal',
+      ),
+      EpgProgramme(
+        start: now.add(const Duration(minutes: 40)),
+        stop: now.add(const Duration(minutes: 130)),
+        title: 'Le film',
+        description: 'Une histoire vraie.',
+      ),
+    ]);
+    await tester.pumpWidget(_app(store, FormFactor.tv));
+    await tester.pump();
+    expect(find.textContaining('Le journal'), findsOneWidget);
+
+    await tester.tap(find.text('Guide'));
+    await tester.pump();
+    expect(find.text('Le journal'), findsOneWidget);
+    expect(find.text('Le film'), findsOneWidget);
+    expect(find.text('Pas de programme'), findsNWidgets(2));
+    await tester.tap(find.text('Le film'));
+    await tester.pumpAndSettle();
+    expect(find.text('Une histoire vraie.'), findsOneWidget);
+    await tester.tap(find.text('Fermer'));
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('personal layer: groups, renamed and hidden channels', (
     tester,
   ) async {

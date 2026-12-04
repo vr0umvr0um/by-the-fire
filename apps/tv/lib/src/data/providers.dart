@@ -6,6 +6,7 @@ import 'package:btf_catalog/btf_catalog.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../platform/form_factor.dart';
+import 'guide.dart';
 import 'import_runner.dart';
 import 'source_secrets.dart';
 import 'tmdb_runner.dart';
@@ -193,6 +194,11 @@ class ImportController extends Notifier<Map<int, ImportStatus>> {
         case ImportFinished(:final summary, :final failures):
           // New titles: look them up on TMDB once the import is written.
           Future.microtask(ref.read(tmdbControllerProvider.notifier).start);
+          Future.microtask(
+            () => ref
+                .read(guideControllerProvider.notifier)
+                .refreshStale(sourceId),
+          );
           _set(
             sourceId,
             ImportStatus(
@@ -207,6 +213,11 @@ class ImportController extends Notifier<Map<int, ImportStatus>> {
           revision.bump();
         case ImportCrashed(:final message):
           _set(sourceId, ImportStatus(error: message));
+          Future.microtask(
+            () => ref
+                .read(guideControllerProvider.notifier)
+                .refreshStale(sourceId),
+          );
       }
     }
   }

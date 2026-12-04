@@ -42,7 +42,30 @@ class SourceSecrets {
         : json['location'] as String?;
   }
 
-  Future<void> delete(int sourceId) => _storage.delete(key: _key(sourceId));
+  Future<void> delete(int sourceId) async {
+    await _storage.delete(key: _key(sourceId));
+    await _storage.delete(key: _guideKey(sourceId));
+  }
+
+  static String _guideKey(int sourceId) => 'guide.$sourceId';
+
+  /// Where the full guide (XMLTV) of a source comes from. Kept here: a
+  /// guide URL often holds the password.
+  Future<GuideSettings> guide(int sourceId) async {
+    final raw = await _storage.read(key: _guideKey(sourceId));
+    if (raw == null) return const GuideSettings();
+    final json = (jsonDecode(raw) as Map).cast<String, Object?>();
+    return GuideSettings(
+      url: json['url'] as String?,
+      full: json['full'] as bool? ?? false,
+    );
+  }
+
+  Future<void> saveGuide(int sourceId, GuideSettings settings) =>
+      _storage.write(
+        key: _guideKey(sourceId),
+        value: jsonEncode({'url': settings.url, 'full': settings.full}),
+      );
 
   static const _tmdbKey = 'tmdb.key';
 
@@ -57,4 +80,16 @@ class SourceSecrets {
     final raw = await _storage.read(key: _key(sourceId));
     return raw == null ? null : (jsonDecode(raw) as Map).cast();
   }
+}
+
+/// Guide of a source: a custom XMLTV address, or for Xtream the provider's
+/// full guide instead of the short one read channel by channel.
+class GuideSettings {
+  const GuideSettings({this.url, this.full = false});
+
+  /// XMLTV address chosen by the user (else the M3U header's, if any).
+  final String? url;
+
+  /// Xtream: read the provider's full XMLTV guide.
+  final bool full;
 }
