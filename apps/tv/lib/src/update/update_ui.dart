@@ -38,7 +38,7 @@ class _UpdateDialog extends ConsumerWidget {
                 child: SingleChildScrollView(
                   child: Text(
                     _plain(update.notes),
-                    style: const TextStyle(color: BtfColors.smoke),
+                    style: const TextStyle(color: BtfColors.blush),
                   ),
                 ),
               ),
@@ -63,7 +63,7 @@ class _UpdateDialog extends ConsumerWidget {
               _ => const Text(
                 'Le fichier est vérifié avant l’installation. '
                 'Tes sources et réglages sont conservés.',
-                style: TextStyle(fontSize: 12, color: BtfColors.smoke),
+                style: TextStyle(fontSize: 12, color: BtfColors.blush),
               ),
             },
           ],
@@ -120,7 +120,7 @@ class UpdateSettingsTile extends ConsumerWidget {
         const SizedBox(height: 8),
         Text('By The Fire TV, version $version'),
         if (status != null)
-          Text(status, style: const TextStyle(color: BtfColors.smoke)),
+          Text(status, style: const TextStyle(color: BtfColors.blush)),
         const SizedBox(height: 8),
         if (controller.supported)
           FilledButton.tonalIcon(
@@ -147,7 +147,7 @@ class UpdateSettingsTile extends ConsumerWidget {
         else
           const Text(
             'Mises à jour automatiques sur les versions publiées uniquement.',
-            style: TextStyle(fontSize: 12, color: BtfColors.smoke),
+            style: TextStyle(fontSize: 12, color: BtfColors.blush),
           ),
       ],
     );

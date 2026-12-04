@@ -176,7 +176,7 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
               const Text(
                 'Les identifiants restent sur cet appareil, dans le coffre '
                 'sécurisé du système.',
-                style: TextStyle(color: BtfColors.smoke, fontSize: 12),
+                style: TextStyle(color: BtfColors.blush, fontSize: 12),
               ),
             ],
           ),

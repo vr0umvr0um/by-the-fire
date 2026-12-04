@@ -3,10 +3,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
-  test('dark theme uses the ember accent', () {
+  test('dark theme uses the night palette', () {
     final theme = BtfTheme.dark();
     expect(theme.colorScheme.brightness, Brightness.dark);
-    expect(theme.colorScheme.primary, BtfColors.ember);
+    expect(theme.colorScheme.primary, BtfColors.rose);
+    expect(theme.scaffoldBackgroundColor, BtfColors.night);
   });
 
   testWidgets('placeholder shows the app name', (tester) async {

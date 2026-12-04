@@ -80,7 +80,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 padding: EdgeInsets.symmetric(vertical: 16),
                 child: Icon(
                   Icons.local_fire_department,
-                  color: BtfColors.ember,
+                  color: BtfColors.rose,
                   size: 36,
                 ),
               ),
@@ -114,7 +114,7 @@ class _Welcome extends StatelessWidget {
           children: [
             const Icon(
               Icons.local_fire_department,
-              color: BtfColors.ember,
+              color: BtfColors.rose,
               size: 72,
             ),
             const SizedBox(height: 16),

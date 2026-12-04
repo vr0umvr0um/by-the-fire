@@ -47,7 +47,7 @@ class TracksDialog extends StatelessWidget {
               Icon(
                 selected ? Icons.radio_button_checked : Icons.radio_button_off,
                 size: 18,
-                color: selected ? BtfColors.ember : BtfColors.smoke,
+                color: selected ? BtfColors.rose : BtfColors.blush,
               ),
               const SizedBox(width: 12),
               Expanded(child: Text(label)),
@@ -103,7 +103,7 @@ class _Header extends StatelessWidget {
     child: Text(
       text,
       style: const TextStyle(
-        color: BtfColors.ember,
+        color: BtfColors.rose,
         fontWeight: FontWeight.w600,
       ),
     ),
@@ -149,7 +149,7 @@ class _FavoriteOptionState extends ConsumerState<FavoriteOption> {
           Icon(
             favorite ? Icons.star : Icons.star_border,
             size: 20,
-            color: favorite ? BtfColors.ember : BtfColors.smoke,
+            color: favorite ? BtfColors.rose : BtfColors.blush,
           ),
           const SizedBox(width: 12),
           Text(favorite ? 'Retirer des favoris' : 'Ajouter aux favoris'),

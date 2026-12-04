@@ -124,7 +124,7 @@ class CategoryList extends StatelessWidget {
           child: Row(
             children: [
               if (c.icon != null) ...[
-                Icon(c.icon, size: 18, color: BtfColors.ember),
+                Icon(c.icon, size: 18, color: BtfColors.rose),
                 const SizedBox(width: 8),
               ],
               Expanded(
@@ -137,7 +137,7 @@ class CategoryList extends StatelessWidget {
               if (c.count != null)
                 Text(
                   '${c.count}',
-                  style: const TextStyle(color: BtfColors.smoke, fontSize: 12),
+                  style: const TextStyle(color: BtfColors.blush, fontSize: 12),
                 ),
             ],
           ),

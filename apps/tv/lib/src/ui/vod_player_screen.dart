@@ -415,7 +415,7 @@ class _VodOverlay extends StatelessWidget {
                         if (entry.subtitle != null)
                           Text(
                             entry.subtitle!,
-                            style: const TextStyle(color: BtfColors.smoke),
+                            style: const TextStyle(color: BtfColors.blush),
                           ),
                       ],
                     ),
@@ -437,7 +437,7 @@ class _VodOverlay extends StatelessWidget {
                               .clamp(0, max <= 0 ? 0 : max)
                               .toDouble(),
                           max: max <= 0 ? 1 : max,
-                          activeColor: BtfColors.ember,
+                          activeColor: BtfColors.rose,
                           onChanged: max <= 0
                               ? null
                               : (v) => player.seek(
@@ -453,7 +453,7 @@ class _VodOverlay extends StatelessWidget {
                             duration == Duration.zero
                                 ? ''
                                 : '-${formatDuration(duration - position)}',
-                            style: const TextStyle(color: BtfColors.smoke),
+                            style: const TextStyle(color: BtfColors.blush),
                           ),
                         ],
                       ),

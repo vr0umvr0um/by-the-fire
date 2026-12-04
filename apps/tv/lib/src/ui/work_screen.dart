@@ -176,13 +176,13 @@ class _Header extends StatelessWidget {
           Text(
             original!,
             style: const TextStyle(
-              color: BtfColors.smoke,
+              color: BtfColors.blush,
               fontStyle: FontStyle.italic,
             ),
           ),
         if (facts.isNotEmpty) ...[
           const SizedBox(height: 6),
-          Text(facts, style: const TextStyle(color: BtfColors.smoke)),
+          Text(facts, style: const TextStyle(color: BtfColors.blush)),
         ],
         if (plot != null) ...[
           const SizedBox(height: 12),
@@ -192,7 +192,7 @@ class _Header extends StatelessWidget {
         OutlinedButton.icon(
           icon: Icon(
             favorite ? Icons.star : Icons.star_border,
-            color: favorite ? BtfColors.ember : null,
+            color: favorite ? BtfColors.rose : null,
           ),
           label: Text(favorite ? 'Dans mes favoris' : 'Ajouter aux favoris'),
           onPressed: onFavorite,
@@ -319,7 +319,7 @@ class _VersionTile extends StatelessWidget {
               onTap: () => onPlay(true),
               child: Row(
                 children: [
-                  const Icon(Icons.play_arrow, color: BtfColors.ember),
+                  const Icon(Icons.play_arrow, color: BtfColors.rose),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -330,7 +330,7 @@ class _VersionTile extends StatelessWidget {
                           Text(
                             category!,
                             style: const TextStyle(
-                              color: BtfColors.smoke,
+                              color: BtfColors.blush,
                               fontSize: 12,
                             ),
                           ),
@@ -340,10 +340,10 @@ class _VersionTile extends StatelessWidget {
                   if (resumable)
                     Text(
                       'Reprendre à ${formatDuration(progress!.position)}',
-                      style: const TextStyle(color: BtfColors.ember),
+                      style: const TextStyle(color: BtfColors.rose),
                     )
                   else if (progress?.finished ?? false)
-                    const Text('Vu', style: TextStyle(color: BtfColors.smoke)),
+                    const Text('Vu', style: TextStyle(color: BtfColors.blush)),
                 ],
               ),
             ),
@@ -612,7 +612,7 @@ class _EpisodeTile extends StatelessWidget {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        color: BtfColors.smoke,
+                        color: BtfColors.blush,
                         fontSize: 12,
                       ),
                     ),
@@ -621,7 +621,7 @@ class _EpisodeTile extends StatelessWidget {
                     LinearProgressIndicator(
                       value: p.fraction,
                       minHeight: 3,
-                      color: p.finished ? BtfColors.smoke : BtfColors.ember,
+                      color: p.finished ? BtfColors.blush : BtfColors.rose,
                     ),
                   ],
                 ],
@@ -630,7 +630,7 @@ class _EpisodeTile extends StatelessWidget {
             if (p != null && p.finished)
               const Padding(
                 padding: EdgeInsets.only(left: 12),
-                child: Icon(Icons.check, color: BtfColors.smoke),
+                child: Icon(Icons.check, color: BtfColors.blush),
               ),
           ],
         ),

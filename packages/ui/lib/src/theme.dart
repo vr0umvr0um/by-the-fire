@@ -7,16 +7,37 @@ abstract final class BtfTheme {
   static ThemeData dark() {
     final scheme =
         ColorScheme.fromSeed(
-          seedColor: BtfColors.ember,
+          seedColor: BtfColors.violet,
           brightness: Brightness.dark,
         ).copyWith(
-          primary: BtfColors.ember,
-          secondary: BtfColors.flame,
-          surface: BtfColors.hearth,
+          // Rose reads well on the night background (text, icons, focus);
+          // violet is kept for filled surfaces, with white on top.
+          primary: BtfColors.rose,
+          onPrimary: BtfColors.night,
+          secondary: BtfColors.violet,
+          onSecondary: Colors.white,
+          primaryContainer: BtfColors.violet,
+          onPrimaryContainer: Colors.white,
+          secondaryContainer: BtfColors.violet,
+          onSecondaryContainer: Colors.white,
+          surface: BtfColors.night,
+          onSurface: Colors.white,
+          onSurfaceVariant: BtfColors.blush,
+          surfaceContainerLowest: BtfColors.night,
+          surfaceContainerLow: BtfColors.dusk,
+          surfaceContainer: BtfColors.dusk,
+          surfaceContainerHigh: BtfColors.dusk,
+          surfaceContainerHighest: BtfColors.dusk,
+          outline: BtfColors.violet,
+          outlineVariant: BtfColors.dusk,
         );
     return ThemeData(
       colorScheme: scheme,
-      scaffoldBackgroundColor: BtfColors.ash,
+      scaffoldBackgroundColor: BtfColors.night,
+      navigationRailTheme: const NavigationRailThemeData(
+        backgroundColor: BtfColors.dusk,
+      ),
+      dividerTheme: const DividerThemeData(color: BtfColors.dusk),
     );
   }
 }

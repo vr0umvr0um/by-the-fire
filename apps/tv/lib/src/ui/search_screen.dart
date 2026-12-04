@@ -139,7 +139,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                     _query.text.trim().isEmpty
                         ? 'Cherche dans toutes les catégories et toutes les langues.'
                         : 'Aucun résultat.',
-                    style: const TextStyle(color: BtfColors.smoke),
+                    style: const TextStyle(color: BtfColors.blush),
                   ),
                 )
               : ListView.builder(
@@ -211,7 +211,7 @@ class _ResultTile extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        color: BtfColors.smoke,
+                        color: BtfColors.blush,
                         fontStyle: FontStyle.italic,
                         fontSize: 12,
                       ),
@@ -231,7 +231,7 @@ class _ResultTile extends StatelessWidget {
             if (r.versions.length > 1)
               Text(
                 '${r.versions.length} versions',
-                style: const TextStyle(color: BtfColors.smoke, fontSize: 12),
+                style: const TextStyle(color: BtfColors.blush, fontSize: 12),
               ),
           ],
         ),

@@ -40,13 +40,13 @@ class _FocusTileState extends State<FocusTile> {
       duration: const Duration(milliseconds: 120),
       child: Material(
         color: widget.selected
-            ? BtfColors.ember.withValues(alpha: 0.18)
+            ? BtfColors.violet.withValues(alpha: 0.45)
             : Colors.transparent,
         shape: RoundedRectangleBorder(
           borderRadius: radius,
           side: BorderSide(
-            color: _focused ? BtfColors.ember : Colors.transparent,
-            width: 2,
+            color: _focused ? BtfColors.rose : Colors.transparent,
+            width: 3,
           ),
         ),
         child: InkWell(
@@ -79,9 +79,7 @@ class InfoTag extends StatelessWidget {
       margin: const EdgeInsets.only(right: 4),
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
       decoration: BoxDecoration(
-        color: strong
-            ? BtfColors.ember.withValues(alpha: 0.85)
-            : Colors.white.withValues(alpha: 0.12),
+        color: strong ? BtfColors.violet : Colors.white.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(4),
       ),
       child: Text(

@@ -140,7 +140,7 @@ class ChannelRow extends StatelessWidget {
           width: 44,
           child: Text(
             '$number',
-            style: const TextStyle(color: BtfColors.smoke, fontSize: 12),
+            style: const TextStyle(color: BtfColors.blush, fontSize: 12),
           ),
         ),
         ChannelLogo(url: item.logo, size: 48),
@@ -185,7 +185,7 @@ class ChannelLogo extends StatelessWidget {
     final fallback = Icon(
       Icons.live_tv,
       size: size * 0.6,
-      color: BtfColors.smoke,
+      color: BtfColors.blush,
     );
     final dpr = MediaQuery.devicePixelRatioOf(context);
     return SizedBox.square(

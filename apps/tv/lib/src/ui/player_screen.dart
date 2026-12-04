@@ -490,7 +490,7 @@ class _InfoOverlay extends StatelessWidget {
                       Text(
                         '$number / $total',
                         style: const TextStyle(
-                          color: BtfColors.ember,
+                          color: BtfColors.rose,
                           fontWeight: FontWeight.w600,
                         ),
                       ),

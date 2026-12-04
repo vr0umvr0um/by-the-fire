@@ -73,7 +73,7 @@ class _TmdbSettingsTileState extends ConsumerState<TmdbSettingsTile> {
           const SizedBox(height: 6),
           LinearProgressIndicator(
             value: status.done / status.total,
-            color: BtfColors.ember,
+            color: BtfColors.rose,
           ),
         ],
         if (status.error != null)
@@ -141,14 +141,14 @@ class _TmdbSettingsTileState extends ConsumerState<TmdbSettingsTile> {
             padding: EdgeInsets.only(top: 4),
             child: Text(
               'Une clé est intégrée à cette version ; la tienne la remplace.',
-              style: TextStyle(fontSize: 12, color: BtfColors.smoke),
+              style: TextStyle(fontSize: 12, color: BtfColors.blush),
             ),
           ),
         const SizedBox(height: 8),
         const Text(
           'Ce produit utilise l’API TMDB mais n’est ni approuvé ni certifié '
           'par TMDB.',
-          style: TextStyle(fontSize: 11, color: BtfColors.smoke),
+          style: TextStyle(fontSize: 11, color: BtfColors.blush),
         ),
       ],
     );

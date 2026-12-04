@@ -232,7 +232,7 @@ class PosterTile extends StatelessWidget {
                       child: LinearProgressIndicator(
                         value: progress,
                         minHeight: 4,
-                        color: BtfColors.ember,
+                        color: BtfColors.rose,
                         backgroundColor: Colors.black54,
                       ),
                     ),
@@ -251,7 +251,7 @@ class PosterTile extends StatelessWidget {
           if ((item.tmdb?.year ?? item.year) != null)
             Text(
               '${item.tmdb?.year ?? item.year}',
-              style: const TextStyle(fontSize: 11, color: BtfColors.smoke),
+              style: const TextStyle(fontSize: 11, color: BtfColors.blush),
             ),
         ],
       ),
@@ -269,7 +269,7 @@ class Poster extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fallback = ColoredBox(
-      color: BtfColors.hearth,
+      color: BtfColors.dusk,
       child: Center(
         child: Padding(
           padding: const EdgeInsets.all(8),
@@ -278,7 +278,7 @@ class Poster extends StatelessWidget {
             textAlign: TextAlign.center,
             maxLines: 4,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: BtfColors.smoke),
+            style: const TextStyle(color: BtfColors.blush),
           ),
         ),
       ),

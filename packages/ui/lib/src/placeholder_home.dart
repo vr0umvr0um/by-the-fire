@@ -24,14 +24,14 @@ class PlaceholderHome extends StatelessWidget {
             const Icon(
               Icons.local_fire_department,
               size: 96,
-              color: BtfColors.ember,
+              color: BtfColors.rose,
             ),
             const SizedBox(height: 16),
             Text(appName, style: text.headlineMedium),
             const SizedBox(height: 8),
             Text(
               subtitle,
-              style: text.bodyLarge?.copyWith(color: BtfColors.smoke),
+              style: text.bodyLarge?.copyWith(color: BtfColors.blush),
             ),
           ],
         ),

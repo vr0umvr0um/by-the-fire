@@ -96,7 +96,7 @@ class _SourceCard extends ConsumerWidget {
                   Text(
                     '${source.kind == SourceKind.xtream ? 'Xtream' : 'M3U'}'
                     ' · ${source.url}',
-                    style: const TextStyle(color: BtfColors.smoke),
+                    style: const TextStyle(color: BtfColors.blush),
                   ),
                   const SizedBox(height: 6),
                   if (running)
@@ -112,7 +112,7 @@ class _SourceCard extends ConsumerWidget {
                       Text(
                         'Mis à jour le ${_date(lastRefresh!)}',
                         style: const TextStyle(
-                          color: BtfColors.smoke,
+                          color: BtfColors.blush,
                           fontSize: 12,
                         ),
                       ),
