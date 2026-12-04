@@ -117,7 +117,7 @@ class TitleParser {
 
   /// Bump when the built-in rules change, so that every entry is parsed
   /// again on the next refresh.
-  static const rulesVersion = 3;
+  static const rulesVersion = 4;
 
   final Map<String, String> _custom;
   final int _maxYear;
@@ -514,7 +514,8 @@ class _Noise extends _Tag {
 }
 
 final _separator = RegExp(
-  r'^\s*([^\p{L}\p{N}\s])\1{2,}.*?([^\p{L}\p{N}\s])\2{2,}\s*$',
+  // Three symbols or more at both ends, the same or not: "✦●✦ UEFA ✦●✦".
+  r'^\s*[^\p{L}\p{N}\s]{3,}.*?[^\p{L}\p{N}\s]{3,}\s*$',
   unicode: true,
 );
 final _adultCategory = RegExp(

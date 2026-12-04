@@ -92,6 +92,8 @@ void main() {
     expect(isSeparatorName('M6+'), isFalse);
     expect(isSeparatorName('✦✦✦| GENERAL FHD |✦✦✦'), isTrue);
     expect(isSeparatorName('Account Information'), isTrue);
+    expect(isSeparatorName('✦●✦ FIFA WC-REPLAYS ✦●✦'), isTrue);
+    expect(isSeparatorName('✦●✦PPV| HUB PREMIER ✦●✦'), isTrue);
     expect(isSeparatorName('Information TV'), isFalse);
     expect(isAdultCategory('XX | FOR ADULT'), isTrue);
     expect(isAdultCategory('FR | ADULTES'), isFalse);

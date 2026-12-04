@@ -279,15 +279,24 @@ final workIdsProvider = FutureProvider.autoDispose
             .read(catalogStoreProvider)
             .workIds(sourceId, kind, categoryId: categoryId);
       }
-      return Isolate.run(() {
-        final store = CatalogStore.open(path);
-        try {
-          return store.workIds(sourceId, kind, categoryId: categoryId);
-        } finally {
-          store.close();
-        }
-      });
+      return _workIdsInIsolate(path, sourceId, kind, categoryId);
     });
+
+/// Top level: the closure sent to the isolate must not capture the
+/// provider's state (a keep-alive link cannot be sent).
+Future<List<int>> _workIdsInIsolate(
+  String path,
+  int sourceId,
+  ContentKind kind,
+  String? categoryId,
+) => Isolate.run(() {
+  final store = CatalogStore.open(path);
+  try {
+    return store.workIds(sourceId, kind, categoryId: categoryId);
+  } finally {
+    store.close();
+  }
+});
 
 /// Where the TMDB matching stands.
 class TmdbStatus {

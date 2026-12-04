@@ -378,56 +378,59 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
         onKeyEvent: _onKey,
         child: MouseRegion(
           onHover: (_) => _showOverlay(),
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () =>
-                _overlay ? setState(() => _overlay = false) : _showOverlay(),
-            // A double click fills the screen on a computer; a double tap
-            // pauses on a phone.
-            onDoubleTap: desktop || !mobile ? _toggleFullscreen : _togglePlay,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                Video(
-                  controller: _video,
-                  controls: NoVideoControls,
-                  fill: Colors.black,
-                ),
-                if (_status != null)
-                  Center(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 12,
+          // A double click fills the screen on a computer; a double tap
+          // pauses on a phone.
+          child: MouseDoubleClick(
+            onDoubleClick: desktop ? _toggleFullscreen : null,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () =>
+                  _overlay ? setState(() => _overlay = false) : _showOverlay(),
+              onDoubleTap: mobile && !desktop ? _togglePlay : null,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Video(
+                    controller: _video,
+                    controls: NoVideoControls,
+                    fill: Colors.black,
+                  ),
+                  if (_status != null)
+                    Center(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 12,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black54,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(_status!),
                       ),
-                      decoration: BoxDecoration(
-                        color: Colors.black54,
-                        borderRadius: BorderRadius.circular(12),
+                    ),
+                  AnimatedOpacity(
+                    opacity: _overlay ? 1 : 0,
+                    duration: const Duration(milliseconds: 200),
+                    child: IgnorePointer(
+                      ignoring: !_overlay,
+                      child: _VodOverlay(
+                        player: _player,
+                        entry: _entry,
+                        showButtons: mobile,
+                        hasNext: hasNext,
+                        onClose: () => Navigator.of(context).maybePop(),
+                        onPlayPause: _togglePlay,
+                        onSeekBy: _seekBy,
+                        onTracks: _showTracks,
+                        onNext: () => _open(_index + 1, resume: false),
+                        fullscreen: _fullscreen,
+                        onFullscreen: desktop ? _toggleFullscreen : null,
                       ),
-                      child: Text(_status!),
                     ),
                   ),
-                AnimatedOpacity(
-                  opacity: _overlay ? 1 : 0,
-                  duration: const Duration(milliseconds: 200),
-                  child: IgnorePointer(
-                    ignoring: !_overlay,
-                    child: _VodOverlay(
-                      player: _player,
-                      entry: _entry,
-                      showButtons: mobile,
-                      hasNext: hasNext,
-                      onClose: () => Navigator.of(context).maybePop(),
-                      onPlayPause: _togglePlay,
-                      onSeekBy: _seekBy,
-                      onTracks: _showTracks,
-                      onNext: () => _open(_index + 1, resume: false),
-                      fullscreen: _fullscreen,
-                      onFullscreen: desktop ? _toggleFullscreen : null,
-                    ),
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
