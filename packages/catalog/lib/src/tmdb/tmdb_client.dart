@@ -96,6 +96,36 @@ String? shownOriginalTitle(
     ? english
     : original;
 
+/// One episode as TMDB describes it. A name TMDB has not translated
+/// ("Épisode 3") counts as none.
+class TmdbEpisode {
+  const TmdbEpisode({this.name, this.overview, this.still});
+
+  factory TmdbEpisode.fromJson(Map<Object?, Object?> j) {
+    String? text(Object? v) =>
+        v is String && v.trim().isNotEmpty ? v.trim() : null;
+    final name = text(j['name']);
+    return TmdbEpisode(
+      name: name == null || _generic.hasMatch(name) ? null : name,
+      overview: text(j['overview']),
+      still: text(j['still_path']),
+    );
+  }
+
+  static final _generic = RegExp(
+    r'^(?:[ée]pisod[eio]o?|folge|capitulo|cap[íi]tulo)\s*\d+$',
+    caseSensitive: false,
+  );
+
+  final String? name;
+  final String? overview;
+  final String? still;
+
+  String? get stillUrl => still == null ? null : '$_imageBase/w300$still';
+}
+
+const _imageBase = 'https://image.tmdb.org/t/p';
+
 class TmdbException implements Exception {
   const TmdbException(this.message, {this.statusCode});
   final String message;
@@ -177,6 +207,28 @@ class TmdbClient {
       return TmdbCandidate.fromJson(kind, json);
     } on TmdbException catch (e) {
       if (e.statusCode == 404) return null;
+      rethrow;
+    }
+  }
+
+  /// Episodes of one season of a series, by number, in [language] (else
+  /// the client's). Empty when TMDB does not know the season.
+  Future<Map<int, TmdbEpisode>> season(
+    int tvId,
+    int number, {
+    String? language,
+  }) async {
+    try {
+      final json = await _get('/tv/$tvId/season/$number', {
+        'language': language ?? this.language,
+      });
+      return {
+        for (final e in (json['episodes'] as List? ?? const []))
+          if (e case {'episode_number': final int n})
+            n: TmdbEpisode.fromJson(e),
+      };
+    } on TmdbException catch (e) {
+      if (e.statusCode == 404) return const {};
       rethrow;
     }
   }

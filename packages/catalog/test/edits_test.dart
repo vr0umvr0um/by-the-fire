@@ -140,6 +140,29 @@ void main() {
     expect(store.db.select('SELECT * FROM item_edits'), isEmpty);
   });
 
+  test('« Rétablir » is offered only when something was changed', () {
+    final general = categoryId('FR| GENERAL');
+    bool categoryEdited(String id) => store
+        .categories(sourceId, ContentKind.live, includeHidden: true)
+        .firstWhere((c) => c.externalId == id)
+        .edited;
+    expect(channel('TF1').edited, isFalse);
+    expect(categoryEdited(general), isFalse);
+
+    final undo = store.renameItems([channel('TF1')], 'TF1 Paris');
+    expect(channel('TF1 Paris').edited, isTrue);
+    expect(channel('France 2').edited, isFalse);
+    // A changed channel makes its category worth restoring too.
+    expect(categoryEdited(general), isTrue);
+    expect(categoryEdited(categoryId('FR| SPORT')), isFalse);
+
+    undo();
+    expect(channel('TF1').edited, isFalse);
+    expect(categoryEdited(general), isFalse);
+    store.setCategoryHidden(sourceId, ContentKind.live, general, true);
+    expect(categoryEdited(general), isTrue);
+  });
+
   test('custom groups mix categories and survive refreshes', () async {
     final sport = store.createGroup(ContentKind.live, 'Mes chaînes');
     store.addToGroup(sport, channel('beIN Sports 1'));

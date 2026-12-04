@@ -31,7 +31,14 @@ String foldDiacritics(String input) {
 
 final _nonWord = RegExp(r"[^\p{L}\p{N}]+", unicode: true);
 
+/// "2ème", "2e", "2nd", "2nde": an ordinal, written in many ways.
+final _ordinal = RegExp(r'\b(\d+)(?:eme|e|er|ere|re|nd|nde|rd|th|st)\b');
+
 /// Key used to recognise the same title written differently:
-/// "Amélie (2001)" and "AMELIE" both give "amelie".
+/// "Amélie (2001)" and "AMELIE" both give "amelie", "Le Parrain : 2ème
+/// Partie" and "Le Parrain, 2e partie" both "le parrain 2 partie".
 String normalizeTitle(String title) =>
-    foldDiacritics(title).replaceAll(_nonWord, ' ').trim();
+    foldDiacritics(title)
+        .replaceAll(_nonWord, ' ')
+        .replaceAllMapped(_ordinal, (m) => m[1]!)
+        .trim();

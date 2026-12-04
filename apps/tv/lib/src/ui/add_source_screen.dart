@@ -26,6 +26,7 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
   final _server = TextEditingController();
   final _username = TextEditingController();
   final _password = TextEditingController();
+  bool _showPassword = false;
   final _m3u = TextEditingController();
   final _guideUrl = TextEditingController();
   bool _guideFull = false;
@@ -89,6 +90,9 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
       final secrets = ref.read(sourceSecretsProvider);
       final int id;
       if (_kind == SourceKind.xtream) {
+        if (_server.text.trim().isEmpty) {
+          throw const _FormError('Adresse du serveur requise.');
+        }
         final credentials = XtreamCredentials(
           server: _server.text,
           username: _username.text.trim(),
@@ -150,6 +154,9 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
       if (mounted) Navigator.of(context).pop();
     } on _FormError catch (e) {
       setState(() => _error = e.message);
+    } on FormatException {
+      // "http://mon serveur" and the like: Uri refuses it.
+      setState(() => _error = 'Adresse invalide. Vérifie-la.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -195,7 +202,10 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
                     ButtonSegment(value: SourceKind.m3u, label: Text('M3U')),
                   ],
                   selected: {_kind},
-                  onSelectionChanged: (s) => setState(() => _kind = s.first),
+                  onSelectionChanged: (s) => setState(() {
+                    _kind = s.first;
+                    _error = null; // It was about the other form.
+                  }),
                 ),
               const SizedBox(height: 24),
               _field(_name, 'Nom (facultatif)'),
@@ -291,7 +301,7 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
       padding: const EdgeInsets.only(bottom: 16),
       child: TextField(
         controller: controller,
-        obscureText: obscure,
+        obscureText: obscure && !_showPassword,
         onChanged: onChanged,
         keyboardType: keyboard,
         autocorrect: false,
@@ -300,6 +310,19 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
           labelText: label,
           hintText: hint,
           border: const OutlineInputBorder(),
+          // Typed with a remote, a password needs checking.
+          suffixIcon: obscure
+              ? IconButton(
+                  tooltip: _showPassword
+                      ? 'Masquer le mot de passe'
+                      : 'Afficher le mot de passe',
+                  icon: Icon(
+                    _showPassword ? Icons.visibility_off : Icons.visibility,
+                  ),
+                  onPressed: () =>
+                      setState(() => _showPassword = !_showPassword),
+                )
+              : null,
         ),
       ),
     );

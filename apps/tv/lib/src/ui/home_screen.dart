@@ -7,6 +7,7 @@ import '../data/providers.dart';
 import '../update/update_controller.dart';
 import '../update/update_ui.dart';
 import 'add_source_screen.dart';
+import 'focus_tile.dart';
 import 'live_screen.dart';
 import 'search_screen.dart';
 import 'settings_screen.dart';
@@ -74,42 +75,82 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       body: Row(
         children: [
           FocusTraversalGroup(
-            child: NavigationRail(
-              selectedIndex: _tab,
-              onDestinationSelected: (i) => setState(() => _tab = i),
-              labelType: NavigationRailLabelType.all,
-              // The logo leads back to live TV (mouse and touch; the remote
-              // skips it).
-              leading: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                child: Tooltip(
-                  message: 'By The Fire TV · retour au direct',
-                  child: GestureDetector(
-                    onTap: () => setState(() => _tab = 0),
-                    child: const MouseRegion(
-                      cursor: SystemMouseCursors.click,
-                      child: Icon(
-                        Icons.local_fire_department,
-                        color: BtfColors.rose,
-                        size: 36,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              destinations: [
-                for (final (icon, selected, label) in _destinations)
-                  NavigationRailDestination(
-                    icon: Icon(icon),
-                    selectedIcon: Icon(selected),
-                    label: Text(label),
-                  ),
-              ],
+            child: _Rail(
+              selected: _tab,
+              onSelect: (i) => setState(() => _tab = i),
             ),
           ),
           const VerticalDivider(width: 1),
           Expanded(child: FocusTraversalGroup(child: body)),
         ],
+      ),
+    );
+  }
+}
+
+/// Side menu of TV and Windows. Its entries show the focus as everywhere
+/// else in the app: rose border, violet when chosen.
+class _Rail extends StatelessWidget {
+  const _Rail({required this.selected, required this.onSelect});
+
+  final int selected;
+  final ValueChanged<int> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 88,
+      color: BtfColors.dusk,
+      // Scrolls in a window too short for the whole menu.
+      child: SingleChildScrollView(
+        child: Column(
+          children: [
+            // The logo leads back to live TV (mouse and touch; the remote
+            // skips it).
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: Tooltip(
+                message: 'By The Fire TV · retour au direct',
+                child: GestureDetector(
+                  onTap: () => onSelect(0),
+                  child: const MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: FlameLogo(),
+                  ),
+                ),
+              ),
+            ),
+            for (final (i, (icon, chosen, label))
+                in _HomeScreenState._destinations.indexed)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                child: FocusTile(
+                  selected: i == selected,
+                  onTap: () => onSelect(i),
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        i == selected ? chosen : icon,
+                        color: i == selected ? Colors.white : BtfColors.blush,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        label,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: i == selected
+                              ? FontWeight.w600
+                              : FontWeight.normal,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -125,11 +166,7 @@ class _Welcome extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
-              Icons.local_fire_department,
-              color: BtfColors.rose,
-              size: 72,
-            ),
+            const FlameLogo(size: 72),
             const SizedBox(height: 16),
             Text(
               'By The Fire TV',

@@ -53,6 +53,9 @@ void main() {
     await tester.pumpWidget(_app(store, FormFactor.desktop));
     expect(find.text('By The Fire TV'), findsOneWidget);
     expect(find.text('Ajouter une source'), findsOneWidget);
+    // Flutter's own texts (back button, copy and paste) are French too.
+    final context = tester.element(find.text('Ajouter une source'));
+    expect(MaterialLocalizations.of(context).backButtonTooltip, 'Retour');
   });
 
   testWidgets('live TV lists categories and channels', (tester) async {
@@ -65,6 +68,36 @@ void main() {
     expect(find.text('Chaîne 1'), findsOneWidget);
     expect(find.text('FR'), findsWidgets);
     expect(find.text('HD'), findsWidgets);
+  });
+
+  testWidgets('resting on a category with the arrows opens it', (tester) async {
+    final store = (await tester.runAsync(
+      () => _storeWithChannels(
+        3,
+        extra: [
+          '#EXTINF:-1 group-title="FR| SPORT",FR| Sport 1',
+          'http://example.com/live/99.ts',
+        ],
+      ),
+    ))!;
+    addTearDown(store.close);
+    await tester.pumpWidget(_app(store, FormFactor.tv));
+    await tester.pump();
+    expect(find.text('Chaîne 1'), findsOneWidget);
+    Focus.of(tester.element(find.text('FR| SPORT'))).requestFocus();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Chaîne 1'), findsOneWidget); // Only passing by.
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Chaîne 1'), findsNothing);
+    expect(find.text('Sport 1'), findsOneWidget);
+
+    // Back to the menu with "Left": on the open category, not the top one.
+    Focus.of(tester.element(find.text('Sport 1'))).requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(Focus.of(tester.element(find.text('FR| SPORT'))).hasFocus, isTrue);
+    expect(find.text('Sport 1'), findsOneWidget);
   });
 
   testWidgets('programme guide: now in the list, grid of the hours', (
@@ -140,6 +173,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Annuler'), findsOneWidget);
     expect(store.itemCount(source.id, ContentKind.live), 1);
+    // The undo is offered a few seconds, then the bar goes away.
+    await tester.pump(const Duration(seconds: 7));
+    await tester.pumpAndSettle();
+    expect(find.text('Annuler'), findsNothing);
   });
 
   test('the zapping playlist reads channels page by page', () async {
@@ -243,6 +280,44 @@ void main() {
       expect(find.textContaining('Vu le'), findsOneWidget);
     });
 
+    testWidgets('a poster menu takes a film out of « En cours »', (
+      tester,
+    ) async {
+      final store = (await tester.runAsync(
+        () => _storeWithChannels(3, extra: movies),
+      ))!;
+      addTearDown(store.close);
+      final source = store.sources().single;
+      final alien = store
+          .items(source.id, ContentKind.movie)
+          .firstWhere((i) => i.title == 'Alien');
+      store.saveProgress(
+        PlaybackProgress(
+          sourceId: source.id,
+          kind: ContentKind.movie,
+          externalId: alien.externalId,
+          groupKey: alien.groupKey,
+          position: const Duration(minutes: 10),
+          duration: const Duration(minutes: 100),
+          updatedAt: DateTime(2026),
+        ),
+      );
+      await tester.pumpWidget(_app(store, FormFactor.desktop));
+      await tester.pump();
+      await tester.tap(find.text('Films'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('En cours'));
+      await tester.pumpAndSettle();
+      await tester.longPress(find.text('Alien').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Retirer de « En cours »'));
+      await tester.pumpAndSettle();
+      expect(store.continueWatching(source.id), isEmpty);
+      // Empty, the category leaves the menu: back to all the films.
+      expect(find.text('En cours'), findsNothing);
+      expect(find.text('Retiré de « En cours »'), findsOneWidget);
+    });
+
     testWidgets('search groups versions and shows languages', (tester) async {
       final store = (await tester.runAsync(
         () => _storeWithChannels(3, extra: movies),
@@ -252,6 +327,9 @@ void main() {
       await tester.pump();
       await tester.tap(find.text('Recherche'));
       await tester.pumpAndSettle();
+      // Ready to type: the field has the focus, not the menu.
+      final field = tester.widget<TextField>(find.byType(TextField));
+      expect(field.focusNode!.hasFocus, isTrue);
       await tester.enterText(find.byType(TextField), 'incep');
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('Inception (2010)'), findsOneWidget);
@@ -259,6 +337,10 @@ void main() {
       expect(find.text('Film'), findsOneWidget);
       expect(find.text('EN'), findsOneWidget);
       expect(find.text('FR'), findsOneWidget);
+      // "Down" leaves the field for the filters and results.
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+      expect(field.focusNode!.hasFocus, isFalse);
     });
   });
 }

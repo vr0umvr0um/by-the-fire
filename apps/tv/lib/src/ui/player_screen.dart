@@ -257,6 +257,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     if (ref.read(formFactorProvider) != FormFactor.desktop) return;
     setState(() => _fullscreen = !_fullscreen);
     await setFullscreen(_fullscreen);
+    // The controls in sight (and clickable) right after the change.
+    if (mounted) _showOverlay();
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {

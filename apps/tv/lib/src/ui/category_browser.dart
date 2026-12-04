@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:btf_ui/btf_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -52,6 +54,32 @@ class CategoryBrowser extends ConsumerStatefulWidget {
 class _CategoryBrowserState extends ConsumerState<CategoryBrowser> {
   late String _selected = widget.initial;
 
+  /// With the arrows (remote, keyboard), resting on a category opens it:
+  /// "Right" then leads to its content, not to the one chosen before.
+  Timer? _follow;
+
+  /// One per category tile: the arrows coming back from the content land
+  /// on the chosen category, not on the one beside.
+  final _nodes = <String, FocusNode>{};
+  FocusNode _nodeOf(String key) => _nodes[key] ??= FocusNode();
+
+  @override
+  void dispose() {
+    _follow?.cancel();
+    for (final node in _nodes.values) {
+      node.dispose();
+    }
+    super.dispose();
+  }
+
+  void _focused(BrowseCategory c) {
+    _follow?.cancel();
+    if (c.key == _selected) return;
+    _follow = Timer(const Duration(milliseconds: 350), () {
+      if (mounted) setState(() => _selected = c.key);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final categories = widget.categories;
@@ -85,10 +113,31 @@ class _CategoryBrowserState extends ConsumerState<CategoryBrowser> {
         SizedBox(
           width: 300,
           child: FocusTraversalGroup(
-            child: CategoryList(
-              categories: categories,
-              selected: current.key,
-              onSelect: (c) => setState(() => _selected = c.key),
+            child: Focus(
+              canRequestFocus: false,
+              skipTraversal: true,
+              onFocusChange: (entered) {
+                final keys =
+                    FocusManager.instance.highlightMode ==
+                    FocusHighlightMode.traditional;
+                final chosen = _nodeOf(current.key);
+                if (entered &&
+                    keys &&
+                    !chosen.hasFocus &&
+                    chosen.context != null) {
+                  chosen.requestFocus();
+                }
+              },
+              child: CategoryList(
+                categories: categories,
+                selected: current.key,
+                nodeOf: _nodeOf,
+                onSelect: (c) {
+                  _follow?.cancel();
+                  setState(() => _selected = c.key);
+                },
+                onFocused: _focused,
+              ),
             ),
           ),
         ),
@@ -112,11 +161,15 @@ class CategoryList extends StatelessWidget {
     required this.categories,
     required this.selected,
     required this.onSelect,
+    this.onFocused,
+    this.nodeOf,
   });
 
   final List<BrowseCategory> categories;
   final String? selected;
   final ValueChanged<BrowseCategory> onSelect;
+  final ValueChanged<BrowseCategory>? onFocused;
+  final FocusNode Function(String key)? nodeOf;
 
   @override
   Widget build(BuildContext context) {
@@ -128,7 +181,9 @@ class CategoryList extends StatelessWidget {
         return FocusTile(
           autofocus: c.key == selected || (selected == null && i == 0),
           selected: c.key == selected,
+          focusNode: nodeOf?.call(c.key),
           onTap: () => onSelect(c),
+          onFocused: onFocused == null ? null : () => onFocused!(c),
           child: Row(
             children: [
               if (c.icon != null) ...[

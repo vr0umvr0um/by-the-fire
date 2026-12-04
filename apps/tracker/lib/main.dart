@@ -14,6 +14,11 @@ class ByTheFireTrackerApp extends StatelessWidget {
       title: 'By The Fire Tracker',
       debugShowCheckedModeBanner: false,
       theme: BtfTheme.dark(),
+      // The app speaks French: so do the texts Flutter writes itself
+      // (tooltips, copy and paste menu, dialogs).
+      locale: const Locale('fr'),
+      supportedLocales: const [Locale('fr')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       home: const PlaceholderHome(
         appName: 'By The Fire Tracker',
         subtitle: 'Étape 0 : squelette',

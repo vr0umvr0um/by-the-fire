@@ -89,6 +89,19 @@ void FlutterWindow::SetFullscreen(bool on) {
                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER |
                        SWP_FRAMECHANGED);
   }
+  // The view shrank or grew under a still mouse: without a move, Flutter
+  // shows no hover (the player's controls) until the next click.
+  HWND view = flutter_controller_ ? flutter_controller_->view()->GetNativeWindow()
+                                  : nullptr;
+  POINT cursor;
+  if (view != nullptr && ::GetCursorPos(&cursor) &&
+      ::ScreenToClient(view, &cursor)) {
+    RECT client;
+    ::GetClientRect(view, &client);
+    if (::PtInRect(&client, cursor)) {
+      ::PostMessage(view, WM_MOUSEMOVE, 0, MAKELPARAM(cursor.x, cursor.y));
+    }
+  }
 }
 
 void FlutterWindow::OnDestroy() {

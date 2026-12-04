@@ -2,11 +2,13 @@ import 'dart:async';
 
 import 'package:btf_catalog/btf_catalog.dart';
 import 'package:btf_ui/btf_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/providers.dart';
 import 'focus_tile.dart';
+import 'language_label.dart';
 import 'live_screen.dart';
 import 'player_screen.dart';
 import 'work_screen.dart';
@@ -27,9 +29,24 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   List<SearchResult> _results = const [];
   ContentKind? _kind;
 
+  /// Opening the tab puts the cursor in the field: one can type at once.
+  /// (autofocus alone does nothing while the menu keeps the focus.)
+  final _field = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !ref.read(formFactorProvider).isMobile) {
+        _field.requestFocus();
+      }
+    });
+  }
+
   @override
   void dispose() {
     _debounce?.cancel();
+    _field.dispose();
     _query.dispose();
     super.dispose();
   }
@@ -141,25 +158,32 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final mobile = ref.watch(formFactorProvider).isMobile;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-          child: TextField(
-            controller: _query,
-            autofocus: !mobile,
-            textInputAction: TextInputAction.search,
-            onChanged: (_) {
-              _debounce?.cancel();
-              _debounce = Timer(const Duration(milliseconds: 250), _search);
+          // Down leaves the field for the filters and the results (remote,
+          // keyboard): a one-line field would keep it.
+          child: CallbackShortcuts(
+            bindings: {
+              const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
+                  _field.focusInDirection(TraversalDirection.down),
             },
-            onSubmitted: (_) => _search(),
-            decoration: const InputDecoration(
-              prefixIcon: Icon(Icons.search),
-              hintText: 'Titre d’un film, d’une série, d’une chaîne…',
-              border: OutlineInputBorder(),
+            child: TextField(
+              controller: _query,
+              focusNode: _field,
+              textInputAction: TextInputAction.search,
+              onChanged: (_) {
+                _debounce?.cancel();
+                _debounce = Timer(const Duration(milliseconds: 250), _search);
+              },
+              onSubmitted: (_) => _search(),
+              decoration: const InputDecoration(
+                prefixIcon: Icon(Icons.search),
+                hintText: 'Titre d’un film, d’une série, d’une chaîne…',
+                border: OutlineInputBorder(),
+              ),
             ),
           ),
         ),
@@ -198,7 +222,13 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   child: Text(
                     _query.text.trim().isEmpty
                         ? 'Cherche dans toutes les catégories et toutes les langues.'
-                        : 'Aucun résultat.',
+                        : switch (_kind) {
+                            null => 'Aucun résultat.',
+                            ContentKind.movie => 'Aucun film. Essaie « Tout ».',
+                            ContentKind.live =>
+                              'Aucune chaîne. Essaie « Tout ».',
+                            _ => 'Aucune série. Essaie « Tout ».',
+                          },
                     style: const TextStyle(color: BtfColors.blush),
                   ),
                 )
@@ -243,14 +273,9 @@ class _ResultTile extends StatelessWidget {
       ContentKind.movie => 'Film',
       ContentKind.series || ContentKind.episode => 'Série',
     };
-    final languages = [
-      for (final l in r.languages)
-        l == multiLanguage ? 'MULTI' : l.toUpperCase(),
-    ]..sort();
-    final subtitles = [
-      for (final l in r.subtitleLanguages)
-        l == multiLanguage ? 'MULTI' : l.toUpperCase(),
-    ]..sort();
+    final languages = [for (final l in r.languages) languageLabel(l)]..sort();
+    final subtitles = [for (final l in r.subtitleLanguages) languageLabel(l)]
+      ..sort();
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
       child: FocusTile(

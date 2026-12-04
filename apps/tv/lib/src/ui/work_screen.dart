@@ -7,6 +7,7 @@ import '../data/providers.dart';
 import '../data/watch.dart';
 import 'edit_actions.dart';
 import 'focus_tile.dart';
+import 'language_label.dart';
 import 'live_screen.dart';
 import 'tmdb_correction.dart';
 import 'vod_player_screen.dart';
@@ -164,7 +165,9 @@ class _WorkScreenState extends ConsumerState<WorkScreen> {
           target,
           saved.values.where((p) => p.finished).firstOrNull,
         );
-    return showActions(context, lead.title, [
+    // The title of the page, not the provider's.
+    final title = lead.renamed ? lead.title : lead.tmdb?.title ?? lead.title;
+    return showActions(context, title, [
       if (lead.kind == ContentKind.movie)
         EditAction(
           watched ? Icons.remove_done : Icons.done_all,
@@ -220,9 +223,10 @@ class _WorkScreenState extends ConsumerState<WorkScreen> {
         );
         navigator.pop();
       }),
-      EditAction(Icons.restore, 'Rétablir le nom d’origine', () {
-        applyEdit(ref, messenger, 'Rétabli', store.resetItems(versions));
-      }),
+      if (versions.any((v) => v.renamed))
+        EditAction(Icons.restore, 'Rétablir le nom d’origine', () {
+          applyEdit(ref, messenger, 'Rétabli', store.resetItems(versions));
+        }),
     ]);
   }
 }
@@ -385,7 +389,8 @@ class _MovieVersions extends ConsumerWidget {
                 kind: ContentKind.movie,
                 externalId: v.externalId,
                 groupKey: v.groupKey,
-                title: v.title,
+                // The title of the page, not the provider's.
+                title: v.renamed ? v.title : v.tmdb?.title ?? v.title,
                 subtitle: _versionLabel(v),
                 container: v.container,
                 url: v.url,
@@ -427,9 +432,8 @@ class _MovieVersions extends ConsumerWidget {
 }
 
 String _versionLabel(CatalogItem v) => [
-  for (final l in v.audio) l == multiLanguage ? 'MULTI' : l.toUpperCase(),
-  for (final l in v.subtitles)
-    'ST ${l == multiLanguage ? 'MULTI' : l.toUpperCase()}',
+  for (final l in v.audio) languageLabel(l),
+  for (final l in v.subtitles) 'ST ${languageLabel(l)}',
   ...v.quality,
 ].join(' ');
 
@@ -638,6 +642,16 @@ class _XtreamSeries extends ConsumerWidget {
               (s) => d.seasons[s]!.any((e) => e.id == lastWatched?.externalId),
               orElse: () => seasons.first,
             );
+        // Titles and summaries in the user's language, from TMDB, when the
+        // provider has them only in English.
+        final tmdbId = current.tmdb?.id;
+        final translated = tmdbId == null
+            ? const <int, TmdbEpisode>{}
+            : ref.watch(tmdbSeasonProvider((tmdbId, shown))).value ??
+                  const <int, TmdbEpisode>{};
+        TmdbEpisode? tmdbOf(SeriesEpisode e) =>
+            e.season == shown ? translated[e.number] : null;
+        String titleOf(SeriesEpisode e) => tmdbOf(e)?.name ?? e.title;
         final queue = [
           for (final s in seasons)
             for (final e in d.seasons[s]!)
@@ -647,7 +661,7 @@ class _XtreamSeries extends ConsumerWidget {
                 externalId: e.id,
                 groupKey: current.groupKey,
                 title: current.title,
-                subtitle: '${e.code} · ${e.title}',
+                subtitle: '${e.code} · ${titleOf(e)}',
                 container: e.container,
                 parentId: current.externalId,
                 watch: episodeTarget(current, e.season, e.number),
@@ -675,9 +689,9 @@ class _XtreamSeries extends ConsumerWidget {
           for (final (i, e) in d.seasons[shown]!.indexed)
             _EpisodeTile(
               code: e.code,
-              title: e.title,
-              plot: e.plot,
-              image: e.image,
+              title: titleOf(e),
+              plot: tmdbOf(e)?.overview ?? e.plot,
+              image: e.image ?? tmdbOf(e)?.stillUrl,
               progress: saved[e.id],
               watched: isWatched(journal, entryOf(e).watch, saved[e.id]),
               onActions: (watched) => _episodeActions(

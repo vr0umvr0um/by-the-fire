@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'colors.dart';
+import 'flame_logo.dart';
 
 /// Temporary home screen used until each app has real screens.
 class PlaceholderHome extends StatelessWidget {
@@ -21,11 +22,7 @@ class PlaceholderHome extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
-              Icons.local_fire_department,
-              size: 96,
-              color: BtfColors.rose,
-            ),
+            const FlameLogo(size: 96),
             const SizedBox(height: 16),
             Text(appName, style: text.headlineMedium),
             const SizedBox(height: 8),
