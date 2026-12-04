@@ -92,14 +92,18 @@ extension CatalogSearch on CatalogStore {
         : ' AND i.kind IN (${List.filled(kinds.length, '?').join(',')})';
     final kindArgs = [for (final k in kinds ?? <ContentKind>{}) k.name];
     const columns = '''
-      i.id, i.source_id, i.kind, i.raw_name, i.title, i.year, i.audio,
-      i.subtitles, i.quality, i.logo, i.group_key, c.name AS category_name,
+      i.id, i.source_id, i.kind, i.raw_name,
+      COALESCE(ie.name, i.title) AS title, i.year, i.audio,
+      i.subtitles, i.quality, i.logo, i.group_key,
+      COALESCE(ce.name, c.name) AS category_name, ie.name AS edited_name,
       m.tmdb_id, m.original_title, m.poster
     ''';
-    const join = '''
+    const join =
+        '''
       LEFT JOIN categories c ON c.source_id = i.source_id AND c.kind = i.kind
         AND c.external_id = i.category_external_id
       LEFT JOIN tmdb_matches m ON m.group_key = i.group_key
+      $editJoins
     ''';
 
     // The trigram index needs at least 3 characters per word; shorter words
@@ -110,7 +114,7 @@ extension CatalogSearch on CatalogStore {
     final rows = long.isNotEmpty
         ? db.select(
             'SELECT $columns FROM items_fts f JOIN items i ON i.id = f.rowid '
-            '$join WHERE items_fts MATCH ?$kindFilter '
+            '$join WHERE items_fts MATCH ? AND $visibleItem$kindFilter '
             'ORDER BY f.rank LIMIT $rowLimit',
             [
               long.map((w) => '"${w.replaceAll('"', '""')}"').join(' AND '),
@@ -119,7 +123,7 @@ extension CatalogSearch on CatalogStore {
           )
         : db.select(
             'SELECT $columns FROM items i $join '
-            'WHERE i.title LIKE ? ESCAPE \'\\\'$kindFilter '
+            'WHERE i.title LIKE ? ESCAPE \'\\\' AND $visibleItem$kindFilter '
             'ORDER BY length(i.title) LIMIT $rowLimit',
             ['${_escapeLike(query.trim())}%', ...kindArgs],
           );
@@ -147,7 +151,9 @@ extension CatalogSearch on CatalogStore {
       result.logo ??= poster != null
           ? '${TmdbInfo.imageBase}/w185$poster'
           : r['logo'] as String?;
-      result.originalTitle ??= r['original_title'] as String?;
+      result.originalTitle ??= r['edited_name'] != null
+          ? r['title'] as String
+          : r['original_title'] as String?;
       result.versions.add(
         SearchVersion(
           itemId: r['id'] as int,
@@ -176,6 +182,7 @@ extension CatalogSearch on CatalogStore {
       for (final r in db.select(
         'SELECT $columns FROM items i $join '
         'WHERE m.tmdb_id IN (${List.filled(tmdbIds.length, '?').join(',')})'
+        ' AND $visibleItem'
         " AND i.kind IN ('movie', 'series', 'episode')$kindFilter",
         [...tmdbIds, ...kindArgs],
       )) {

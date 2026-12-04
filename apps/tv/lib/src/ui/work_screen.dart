@@ -4,8 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/providers.dart';
+import 'edit_actions.dart';
 import 'focus_tile.dart';
 import 'live_screen.dart';
+import 'tmdb_correction.dart';
 import 'vod_player_screen.dart';
 import 'works_screen.dart';
 
@@ -31,6 +33,7 @@ class _WorkScreenState extends ConsumerState<WorkScreen> {
   @override
   Widget build(BuildContext context) {
     ref.watch(userDataRevisionProvider);
+    ref.watch(catalogRevisionProvider);
     final store = ref.watch(catalogStoreProvider);
     final sources = ref.watch(sourcesProvider);
     final source = sources.where((s) => s.id == _item.sourceId).firstOrNull;
@@ -122,6 +125,7 @@ class _WorkScreenState extends ConsumerState<WorkScreen> {
         );
         ref.read(userDataRevisionProvider.notifier).bump();
       },
+      onEdit: () => _edit(lead, versions),
       compact: mobile,
     );
     return Scaffold(
@@ -132,6 +136,41 @@ class _WorkScreenState extends ConsumerState<WorkScreen> {
       ),
     );
   }
+
+  /// Name, visibility and TMDB entry of the whole work (every version).
+  Future<void> _edit(CatalogItem lead, List<CatalogItem> versions) {
+    final store = ref.read(catalogStoreProvider);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final navigator = Navigator.of(context);
+    final what = lead.kind == ContentKind.movie ? 'ce film' : 'cette série';
+    return showActions(context, lead.title, [
+      EditAction(Icons.edit_outlined, 'Renommer', () async {
+        final name = await askName(
+          context,
+          title: 'Renommer $what',
+          initial: lead.title,
+          original: lead.originalName ?? lead.tmdb?.title ?? lead.title,
+        );
+        if (name == null) return;
+        applyEdit(ref, messenger, 'Renommé', store.renameItems(versions, name));
+      }),
+      EditAction(Icons.travel_explore, 'Corriger la fiche TMDB', () {
+        showTmdbCorrection(context, ref, lead, versions);
+      }),
+      EditAction(Icons.visibility_off_outlined, 'Masquer $what', () {
+        applyEdit(
+          ref,
+          messenger,
+          '${lead.title} masqué',
+          store.setItemsHidden(versions, true),
+        );
+        navigator.pop();
+      }),
+      EditAction(Icons.restore, 'Rétablir le nom d’origine', () {
+        applyEdit(ref, messenger, 'Rétabli', store.resetItems(versions));
+      }),
+    ]);
+  }
 }
 
 class _Header extends StatelessWidget {
@@ -139,6 +178,7 @@ class _Header extends StatelessWidget {
     required this.item,
     required this.favorite,
     required this.onFavorite,
+    required this.onEdit,
     required this.compact,
     this.original,
     this.genre,
@@ -153,6 +193,7 @@ class _Header extends StatelessWidget {
   final String? plot;
   final bool favorite;
   final VoidCallback onFavorite;
+  final VoidCallback onEdit;
   final bool compact;
 
   @override
@@ -167,12 +208,14 @@ class _Header extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          item.tmdb?.title ?? item.title,
+          item.renamed ? item.title : item.tmdb?.title ?? item.title,
           style: Theme.of(context).textTheme.headlineSmall,
         ),
         if (original != null &&
             normalizeTitle(original!) !=
-                normalizeTitle(item.tmdb?.title ?? item.title))
+                normalizeTitle(
+                  item.renamed ? item.title : item.tmdb?.title ?? item.title,
+                ))
           Text(
             original!,
             style: const TextStyle(
@@ -189,13 +232,26 @@ class _Header extends StatelessWidget {
           Text(plot!, maxLines: 8, overflow: TextOverflow.ellipsis),
         ],
         const SizedBox(height: 12),
-        OutlinedButton.icon(
-          icon: Icon(
-            favorite ? Icons.star : Icons.star_border,
-            color: favorite ? BtfColors.rose : null,
-          ),
-          label: Text(favorite ? 'Dans mes favoris' : 'Ajouter aux favoris'),
-          onPressed: onFavorite,
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            OutlinedButton.icon(
+              icon: Icon(
+                favorite ? Icons.star : Icons.star_border,
+                color: favorite ? BtfColors.rose : null,
+              ),
+              label: Text(
+                favorite ? 'Dans mes favoris' : 'Ajouter aux favoris',
+              ),
+              onPressed: onFavorite,
+            ),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.edit_outlined),
+              label: const Text('Modifier'),
+              onPressed: onEdit,
+            ),
+          ],
         ),
       ],
     );

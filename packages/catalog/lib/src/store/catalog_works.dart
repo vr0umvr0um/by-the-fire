@@ -58,8 +58,8 @@ extension CatalogWorks on CatalogStore {
       // Titles TMDB recognised as the same work (e.g. "Le Parrain" and
       // "The Godfather") make one tile.
       'SELECT i.id, MIN(i.position) AS p FROM items i '
-      'LEFT JOIN tmdb_matches m ON m.group_key = i.group_key '
-      'WHERE i.source_id = ? AND i.kind = ?'
+      'LEFT JOIN tmdb_matches m ON m.group_key = i.group_key $editJoins'
+      'WHERE i.source_id = ? AND i.kind = ? AND $visibleItem'
       '${categoryId == null ? '' : ' AND i.category_external_id = ?'} '
       'GROUP BY COALESCE(m.tmdb_id, i.group_key) ORDER BY p',
       [sourceId, kind.name, ?categoryId],
@@ -114,23 +114,33 @@ extension CatalogWorks on CatalogStore {
     return [for (final id in ids) ?byId[id]];
   }
 
-  /// Every version of a work, from every category.
-  List<CatalogItem> versions(int sourceId, ContentKind kind, String groupKey) =>
-      [
-        for (final r in db.select(
-          '$itemSelect WHERE i.source_id = ? AND i.kind = ? '
-          'AND (i.group_key = ? OR m.tmdb_id = '
-          '(SELECT tmdb_id FROM tmdb_matches WHERE group_key = ?)) '
-          'ORDER BY i.position',
-          [sourceId, kind.name, groupKey, groupKey],
-        ))
-          CatalogItem.fromRow(r),
-      ];
+  /// Every version of a work, from every category. Hidden versions are
+  /// listed only with [includeHidden].
+  List<CatalogItem> versions(
+    int sourceId,
+    ContentKind kind,
+    String groupKey, {
+    bool includeHidden = false,
+  }) => [
+    for (final r in db.select(
+      '$itemSelect WHERE i.source_id = ? AND i.kind = ? '
+      'AND (i.group_key = ? OR m.tmdb_id = '
+      '(SELECT tmdb_id FROM tmdb_matches WHERE group_key = ?)) '
+      '${includeHidden ? '' : 'AND $visibleItem '}'
+      'ORDER BY i.position',
+      [sourceId, kind.name, groupKey, groupKey],
+    ))
+      CatalogItem.fromRow(r),
+  ];
 
   /// Category names of a kind, by external id.
   Map<String, String> categoryNames(int sourceId, ContentKind kind) => {
     for (final r in db.select(
-      'SELECT external_id, name FROM categories WHERE source_id = ? AND kind = ?',
+      'SELECT c.external_id, COALESCE(e.name, c.name) AS name '
+      'FROM categories c LEFT JOIN category_edits e '
+      'ON e.source_id = c.source_id AND e.kind = c.kind '
+      'AND e.external_id = c.external_id '
+      'WHERE c.source_id = ? AND c.kind = ?',
       [sourceId, kind.name],
     ))
       r['external_id'] as String: r['name'] as String,
@@ -240,7 +250,8 @@ extension CatalogWorks on CatalogStore {
     for (final r in db.select(
       '$itemSelect JOIN favorites f ON i.source_id = f.source_id '
       'AND i.kind = f.kind AND i.external_id = f.key '
-      "WHERE f.source_id = ? AND f.kind = 'live' ORDER BY f.added_at",
+      "WHERE f.source_id = ? AND f.kind = 'live' AND $visibleItem "
+      'ORDER BY f.added_at',
       [sourceId],
     ))
       CatalogItem.fromRow(r),

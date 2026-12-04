@@ -7,6 +7,7 @@ import '../data/providers.dart';
 import '../update/update_ui.dart';
 import 'add_source_screen.dart';
 import 'focus_tile.dart';
+import 'playlist_editor_screen.dart';
 import 'tmdb_settings.dart';
 
 /// Sources: refresh, choose the one shown, remove, add.
@@ -36,15 +37,30 @@ class SettingsScreen extends ConsumerWidget {
             lastRefresh: store.lastRefresh(s.id, ContentKind.live),
           ),
         const SizedBox(height: 12),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: FilledButton.tonalIcon(
-            icon: const Icon(Icons.add),
-            label: const Text('Ajouter une source'),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const AddSourceScreen()),
+        Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            FilledButton.tonalIcon(
+              icon: const Icon(Icons.add),
+              label: const Text('Ajouter une source'),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const AddSourceScreen(),
+                ),
+              ),
             ),
-          ),
+            if (active != null)
+              FilledButton.tonalIcon(
+                icon: const Icon(Icons.edit_note),
+                label: const Text('Modifier la playlist'),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const PlaylistEditorScreen(),
+                  ),
+                ),
+              ),
+          ],
         ),
         const SizedBox(height: 32),
         const TmdbSettingsTile(),
@@ -137,6 +153,15 @@ class _SourceCard extends ConsumerWidget {
                 onPressed: () => ref
                     .read(importControllerProvider.notifier)
                     .refresh(source.id),
+              ),
+              IconButton(
+                tooltip: 'Modifier',
+                icon: const Icon(Icons.edit_outlined),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => AddSourceScreen(source: source),
+                  ),
+                ),
               ),
               IconButton(
                 tooltip: 'Supprimer',

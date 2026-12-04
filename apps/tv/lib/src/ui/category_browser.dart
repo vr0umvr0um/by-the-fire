@@ -10,6 +10,14 @@ const favoritesKey = '\u0000favorites';
 const allKey = '\u0000all';
 const continueKey = '\u0000continue';
 
+/// Key of a custom group in the category menu.
+String groupKey(int id) => '\u0000group:$id';
+
+/// The custom group of a menu key, or null.
+int? groupIdOf(String key) => key.startsWith('\u0000group:')
+    ? int.tryParse(key.substring('\u0000group:'.length))
+    : null;
+
 /// A line of the category menu.
 class BrowseCategory {
   const BrowseCategory(this.key, this.name, {this.count, this.icon});

@@ -21,7 +21,7 @@ class CatalogStore {
 
   final Database db;
 
-  static const schemaVersion = 3;
+  static const schemaVersion = 4;
 
   void _configure() {
     // The UI and the import isolate each hold a connection: wait for the
@@ -42,6 +42,7 @@ class CatalogStore {
       if (version < 1) _createV1();
       if (version < 2) _createV2();
       if (version < 3) _createV3();
+      if (version < 4) _createV4();
       db.execute('PRAGMA user_version = $schemaVersion');
       db.execute('COMMIT');
     } catch (_) {
@@ -136,6 +137,56 @@ class CatalogStore {
     ''');
   }
 
+  /// Personal layer over the provider's playlist: renamed, hidden and
+  /// moved categories and entries, custom groups, manual TMDB matches.
+  /// Imports never touch these tables, so edits survive every refresh.
+  void _createV4() {
+    final hasManual = db
+        .select('PRAGMA table_info(tmdb_matches)')
+        .any((r) => r['name'] == 'manual');
+    if (!hasManual) {
+      db.execute(
+        'ALTER TABLE tmdb_matches ADD COLUMN manual INTEGER NOT NULL DEFAULT 0',
+      );
+    }
+    db.execute('''
+      CREATE TABLE IF NOT EXISTS category_edits (
+        source_id INTEGER NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+        kind TEXT NOT NULL,
+        external_id TEXT NOT NULL,
+        name TEXT,
+        hidden INTEGER NOT NULL DEFAULT 0,
+        position INTEGER,
+        PRIMARY KEY (source_id, kind, external_id)
+      );
+      CREATE TABLE IF NOT EXISTS item_edits (
+        source_id INTEGER NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+        kind TEXT NOT NULL,
+        external_id TEXT NOT NULL,
+        name TEXT,
+        hidden INTEGER NOT NULL DEFAULT 0,
+        position INTEGER,
+        PRIMARY KEY (source_id, kind, external_id)
+      );
+      CREATE TABLE IF NOT EXISTS custom_groups (
+        id INTEGER PRIMARY KEY,
+        kind TEXT NOT NULL,
+        name TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS custom_group_items (
+        group_id INTEGER NOT NULL
+          REFERENCES custom_groups(id) ON DELETE CASCADE,
+        source_id INTEGER NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+        kind TEXT NOT NULL,
+        external_id TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        PRIMARY KEY (group_id, source_id, kind, external_id)
+      );
+    ''');
+  }
+
   /// Works, playback progress and favorites.
   void _createV2() {
     db.execute('''
@@ -177,6 +228,15 @@ class CatalogStore {
     );
     return db.lastInsertRowId;
   }
+
+  /// Changes the name and the displayed address of a source. Its catalog,
+  /// edits, favorites and progress stay attached to it.
+  void updateSource(int id, {required String name, required String url}) =>
+      db.execute('UPDATE sources SET name = ?, url = ? WHERE id = ?', [
+        name,
+        url,
+        id,
+      ]);
 
   List<CatalogSource> sources() => [
     for (final r in db.select('SELECT * FROM sources ORDER BY id'))

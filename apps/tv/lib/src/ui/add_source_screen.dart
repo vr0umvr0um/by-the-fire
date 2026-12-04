@@ -5,10 +5,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/providers.dart';
 
-/// Adds an Xtream account or an M3U playlist, checks it, then starts the
-/// import in the background.
+/// Adds an Xtream account or an M3U playlist (or changes [source]: new
+/// address, login or password), checks it, then starts the import in the
+/// background.
 class AddSourceScreen extends ConsumerStatefulWidget {
-  const AddSourceScreen({super.key});
+  const AddSourceScreen({super.key, this.source});
+
+  /// The source to change, or null to add one.
+  final CatalogSource? source;
 
   @override
   ConsumerState<AddSourceScreen> createState() => _AddSourceScreenState();
@@ -23,6 +27,30 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
   final _m3u = TextEditingController();
   bool _busy = false;
   String? _error;
+
+  CatalogSource? get _editing => widget.source;
+
+  @override
+  void initState() {
+    super.initState();
+    final source = _editing;
+    if (source == null) return;
+    _kind = source.kind;
+    _name.text = source.name;
+    final secrets = ref.read(sourceSecretsProvider);
+    if (source.kind == SourceKind.xtream) {
+      secrets.xtream(source.id).then((c) {
+        if (c == null || !mounted) return;
+        _server.text = c.server.toString();
+        _username.text = c.username;
+        _password.text = c.password;
+      });
+    } else {
+      secrets.m3uLocation(source.id).then((l) {
+        if (l != null && mounted) _m3u.text = l;
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -47,7 +75,6 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
       _error = null;
     });
     try {
-      final store = ref.read(catalogStoreProvider);
       final secrets = ref.read(sourceSecretsProvider);
       final int id;
       if (_kind == SourceKind.xtream) {
@@ -73,10 +100,10 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
         } finally {
           client.close();
         }
-        id = store.addSource(
-          kind: SourceKind.xtream,
-          name: _nameOr(credentials.server.host),
-          url: credentials.server.toString(),
+        id = _save(
+          SourceKind.xtream,
+          _nameOr(credentials.server.host),
+          credentials.server.toString(),
         );
         await secrets.saveXtream(id, credentials);
       } else {
@@ -86,16 +113,15 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
         }
         final uri = Uri.tryParse(location);
         final remote = uri != null && uri.hasScheme && uri.host.isNotEmpty;
-        id = store.addSource(
-          kind: SourceKind.m3u,
-          name: _nameOr(
-            remote ? uri.host : location.split(RegExp(r'[/\\]')).last,
-          ),
+        id = _save(
+          SourceKind.m3u,
+          _nameOr(remote ? uri.host : location.split(RegExp(r'[/\\]')).last),
           // The link may hold a password: only the host goes to the catalog.
-          url: remote ? '${uri.scheme}://${uri.host}' : 'fichier local',
+          remote ? '${uri.scheme}://${uri.host}' : 'fichier local',
         );
         await secrets.saveM3u(id, location);
       }
+      ref.invalidate(xtreamCredentialsProvider(id));
       ref.read(catalogRevisionProvider.notifier).bump();
       ref.read(activeSourceProvider.notifier).select(id);
       ref.read(importControllerProvider.notifier).refresh(id);
@@ -107,6 +133,17 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
     }
   }
 
+  /// Adds the source, or updates the one being changed. Returns its id.
+  int _save(SourceKind kind, String name, String url) {
+    final store = ref.read(catalogStoreProvider);
+    final source = _editing;
+    if (source == null) {
+      return store.addSource(kind: kind, name: name, url: url);
+    }
+    store.updateSource(source.id, name: name, url: url);
+    return source.id;
+  }
+
   String _nameOr(String fallback) {
     final name = _name.text.trim();
     return name.isEmpty ? fallback : name;
@@ -115,24 +152,29 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Ajouter une source')),
+      appBar: AppBar(
+        title: Text(
+          _editing == null ? 'Ajouter une source' : 'Modifier la source',
+        ),
+      ),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 560),
           child: ListView(
             padding: const EdgeInsets.all(24),
             children: [
-              SegmentedButton<SourceKind>(
-                segments: const [
-                  ButtonSegment(
-                    value: SourceKind.xtream,
-                    label: Text('Xtream Codes'),
-                  ),
-                  ButtonSegment(value: SourceKind.m3u, label: Text('M3U')),
-                ],
-                selected: {_kind},
-                onSelectionChanged: (s) => setState(() => _kind = s.first),
-              ),
+              if (_editing == null)
+                SegmentedButton<SourceKind>(
+                  segments: const [
+                    ButtonSegment(
+                      value: SourceKind.xtream,
+                      label: Text('Xtream Codes'),
+                    ),
+                    ButtonSegment(value: SourceKind.m3u, label: Text('M3U')),
+                  ],
+                  selected: {_kind},
+                  onSelectionChanged: (s) => setState(() => _kind = s.first),
+                ),
               const SizedBox(height: 24),
               _field(_name, 'Nom (facultatif)'),
               if (_kind == SourceKind.xtream) ...[
@@ -169,7 +211,11 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
                           dimension: 20,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Text('Vérifier et ajouter'),
+                      : Text(
+                          _editing == null
+                              ? 'Vérifier et ajouter'
+                              : 'Vérifier et enregistrer',
+                        ),
                 ),
               ),
               const SizedBox(height: 16),

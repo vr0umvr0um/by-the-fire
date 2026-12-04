@@ -10,12 +10,26 @@ class CategoryEntry {
     required this.name,
     required this.languages,
     required this.itemCount,
+    this.originalName,
+    this.hidden = false,
+    this.position = 0,
   });
 
   final String externalId;
+
+  /// Name shown: the personal one if renamed, else the provider's.
   final String name;
+
+  /// Provider name, when renamed.
+  final String? originalName;
+  final bool hidden;
+
+  /// Effective position (personal order, else the provider's).
+  final int position;
   final Set<String> languages;
   final int itemCount;
+
+  bool get renamed => originalName != null;
 }
 
 /// What TMDB knows about a work (see `TmdbMatcher`).
@@ -75,6 +89,8 @@ class CatalogItem {
     this.url,
     this.epgId,
     this.tmdb,
+    this.originalName,
+    this.hidden = false,
   });
 
   factory CatalogItem.fromRow(Row r) => CatalogItem(
@@ -110,6 +126,10 @@ class CatalogItem {
     container: r['container'] as String?,
     url: r['url'] as String?,
     epgId: r['epg_id'] as String?,
+    originalName: r['edited_name'] == null
+        ? null
+        : r['provider_title'] as String,
+    hidden: (r['hidden'] as int? ?? 0) != 0,
   );
 
   final int id;
@@ -136,8 +156,18 @@ class CatalogItem {
   /// provider's.
   String? get poster => tmdb?.posterUrl ?? logo;
 
-  /// Title under the poster: the original title when TMDB knows it.
-  String get originalTitle => tmdb?.originalTitle ?? title;
+  /// Title under the poster: the original title when TMDB knows it,
+  /// unless the entry was renamed by hand.
+  String get originalTitle =>
+      originalName != null ? title : tmdb?.originalTitle ?? title;
+
+  /// Cleaned provider title, when the entry was renamed by hand.
+  final String? originalName;
+
+  /// Hidden by hand (only the playlist editor lists hidden entries).
+  final bool hidden;
+
+  bool get renamed => originalName != null;
   final String? categoryExternalId;
   final int? year;
   final String? logo;
@@ -169,6 +199,8 @@ class CatalogItem {
     url: url,
     epgId: epgId,
     tmdb: tmdb,
+    originalName: originalName,
+    hidden: hidden,
   );
 
   static Set<String> split(String s) =>
@@ -176,9 +208,13 @@ class CatalogItem {
 }
 
 /// An item and its TMDB match. Filter with `i.` columns.
-const itemSelect = '''
-  SELECT i.id, i.source_id, i.kind, i.external_id, i.title, i.raw_name,
-    i.audio, i.subtitles, i.quality, i.position, i.category_external_id,
+const itemSelect =
+    '''
+  SELECT i.id, i.source_id, i.kind, i.external_id,
+    COALESCE(ie.name, i.title) AS title, i.title AS provider_title,
+    ie.name AS edited_name, COALESCE(ie.hidden, 0) AS hidden, i.raw_name,
+    i.audio, i.subtitles, i.quality,
+    COALESCE(ie.position, i.position) AS position, i.category_external_id,
     i.year, i.logo, i.container, i.url, i.epg_id, i.group_key, i.season,
     i.episode, i.rating,
     m.tmdb_id AS match_tmdb_id, m.title AS match_title,
@@ -186,58 +222,104 @@ const itemSelect = '''
     m.poster AS match_poster, m.backdrop AS match_backdrop,
     m.overview AS match_overview, m.rating AS match_rating
   FROM items i LEFT JOIN tmdb_matches m ON m.group_key = i.group_key
+  $editJoins
 ''';
+
+/// Personal edits of an item (`ie`) and of its category (`ce`).
+const editJoins = '''
+  LEFT JOIN item_edits ie ON ie.source_id = i.source_id
+    AND ie.kind = i.kind AND ie.external_id = i.external_id
+  LEFT JOIN category_edits ce ON ce.source_id = i.source_id
+    AND ce.kind = i.kind AND ce.external_id = i.category_external_id
+''';
+
+/// Leaves out entries hidden by hand, and those of hidden categories.
+const visibleItem =
+    '(ie.hidden IS NULL OR ie.hidden = 0) '
+    'AND (ce.hidden IS NULL OR ce.hidden = 0)';
+
+/// Personal order of an entry, else the provider's.
+const itemOrder = 'COALESCE(ie.position, i.position), i.id';
 
 /// Read queries used by the menus. They are fast enough to run on the UI
 /// isolate (indexed, paged).
 extension CatalogBrowse on CatalogStore {
-  /// Categories of a kind, in provider order, with their entry count.
-  /// Empty categories are left out.
-  List<CategoryEntry> categories(int sourceId, ContentKind kind) => [
+  /// Categories of a kind, in the personal order, with their entry count.
+  /// Empty and hidden categories are left out, unless [includeHidden]
+  /// (playlist editor), which also counts hidden entries.
+  List<CategoryEntry> categories(
+    int sourceId,
+    ContentKind kind, {
+    bool includeHidden = false,
+  }) => [
     for (final r in db.select(
       '''
-      SELECT c.external_id, c.name, c.languages, COUNT(i.id) AS n
+      SELECT c.external_id, c.name, c.languages, e.name AS edited_name,
+        COALESCE(e.hidden, 0) AS hidden,
+        COALESCE(e.position, c.position) AS p,
+        (SELECT COUNT(*) FROM items i
+          LEFT JOIN item_edits ie ON ie.source_id = i.source_id
+            AND ie.kind = i.kind AND ie.external_id = i.external_id
+          WHERE i.source_id = c.source_id AND i.kind = c.kind
+            AND i.category_external_id = c.external_id
+            ${includeHidden ? '' : 'AND (ie.hidden IS NULL OR ie.hidden = 0)'}
+        ) AS n
       FROM categories c
-      JOIN items i ON i.source_id = c.source_id AND i.kind = c.kind
-        AND i.category_external_id = c.external_id
+      LEFT JOIN category_edits e ON e.source_id = c.source_id
+        AND e.kind = c.kind AND e.external_id = c.external_id
       WHERE c.source_id = ? AND c.kind = ?
-      GROUP BY c.id
-      ORDER BY c.position
+        ${includeHidden ? '' : 'AND (e.hidden IS NULL OR e.hidden = 0)'}
+      ORDER BY p, c.id
       ''',
       [sourceId, kind.name],
     ))
-      CategoryEntry(
-        externalId: r['external_id'] as String,
-        name: r['name'] as String,
-        languages: CatalogItem.split(r['languages'] as String),
-        itemCount: r['n'] as int,
-      ),
+      if (includeHidden || (r['n'] as int) > 0)
+        CategoryEntry(
+          externalId: r['external_id'] as String,
+          name: (r['edited_name'] ?? r['name']) as String,
+          originalName: r['edited_name'] == null ? null : r['name'] as String,
+          hidden: (r['hidden'] as int) != 0,
+          position: r['p'] as int,
+          languages: CatalogItem.split(r['languages'] as String),
+          itemCount: r['n'] as int,
+        ),
   ];
 
   /// Number of entries of a kind, in one category or in all of them.
-  int itemCount(int sourceId, ContentKind kind, {String? categoryId}) =>
+  /// Hidden entries count only with [includeHidden].
+  int itemCount(
+    int sourceId,
+    ContentKind kind, {
+    String? categoryId,
+    bool includeHidden = false,
+  }) =>
       db
               .select(
-                'SELECT COUNT(*) FROM items WHERE source_id = ? AND kind = ?'
-                '${categoryId == null ? '' : ' AND category_external_id = ?'}',
+                'SELECT COUNT(*) FROM items i $editJoins '
+                'WHERE i.source_id = ? AND i.kind = ?'
+                '${categoryId == null ? '' : ' AND i.category_external_id = ?'}'
+                '${includeHidden ? '' : ' AND $visibleItem'}',
                 [sourceId, kind.name, ?categoryId],
               )
               .first
               .columnAt(0)
           as int;
 
-  /// One page of entries, in provider order.
+  /// One page of entries, in the personal order. Hidden entries are listed
+  /// only with [includeHidden].
   List<CatalogItem> items(
     int sourceId,
     ContentKind kind, {
     String? categoryId,
+    bool includeHidden = false,
     int offset = 0,
     int limit = 100,
   }) => [
     for (final r in db.select(
       '$itemSelect WHERE i.source_id = ? AND i.kind = ?'
-      '${categoryId == null ? '' : ' AND i.category_external_id = ?'} '
-      'ORDER BY i.position LIMIT ? OFFSET ?',
+      '${categoryId == null ? '' : ' AND i.category_external_id = ?'}'
+      '${includeHidden ? '' : ' AND $visibleItem'} '
+      'ORDER BY $itemOrder LIMIT ? OFFSET ?',
       [sourceId, kind.name, ?categoryId, limit, offset],
     ))
       CatalogItem.fromRow(r),

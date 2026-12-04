@@ -77,7 +77,7 @@ class TmdbMatcher {
         FROM items i LEFT JOIN tmdb_matches m ON m.group_key = i.group_key
         WHERE i.kind IN ('movie', 'series', 'episode')
           AND (m.group_key IS NULL
-            OR (m.tmdb_id IS NULL AND m.checked_at < ?))
+            OR (m.tmdb_id IS NULL AND m.manual = 0 AND m.checked_at < ?))
         GROUP BY i.group_key ORDER BY p
         ${limit == null ? '' : 'LIMIT $limit'}
         ''',
@@ -222,9 +222,16 @@ class TmdbMatcher {
     db.execute('BEGIN');
     try {
       final insert = db.prepare('''
-        INSERT OR REPLACE INTO tmdb_matches (group_key, tmdb_id, title,
+        INSERT INTO tmdb_matches (group_key, tmdb_id, title,
           original_title, year, poster, backdrop, overview, rating, checked_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT (group_key) DO UPDATE SET tmdb_id = excluded.tmdb_id,
+          title = excluded.title, original_title = excluded.original_title,
+          year = excluded.year, poster = excluded.poster,
+          backdrop = excluded.backdrop, overview = excluded.overview,
+          rating = excluded.rating, checked_at = excluded.checked_at
+        -- A correction made by hand is never overwritten.
+        WHERE manual = 0
       ''');
       for (final (q, c) in results) {
         insert.execute([

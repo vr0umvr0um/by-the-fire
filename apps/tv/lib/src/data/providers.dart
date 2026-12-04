@@ -299,7 +299,8 @@ class TmdbController extends Notifier<TmdbStatus> {
     return const TmdbStatus(hasKey: builtInTmdbKey != '');
   }
 
-  Future<String?> _key() async {
+  /// Key saved in the settings, else the one built into the release.
+  Future<String?> key() async {
     final saved = await ref.read(sourceSecretsProvider).tmdbKey();
     return saved != null && saved.isNotEmpty
         ? saved
@@ -311,7 +312,7 @@ class TmdbController extends Notifier<TmdbStatus> {
   Future<void> start() async {
     if (state.running) return;
     final path = ref.read(dbPathProvider);
-    final key = await _key();
+    final key = await this.key();
     state = state.copyWith(hasKey: key != null);
     if (key == null || path == null) return;
     if (ref.read(importControllerProvider).values.any((s) => s.running)) {

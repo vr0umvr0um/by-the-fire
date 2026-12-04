@@ -5,6 +5,7 @@ import 'package:btf_tv/main.dart';
 import 'package:btf_tv/src/data/providers.dart';
 import 'package:btf_tv/src/platform/form_factor.dart';
 import 'package:btf_tv/src/ui/player_screen.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -59,6 +60,45 @@ void main() {
     expect(find.text('Chaîne 1'), findsOneWidget);
     expect(find.text('FR'), findsWidgets);
     expect(find.text('HD'), findsWidgets);
+  });
+
+  testWidgets('personal layer: groups, renamed and hidden channels', (
+    tester,
+  ) async {
+    final store = (await tester.runAsync(() => _storeWithChannels(3)))!;
+    addTearDown(store.close);
+    final source = store.sources().single;
+    final channels = store.items(source.id, ContentKind.live);
+    final category = store.categories(source.id, ContentKind.live).single;
+    store.renameCategory(
+      source.id,
+      ContentKind.live,
+      category.externalId,
+      'Infos',
+    );
+    store.setItemsHidden([channels[1]], true);
+    final group = store.createGroup(ContentKind.live, 'Ma sélection');
+    store.addToGroup(group, channels[2]);
+
+    await tester.pumpWidget(_app(store, FormFactor.tv));
+    await tester.pump();
+    expect(find.text('Infos'), findsOneWidget);
+    expect(find.text('Ma sélection'), findsOneWidget);
+    expect(find.text('Chaîne 2'), findsNothing);
+
+    // Holding OK on a channel opens its menu instead of the player.
+    expect(find.text('Chaîne 1'), findsOneWidget);
+    Focus.of(tester.element(find.text('Chaîne 1'))).requestFocus();
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.select);
+    await tester.sendKeyRepeatEvent(LogicalKeyboardKey.select);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.select);
+    await tester.pumpAndSettle();
+    expect(find.text('Ajouter à un groupe…'), findsOneWidget);
+    await tester.tap(find.text('Masquer'));
+    await tester.pumpAndSettle();
+    expect(find.text('Annuler'), findsOneWidget);
+    expect(store.itemCount(source.id, ContentKind.live), 1);
   });
 
   test('the zapping playlist reads channels page by page', () async {

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/providers.dart';
 import 'category_browser.dart';
+import 'edit_actions.dart';
 import 'focus_tile.dart';
 import 'player_screen.dart';
 
@@ -41,6 +42,14 @@ class LiveScreen extends ConsumerWidget {
             count: favorites,
             icon: Icons.star,
           ),
+        for (final g in store.customGroups(ContentKind.live))
+          if (g.itemCount > 0)
+            BrowseCategory(
+              groupKey(g.id),
+              g.name,
+              count: g.itemCount,
+              icon: Icons.folder_special,
+            ),
         BrowseCategory(allKey, 'Toutes les chaînes', count: total),
         for (final c in store.categories(source.id, ContentKind.live))
           BrowseCategory(c.externalId, c.name, count: c.itemCount),
@@ -70,9 +79,15 @@ class ChannelList extends ConsumerWidget {
     ref.watch(catalogRevisionProvider);
     final store = ref.watch(catalogStoreProvider);
     final LivePlaylist playlist;
+    final group = groupIdOf(categoryKey);
     if (categoryKey == favoritesKey) {
       ref.watch(userDataRevisionProvider);
       playlist = LivePlaylist.of(store.favoriteChannels(sourceId));
+    } else if (group != null) {
+      playlist = LivePlaylist.of([
+        for (final i in store.groupItems(group))
+          if (!i.hidden) i,
+      ]);
     } else {
       playlist = LivePlaylist(
         store,
@@ -94,34 +109,16 @@ class ChannelList extends ConsumerWidget {
               builder: (_) => PlayerScreen(playlist: playlist, index: i),
             ),
           ),
-          onLongPress: () => _toggleFavorite(context, ref, item),
+          onLongPress: () => showChannelActions(
+            context,
+            ref,
+            item,
+            groupId: group,
+            movable: categoryKey != favoritesKey && categoryKey != allKey,
+          ),
           child: ChannelRow(item: item, number: i + 1),
         );
       },
-    );
-  }
-
-  static void _toggleFavorite(
-    BuildContext context,
-    WidgetRef ref,
-    CatalogItem item,
-  ) {
-    final store = ref.read(catalogStoreProvider);
-    final now = !store.isFavorite(
-      item.sourceId,
-      ContentKind.live,
-      item.externalId,
-    );
-    store.setFavorite(item.sourceId, ContentKind.live, item.externalId, now);
-    ref.read(userDataRevisionProvider.notifier).bump();
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(
-        content: Text(
-          now
-              ? '${item.title} ajoutée aux favoris'
-              : '${item.title} retirée des favoris',
-        ),
-      ),
     );
   }
 }

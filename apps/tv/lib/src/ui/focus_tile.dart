@@ -1,8 +1,12 @@
 import 'package:btf_ui/btf_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// A clickable row or card that shows clearly when it has the focus
-/// (remote control, keyboard): ember border and a light zoom.
+/// (remote control, keyboard): rose border and a light zoom.
+///
+/// [onLongPress] opens a menu: long press (touch), right click (mouse), or
+/// OK held down (remote, keyboard).
 class FocusTile extends StatefulWidget {
   const FocusTile({
     super.key,
@@ -32,6 +36,39 @@ class FocusTile extends StatefulWidget {
 class _FocusTileState extends State<FocusTile> {
   bool _focused = false;
 
+  /// OK is down; whether holding it already opened the menu.
+  bool _pressed = false;
+  bool _held = false;
+
+  static final _okKeys = {
+    LogicalKeyboardKey.select,
+    LogicalKeyboardKey.enter,
+    LogicalKeyboardKey.numpadEnter,
+    LogicalKeyboardKey.gameButtonA,
+  };
+
+  /// With a long-press action, OK opens on release, and holding it opens
+  /// the menu instead.
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (widget.onLongPress == null || !_okKeys.contains(event.logicalKey)) {
+      return KeyEventResult.ignored;
+    }
+    switch (event) {
+      case KeyDownEvent():
+        _pressed = true;
+        _held = false;
+      case KeyRepeatEvent():
+        if (_pressed && !_held) {
+          _held = true;
+          widget.onLongPress!();
+        }
+      case KeyUpEvent():
+        if (_pressed && !_held) widget.onTap();
+        _pressed = false;
+    }
+    return KeyEventResult.handled;
+  }
+
   @override
   Widget build(BuildContext context) {
     final radius = BorderRadius.circular(10);
@@ -49,17 +86,23 @@ class _FocusTileState extends State<FocusTile> {
             width: 3,
           ),
         ),
-        child: InkWell(
-          borderRadius: radius,
-          focusNode: widget.focusNode,
-          autofocus: widget.autofocus,
-          onTap: widget.onTap,
-          onLongPress: widget.onLongPress,
-          onFocusChange: (f) {
-            setState(() => _focused = f);
-            if (f) widget.onFocused?.call();
-          },
-          child: Padding(padding: widget.padding, child: widget.child),
+        child: Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
+          onKeyEvent: _onKey,
+          child: InkWell(
+            borderRadius: radius,
+            focusNode: widget.focusNode,
+            autofocus: widget.autofocus,
+            onTap: widget.onTap,
+            onLongPress: widget.onLongPress,
+            onSecondaryTap: widget.onLongPress,
+            onFocusChange: (f) {
+              setState(() => _focused = f);
+              if (f) widget.onFocused?.call();
+            },
+            child: Padding(padding: widget.padding, child: widget.child),
+          ),
         ),
       ),
     );
