@@ -370,40 +370,56 @@ class _MovieVersions extends ConsumerWidget {
       target,
       saved.values.where((p) => p.finished).firstOrNull,
     );
+    Widget tile(int i, CatalogItem v) => _VersionTile(
+      item: v,
+      category: categories[v.categoryExternalId],
+      progress: saved[v.externalId],
+      watched: watched,
+      autofocus: i == 0,
+      onPlay: (resume) => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => VodPlayerScreen(
+            queue: [
+              VodEntry(
+                sourceId: v.sourceId,
+                kind: ContentKind.movie,
+                externalId: v.externalId,
+                groupKey: v.groupKey,
+                title: v.title,
+                subtitle: _versionLabel(v),
+                container: v.container,
+                url: v.url,
+                watch: movieTarget(v),
+              ),
+            ],
+            index: 0,
+            resume: resume,
+          ),
+        ),
+      ),
+    );
+    final shown = versions.length > 4 ? 3 : versions.length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _SectionTitle(
           versions.length == 1 ? 'Version' : '${versions.length} versions',
         ),
-        for (final (i, v) in versions.indexed)
-          _VersionTile(
-            item: v,
-            category: categories[v.categoryExternalId],
-            progress: saved[v.externalId],
-            watched: watched,
-            autofocus: i == 0,
-            onPlay: (resume) => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => VodPlayerScreen(
-                  queue: [
-                    VodEntry(
-                      sourceId: v.sourceId,
-                      kind: ContentKind.movie,
-                      externalId: v.externalId,
-                      groupKey: v.groupKey,
-                      title: v.title,
-                      subtitle: _versionLabel(v),
-                      container: v.container,
-                      url: v.url,
-                      watch: movieTarget(v),
-                    ),
-                  ],
-                  index: 0,
-                  resume: resume,
-                ),
-              ),
+        // The first ones (the user's languages come first); the others
+        // folded when there are many, so that the page stays short.
+        for (final (i, v) in versions.take(shown).indexed) tile(i, v),
+        if (versions.length > shown)
+          ExpansionTile(
+            tilePadding: const EdgeInsets.symmetric(horizontal: 12),
+            title: Text(
+              versions.length - shown == 1
+                  ? '1 autre version'
+                  : '${versions.length - shown} autres versions',
             ),
+            children: [
+              for (final (i, v) in versions.skip(shown).indexed)
+                tile(shown + i, v),
+            ],
           ),
       ],
     );

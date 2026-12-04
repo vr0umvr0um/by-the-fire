@@ -104,7 +104,12 @@ jobs:
           VERSION: ${{ needs.meta.outputs.version }}
         run: |
           previous=$(git tag --list 'tv-v*' --sort=-v:refname | grep -vx "$GITHUB_REF_NAME" | head -n 1 || true)
-          args=(--title "By The Fire TV $VERSION" --generate-notes --verify-tag)
-          [ -n "$previous" ] && args+=(--notes-start-tag "$previous")
+          # The notes the app shows before updating: the messages of the
+          # commits of this version (the app and the catalog), in French.
+          range="$GITHUB_REF_NAME"
+          [ -n "$previous" ] && range="$previous..$GITHUB_REF_NAME"
+          git log --reverse --format='### %s%n%n%b' "$range" -- apps/tv packages             | grep -v '^Co-Authored-By:' > notes.md
+          [ -s notes.md ] || echo "Corrections et améliorations." > notes.md
+          args=(--title "By The Fire TV $VERSION" --notes-file notes.md --verify-tag)
           [[ "$VERSION" == *-* ]] && args+=(--prerelease)
           gh release create "$GITHUB_REF_NAME" "${args[@]}" dist/*

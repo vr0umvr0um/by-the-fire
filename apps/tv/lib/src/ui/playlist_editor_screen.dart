@@ -296,18 +296,6 @@ class _CategoryEditorState extends ConsumerState<_CategoryEditor> {
     }
 
     showActions(context, c.name, [
-      if (family.length > 1 && family.any((x) => !x.hidden))
-        EditAction(
-          Icons.visibility_off,
-          'Masquer les ${family.length} catégories « $prefix »',
-          () => setFamilyHidden(true),
-        ),
-      if (family.length > 1 && family.any((x) => x.hidden))
-        EditAction(
-          Icons.visibility,
-          'Afficher les ${family.length} catégories « $prefix »',
-          () => setFamilyHidden(false),
-        ),
       EditAction(Icons.list, 'Voir le contenu', () {
         _open(
           context,
@@ -340,6 +328,20 @@ class _CategoryEditorState extends ConsumerState<_CategoryEditor> {
           store.setCategoryHidden(source.id, kind, c.externalId, !c.hidden),
         ),
       ),
+      // After the single ones: OK on the first action (it has the focus)
+      // must never hide hundreds of categories at once.
+      if (family.length > 1 && family.any((x) => !x.hidden))
+        EditAction(
+          Icons.visibility_off,
+          'Masquer les ${family.length} catégories « $prefix »',
+          () => setFamilyHidden(true),
+        ),
+      if (family.length > 1 && family.any((x) => x.hidden))
+        EditAction(
+          Icons.visibility,
+          'Afficher les ${family.length} catégories « $prefix »',
+          () => setFamilyHidden(false),
+        ),
       if (index > 0) ...[
         EditAction(Icons.vertical_align_top, 'Mettre en tête', () {
           done(

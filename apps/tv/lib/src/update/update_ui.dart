@@ -88,6 +88,8 @@ class _UpdateDialog extends ConsumerWidget {
 
   /// Release notes come in Markdown: keep them readable as plain text.
   static String _plain(String markdown) => markdown
+      // GitHub's link to the code changes means nothing to the user.
+      .replaceAll(RegExp(r'^.*Full Changelog.*$', multiLine: true), '')
       .replaceAll(RegExp(r'^#+\s*', multiLine: true), '')
       .replaceAll(RegExp(r'\*\*|__|`'), '')
       .replaceAll(RegExp(r'\[([^\]]+)\]\([^)]+\)'), r'$1')
