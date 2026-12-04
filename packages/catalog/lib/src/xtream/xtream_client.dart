@@ -34,6 +34,39 @@ class XtreamCredentials {
   final String username;
   final String password;
 
+  /// Playback URL of a live channel, movie or episode. Live channels use
+  /// MPEG-TS unless [container] says otherwise (`m3u8` for HLS).
+  Uri streamUrl(ContentKind kind, String id, {String? container}) {
+    final segment = switch (kind) {
+      ContentKind.live => 'live',
+      ContentKind.movie => 'movie',
+      ContentKind.series || ContentKind.episode => 'series',
+    };
+    final ext = container ?? (kind == ContentKind.live ? 'ts' : 'mp4');
+    return server.replace(
+      pathSegments: [
+        ...server.pathSegments,
+        segment,
+        username,
+        password,
+        '$id.$ext',
+      ],
+    );
+  }
+
+  Map<String, String> toJson() => {
+    'server': server.toString(),
+    'username': username,
+    'password': password,
+  };
+
+  static XtreamCredentials fromJson(Map<String, Object?> json) =>
+      XtreamCredentials(
+        server: json['server']! as String,
+        username: json['username']! as String,
+        password: json['password']! as String,
+      );
+
   static Uri normalizeServer(String input) {
     var text = input.trim();
     if (!text.contains('://')) text = 'http://$text';
@@ -172,21 +205,7 @@ class XtreamClient {
 
   /// Playback URL of a live channel, movie or episode.
   Uri streamUrl(ContentKind kind, String id, {String? container}) {
-    final segment = switch (kind) {
-      ContentKind.live => 'live',
-      ContentKind.movie => 'movie',
-      ContentKind.series || ContentKind.episode => 'series',
-    };
-    final ext = container ?? (kind == ContentKind.live ? 'ts' : 'mp4');
-    return credentials.server.replace(
-      pathSegments: [
-        ...credentials.server.pathSegments,
-        segment,
-        credentials.username,
-        credentials.password,
-        '$id.$ext',
-      ],
-    );
+    return credentials.streamUrl(kind, id, container: container);
   }
 
   Future<HttpClientResponse> _get(Uri uri) async {

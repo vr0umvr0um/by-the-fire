@@ -1,7 +1,7 @@
 name: btf_tv
 description: "By The Fire TV — IPTV player for Windows, Android and Android TV."
 publish_to: 'none'
-version: 0.1.0+1
+version: 0.2.0+2
 resolution: workspace
 
 environment:
@@ -12,6 +12,13 @@ dependencies:
     sdk: flutter
   material_ui: ^1.1.0
   btf_ui: any
+  btf_catalog: any
+  media_kit: ^1.2.6
+  media_kit_video: ^2.0.1
+  media_kit_libs_video: ^1.0.7
+  flutter_riverpod: ^3.5.0
+  flutter_secure_storage: ^11.2.0
+  path_provider: ^2.1.6
 
 dev_dependencies:
   flutter_test:

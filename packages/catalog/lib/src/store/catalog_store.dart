@@ -24,6 +24,9 @@ class CatalogStore {
   static const schemaVersion = 1;
 
   void _configure() {
+    // The UI and the import isolate each hold a connection: wait for the
+    // other one's write lock instead of failing at once.
+    db.execute('PRAGMA busy_timeout = 10000');
     db.execute('PRAGMA journal_mode = WAL');
     db.execute('PRAGMA synchronous = NORMAL');
     db.execute('PRAGMA foreign_keys = ON');

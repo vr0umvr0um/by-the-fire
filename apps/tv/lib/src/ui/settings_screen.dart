@@ -1,0 +1,179 @@
+import 'package:btf_catalog/btf_catalog.dart';
+import 'package:btf_ui/btf_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../data/providers.dart';
+import 'add_source_screen.dart';
+import 'focus_tile.dart';
+
+/// Sources: refresh, choose the one shown, remove, add.
+class SettingsScreen extends ConsumerWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final sources = ref.watch(sourcesProvider);
+    final active = ref.watch(activeSourceProvider);
+    final imports = ref.watch(importControllerProvider);
+    final store = ref.watch(catalogStoreProvider);
+    return ListView(
+      padding: const EdgeInsets.all(24),
+      children: [
+        Text('Sources', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 12),
+        for (final s in sources)
+          _SourceCard(
+            source: s,
+            active: s.id == active?.id,
+            status: imports[s.id],
+            counts: {
+              for (final k in ContentKind.values)
+                k: store.count(sourceId: s.id, kind: k),
+            },
+            lastRefresh: store.lastRefresh(s.id, ContentKind.live),
+          ),
+        const SizedBox(height: 12),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: FilledButton.tonalIcon(
+            icon: const Icon(Icons.add),
+            label: const Text('Ajouter une source'),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const AddSourceScreen()),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SourceCard extends ConsumerWidget {
+  const _SourceCard({
+    required this.source,
+    required this.active,
+    required this.status,
+    required this.counts,
+    required this.lastRefresh,
+  });
+
+  final CatalogSource source;
+  final bool active;
+  final ImportStatus? status;
+  final Map<ContentKind, int> counts;
+  final DateTime? lastRefresh;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final running = status?.running ?? false;
+    final summary = [
+      for (final e in counts.entries)
+        if (e.value > 0) '${kindLabel(e.key)} ${e.value}',
+    ].join(' · ');
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: FocusTile(
+        selected: active,
+        onTap: () => ref.read(activeSourceProvider.notifier).select(source.id),
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    source.name,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  Text(
+                    '${source.kind == SourceKind.xtream ? 'Xtream' : 'M3U'}'
+                    ' · ${source.url}',
+                    style: const TextStyle(color: BtfColors.smoke),
+                  ),
+                  const SizedBox(height: 6),
+                  if (running)
+                    Text(
+                      status!.kind == null
+                          ? 'Mise à jour : catégories…'
+                          : 'Mise à jour : ${kindLabel(status!.kind!)} '
+                                '${status!.count}…',
+                    )
+                  else ...[
+                    Text(summary.isEmpty ? 'Vide' : summary),
+                    if (lastRefresh != null)
+                      Text(
+                        'Mis à jour le ${_date(lastRefresh!)}',
+                        style: const TextStyle(
+                          color: BtfColors.smoke,
+                          fontSize: 12,
+                        ),
+                      ),
+                  ],
+                  if (status?.error != null)
+                    Text(
+                      status!.error!,
+                      style: const TextStyle(color: Colors.redAccent),
+                    ),
+                ],
+              ),
+            ),
+            if (running)
+              const SizedBox.square(
+                dimension: 24,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            else ...[
+              IconButton(
+                tooltip: 'Mettre à jour',
+                icon: const Icon(Icons.refresh),
+                onPressed: () => ref
+                    .read(importControllerProvider.notifier)
+                    .refresh(source.id),
+              ),
+              IconButton(
+                tooltip: 'Supprimer',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () => _remove(context, ref),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _remove(BuildContext context, WidgetRef ref) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Supprimer « ${source.name} » ?'),
+        content: const Text(
+          'La source, son catalogue et ses identifiants seront retirés de '
+          'cet appareil.',
+        ),
+        actions: [
+          TextButton(
+            autofocus: true,
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Supprimer'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    ref.read(catalogStoreProvider).removeSource(source.id);
+    await ref.read(sourceSecretsProvider).delete(source.id);
+    ref.read(catalogRevisionProvider.notifier).bump();
+  }
+
+  static String _date(DateTime d) {
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${two(d.day)}/${two(d.month)} à ${two(d.hour)}h${two(d.minute)}';
+  }
+}
