@@ -1,0 +1,72 @@
+# Check every push and pull request: format, analysis, tests and a build of
+# each target. Nothing is published here; releases are in release-*.yml.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: "3.50.1"
+
+jobs:
+  check:
+    name: Format, analyze, test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: dart format --output=none --set-exit-if-changed apps packages
+      - run: flutter analyze apps/tv apps/tracker packages/ui
+      - name: Test
+        run: |
+          for dir in apps/tv apps/tracker packages/ui; do
+            (cd "$dir" && flutter test)
+          done
+
+  android:
+    name: Build Android (${{ matrix.app }})
+    needs: check
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        app: [tv, tracker]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - working-directory: apps/${{ matrix.app }}
+        run: flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64
+
+  windows:
+    name: Build Windows (tv)
+    needs: check
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - working-directory: apps/tv
+        run: flutter build windows --release

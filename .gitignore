@@ -1,0 +1,17 @@
+# Dart / Flutter
+.dart_tool/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+*.iml
+.idea/
+.vscode/
+
+# Android signing: never commit
+*.jks
+*.keystore
+key.properties
+
+# Local files
+local.properties
+dist/

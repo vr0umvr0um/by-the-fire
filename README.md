@@ -1,0 +1,83 @@
+# By The Fire
+
+Deux applications Flutter qui partagent le même code de base :
+
+| App | Plateformes | Dossier |
+|---|---|---|
+| **By The Fire TV** : lecteur IPTV (M3U, Xtream Codes) | Windows, Android, Android TV | `apps/tv` |
+| **By The Fire Tracker** : suivi de séries et de films | Android | `apps/tracker` |
+
+Lecteur uniquement : aucun contenu n'est fourni. Le plan complet est dans [PLAN.md](PLAN.md).
+
+## Télécharger
+
+Les fichiers à installer sont dans les [releases](https://github.com/vr0umvr0um/by-the-fire/releases) :
+
+- `ByTheFireTV-<version>-windows-setup.exe` : installateur Windows.
+- `ByTheFireTV-<version>-windows-portable.zip` : version Windows sans installation.
+- `ByTheFireTV-<version>-android-arm64-v8a.apk` : téléphones et TV récents.
+- `ByTheFireTV-<version>-android-armeabi-v7a.apk` : box TV et appareils plus anciens.
+- `ByTheFireTracker-<version>-android-*.apk` : app de suivi.
+
+## Structure
+
+```
+apps/tv/          By The Fire TV
+apps/tracker/     By The Fire Tracker
+packages/ui/      thème et composants partagés
+installer/        script de l'installateur Windows (Inno Setup)
+.github/workflows/
+  ci.yml               contrôle à chaque push et pull request
+  release-tv.yml       release de By The Fire TV (tag tv-vX.Y.Z)
+  release-tracker.yml  release de By The Fire Tracker (tag tracker-vX.Y.Z)
+  build-android.yml    construction Android partagée par les deux releases
+```
+
+Le dépôt est un *pub workspace* : un seul `flutter pub get` à la racine suffit.
+
+## Construction
+
+Toutes les constructions passent par GitHub Actions ; rien n'est compilé à la main pour une release.
+
+- **Chaque push sur `main` et chaque pull request** : format, analyse, tests, puis compilation Android et Windows de contrôle.
+- **Release** : pousser un tag.
+
+  ```powershell
+  git tag tv-v0.1.0
+  git push origin tv-v0.1.0
+  ```
+
+  Le numéro de version vient du tag. Une version avec un suffixe (`tv-v0.2.0-beta.1`) est publiée en préversion.
+
+Vérifications locales (Flutter 3.50.1) :
+
+```powershell
+flutter pub get
+flutter analyze apps/tv apps/tracker packages/ui
+```
+
+## Signature Android
+
+Les APK de release sont signés avec une clé qui n'est **jamais** dans le dépôt. La release échoue tant que les trois secrets ci-dessous sont absents.
+
+1. Créer la clé (une seule fois, à conserver précieusement : sans elle, les mises à jour ne s'installent plus par-dessus l'ancienne version) :
+
+   ```powershell
+   keytool -genkeypair -v -keystore "$HOME\bythefire-release.jks" -storetype PKCS12 -keyalg RSA -keysize 4096 -validity 10000 -alias bythefire
+   ```
+
+2. Enregistrer les secrets GitHub :
+
+   ```powershell
+   gh secret set ANDROID_KEYSTORE_BASE64 --repo vr0umvr0um/by-the-fire --body ([Convert]::ToBase64String([IO.File]::ReadAllBytes("$HOME\bythefire-release.jks")))
+   ```
+
+   ```powershell
+   gh secret set ANDROID_KEY_ALIAS --repo vr0umvr0um/by-the-fire --body bythefire
+   ```
+
+   ```powershell
+   gh secret set ANDROID_KEYSTORE_PASSWORD --repo vr0umvr0um/by-the-fire
+   ```
+
+   La dernière commande demande le mot de passe de façon interactive.

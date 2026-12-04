@@ -1,0 +1,86 @@
+# Reusable: build signed release APKs (arm64 + armv7) for one app and upload
+# them as a workflow artifact. Called by release-tv.yml and release-tracker.yml.
+name: Build Android (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      app:
+        description: "Folder under apps/ (tv or tracker)"
+        required: true
+        type: string
+      file_prefix:
+        description: "Prefix of the published file names"
+        required: true
+        type: string
+      version:
+        required: true
+        type: string
+    secrets:
+      ANDROID_KEYSTORE_BASE64:
+        required: false
+      ANDROID_KEYSTORE_PASSWORD:
+        required: false
+      ANDROID_KEY_ALIAS:
+        required: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.1"
+          channel: stable
+          cache: true
+
+      - name: Set up release signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ]; then
+            echo "::error::Android signing secrets are missing (see README, 'Signature Android')."
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+          {
+            echo "storeFile=$RUNNER_TEMP/release.jks"
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEYSTORE_PASSWORD"
+          } > "apps/${{ inputs.app }}/android/key.properties"
+
+      - run: flutter pub get
+      - name: Build APKs
+        working-directory: apps/${{ inputs.app }}
+        run: >
+          flutter build apk --release --split-per-abi
+          --target-platform android-arm,android-arm64
+          --build-name "${{ inputs.version }}"
+          --build-number "${{ github.run_number }}"
+
+      - name: Rename APKs
+        run: |
+          mkdir -p dist
+          out="apps/${{ inputs.app }}/build/app/outputs/flutter-apk"
+          for abi in arm64-v8a armeabi-v7a; do
+            cp "$out/app-$abi-release.apk" "dist/${{ inputs.file_prefix }}-${{ inputs.version }}-android-$abi.apk"
+          done
+          ls -l dist
+
+      - name: Remove signing files
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks" "apps/${{ inputs.app }}/android/key.properties"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-${{ inputs.app }}
+          path: dist/*.apk
+          if-no-files-found: error

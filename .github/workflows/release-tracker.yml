@@ -1,0 +1,56 @@
+# Release By The Fire Tracker when a tag like tracker-v1.2.0 is pushed.
+# Publishes: Android APKs (arm64, armv7).
+name: Release Tracker
+
+on:
+  push:
+    tags: ["tracker-v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  meta:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - id: v
+        run: |
+          version="${GITHUB_REF_NAME#tracker-v}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME is not tracker-vX.Y.Z"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  android:
+    needs: meta
+    uses: ./.github/workflows/build-android.yml
+    with:
+      app: tracker
+      file_prefix: ByTheFireTracker
+      version: ${{ needs.meta.outputs.version }}
+    secrets: inherit
+
+  release:
+    needs: [meta, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          previous=$(git tag --list 'tracker-v*' --sort=-v:refname | grep -vx "$GITHUB_REF_NAME" | head -n 1 || true)
+          args=(--title "By The Fire Tracker $VERSION" --generate-notes --verify-tag)
+          [ -n "$previous" ] && args+=(--notes-start-tag "$previous")
+          [[ "$VERSION" == *-* ]] && args+=(--prerelease)
+          gh release create "$GITHUB_REF_NAME" "${args[@]}" dist/*

@@ -1,0 +1,10 @@
+name: by_the_fire_workspace
+publish_to: 'none'
+
+environment:
+  sdk: ^3.14.0
+
+workspace:
+  - apps/tv
+  - apps/tracker
+  - packages/ui

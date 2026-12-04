@@ -1,0 +1,105 @@
+# Release By The Fire TV when a tag like tv-v1.2.0 is pushed.
+# Publishes: Android APKs (arm64, armv7), Windows installer and portable zip.
+name: Release TV
+
+on:
+  push:
+    tags: ["tv-v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  meta:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - id: v
+        run: |
+          version="${GITHUB_REF_NAME#tv-v}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME is not tv-vX.Y.Z"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  android:
+    needs: meta
+    uses: ./.github/workflows/build-android.yml
+    with:
+      app: tv
+      file_prefix: ByTheFireTV
+      version: ${{ needs.meta.outputs.version }}
+    secrets: inherit
+
+  windows:
+    needs: meta
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.1"
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Build
+        working-directory: apps/tv
+        run: flutter build windows --release --build-name "$env:VERSION" --build-number "${{ github.run_number }}"
+
+      - name: Bundle the Visual C++ runtime
+        shell: pwsh
+        run: |
+          $release = "apps/tv/build/windows/x64/runner/Release"
+          foreach ($dll in "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll") {
+            Copy-Item "C:\Windows\System32\$dll" $release
+          }
+
+      - name: Portable zip
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Compress-Archive -Path "apps/tv/build/windows/x64/runner/Release/*" -DestinationPath "dist/ByTheFireTV-$env:VERSION-windows-portable.zip"
+
+      - name: Installer
+        shell: pwsh
+        run: |
+          $iscc = Get-ChildItem "C:\Program Files*\Inno Setup*\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress | Out-Null
+            $iscc = Get-ChildItem "C:\Program Files*\Inno Setup*\ISCC.exe" | Select-Object -First 1
+          }
+          & $iscc.FullName "/DAppVersion=$env:VERSION" "/DSourceDir=$PWD\apps\tv\build\windows\x64\runner\Release" "/DOutputDir=$PWD\dist" installer\windows\tv.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-tv
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    needs: [meta, android, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          previous=$(git tag --list 'tv-v*' --sort=-v:refname | grep -vx "$GITHUB_REF_NAME" | head -n 1 || true)
+          args=(--title "By The Fire TV $VERSION" --generate-notes --verify-tag)
+          [ -n "$previous" ] && args+=(--notes-start-tag "$previous")
+          [[ "$VERSION" == *-* ]] && args+=(--prerelease)
+          gh release create "$GITHUB_REF_NAME" "${args[@]}" dist/*
