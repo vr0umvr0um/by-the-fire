@@ -27,12 +27,13 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: dart format --output=none --set-exit-if-changed apps packages
-      - run: flutter analyze apps/tv apps/tracker packages/ui
+      - run: flutter analyze apps/tv apps/tracker packages/ui packages/catalog
       - name: Test
         run: |
           for dir in apps/tv apps/tracker packages/ui; do
             (cd "$dir" && flutter test)
           done
+          (cd packages/catalog && dart test --reporter expanded)
 
   android:
     name: Build Android (${{ matrix.app }})

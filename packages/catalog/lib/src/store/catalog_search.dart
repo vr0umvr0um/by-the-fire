@@ -1,0 +1,169 @@
+import '../model.dart';
+import '../parsing/language_table.dart';
+import '../parsing/normalize.dart';
+import 'catalog_store.dart';
+
+/// One playable version of a search result (a language, a quality…).
+class SearchVersion {
+  const SearchVersion({
+    required this.itemId,
+    required this.sourceId,
+    required this.rawName,
+    required this.audio,
+    required this.subtitles,
+    required this.quality,
+    this.categoryName,
+  });
+
+  final int itemId;
+  final int sourceId;
+  final String rawName;
+  final Set<String> audio;
+  final Set<String> subtitles;
+  final Set<String> quality;
+  final String? categoryName;
+}
+
+/// One work (film, series, channel), with all its versions grouped together
+/// whatever the category or platform they come from.
+class SearchResult {
+  SearchResult({
+    required this.groupKey,
+    required this.kind,
+    required this.title,
+    this.year,
+    this.logo,
+  });
+
+  final String groupKey;
+  final ContentKind kind;
+  final String title;
+  final int? year;
+  String? logo;
+  final versions = <SearchVersion>[];
+
+  /// Every audio language available across versions.
+  Set<String> get languages => {for (final v in versions) ...v.audio};
+
+  /// Every subtitle language available across versions.
+  Set<String> get subtitleLanguages => {
+    for (final v in versions) ...v.subtitles,
+  };
+
+  bool hasAnyLanguage(Set<String> wanted) => versions.any(
+    (v) =>
+        v.audio.any(wanted.contains) ||
+        v.subtitles.any(wanted.contains) ||
+        v.audio.contains(multiLanguage),
+  );
+
+  @override
+  String toString() =>
+      '$title${year == null ? '' : ' ($year)'} [${kind.name}] '
+      'audio=${languages.join(',')} subs=${subtitleLanguages.join(',')} '
+      'versions=${versions.length}';
+}
+
+extension CatalogSearch on CatalogStore {
+  /// Searches titles in every source and category. Results are grouped by
+  /// work; [languages] keeps only works available in one of them (MULTI
+  /// versions always match); [preferredLanguages] come first.
+  List<SearchResult> search(
+    String query, {
+    Set<ContentKind>? kinds,
+    Set<String>? languages,
+    List<String> preferredLanguages = const [],
+    int limit = 50,
+  }) {
+    final words = foldDiacritics(query)
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty)
+        .toList();
+    if (words.isEmpty) return [];
+
+    final kindFilter = kinds == null || kinds.isEmpty
+        ? ''
+        : ' AND i.kind IN (${List.filled(kinds.length, '?').join(',')})';
+    final kindArgs = [for (final k in kinds ?? <ContentKind>{}) k.name];
+    const columns = '''
+      i.id, i.source_id, i.kind, i.raw_name, i.title, i.year, i.audio,
+      i.subtitles, i.quality, i.logo, i.group_key, c.name AS category_name
+    ''';
+    const join = '''
+      LEFT JOIN categories c ON c.source_id = i.source_id AND c.kind = i.kind
+        AND c.external_id = i.category_external_id
+    ''';
+
+    // The trigram index needs at least 3 characters per word; shorter words
+    // are checked afterwards on the title.
+    final long = words.where((w) => w.length >= 3).toList();
+    final short = words.where((w) => w.length < 3).toList();
+    final rowLimit = limit * 40;
+    final rows = long.isNotEmpty
+        ? db.select(
+            'SELECT $columns FROM items_fts f JOIN items i ON i.id = f.rowid '
+            '$join WHERE items_fts MATCH ?$kindFilter '
+            'ORDER BY f.rank LIMIT $rowLimit',
+            [
+              long.map((w) => '"${w.replaceAll('"', '""')}"').join(' AND '),
+              ...kindArgs,
+            ],
+          )
+        : db.select(
+            'SELECT $columns FROM items i $join '
+            'WHERE i.title LIKE ? ESCAPE \'\\\'$kindFilter '
+            'ORDER BY length(i.title) LIMIT $rowLimit',
+            ['${_escapeLike(query.trim())}%', ...kindArgs],
+          );
+
+    final groups = <String, SearchResult>{};
+    for (final r in rows) {
+      final title = r['title'] as String;
+      if (short.isNotEmpty) {
+        final folded = foldDiacritics(title);
+        if (!short.every(folded.contains)) continue;
+      }
+      final key = r['group_key'] as String;
+      final result = groups.putIfAbsent(
+        key,
+        () => SearchResult(
+          groupKey: key,
+          kind: ContentKind.byName(r['kind'] as String),
+          title: title,
+          year: r['year'] as int?,
+        ),
+      );
+      result.logo ??= r['logo'] as String?;
+      result.versions.add(
+        SearchVersion(
+          itemId: r['id'] as int,
+          sourceId: r['source_id'] as int,
+          rawName: r['raw_name'] as String,
+          audio: _split(r['audio'] as String),
+          subtitles: _split(r['subtitles'] as String),
+          quality: _split(r['quality'] as String),
+          categoryName: r['category_name'] as String?,
+        ),
+      );
+    }
+
+    var results = groups.values.toList();
+    if (languages != null && languages.isNotEmpty) {
+      results = results.where((g) => g.hasAnyLanguage(languages)).toList();
+    }
+    if (preferredLanguages.isNotEmpty) {
+      final preferred = preferredLanguages.toSet();
+      // Stable sort: relevance order is kept inside each half.
+      final first = results.where((g) => g.hasAnyLanguage(preferred));
+      final rest = results.where((g) => !g.hasAnyLanguage(preferred));
+      results = [...first, ...rest];
+    }
+    return results.take(limit).toList();
+  }
+
+  static Set<String> _split(String s) =>
+      s.isEmpty ? const {} : s.split(',').toSet();
+
+  static String _escapeLike(String s) =>
+      s.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_');
+}

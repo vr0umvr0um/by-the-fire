@@ -15,3 +15,7 @@ key.properties
 # Local files
 local.properties
 dist/
+
+# Local benchmark: credentials, catalog and report of your playlist
+.bench/
+*.local.json

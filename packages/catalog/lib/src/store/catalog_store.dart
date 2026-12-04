@@ -1,0 +1,178 @@
+import 'package:sqlite3/sqlite3.dart';
+
+import '../model.dart';
+
+/// Local catalog database (SQLite). One file per device; it can always be
+/// rebuilt from the providers, so it is never synchronised.
+///
+/// The connection is synchronous: in the apps, imports run in a background
+/// isolate with their own connection (WAL mode lets the UI read meanwhile).
+class CatalogStore {
+  CatalogStore._(this.db) {
+    _configure();
+    _migrate();
+  }
+
+  /// Opens (or creates) the catalog at [path].
+  factory CatalogStore.open(String path) => CatalogStore._(sqlite3.open(path));
+
+  /// In-memory catalog, for tests.
+  factory CatalogStore.inMemory() => CatalogStore._(sqlite3.openInMemory());
+
+  final Database db;
+
+  static const schemaVersion = 1;
+
+  void _configure() {
+    db.execute('PRAGMA journal_mode = WAL');
+    db.execute('PRAGMA synchronous = NORMAL');
+    db.execute('PRAGMA foreign_keys = ON');
+    db.execute('PRAGMA temp_store = MEMORY');
+    db.execute('PRAGMA cache_size = -32000'); // 32 MB
+  }
+
+  void _migrate() {
+    final version = db.select('PRAGMA user_version').first.columnAt(0) as int;
+    if (version >= schemaVersion) return;
+    db.execute('BEGIN');
+    try {
+      db.execute('''
+        CREATE TABLE IF NOT EXISTS sources (
+          id INTEGER PRIMARY KEY,
+          kind TEXT NOT NULL,
+          name TEXT NOT NULL,
+          url TEXT NOT NULL,
+          created_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS refreshes (
+          source_id INTEGER NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+          kind TEXT NOT NULL,
+          refreshed_at INTEGER NOT NULL,
+          item_count INTEGER NOT NULL,
+          PRIMARY KEY (source_id, kind)
+        );
+        CREATE TABLE IF NOT EXISTS categories (
+          id INTEGER PRIMARY KEY,
+          source_id INTEGER NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+          kind TEXT NOT NULL,
+          external_id TEXT NOT NULL,
+          name TEXT NOT NULL,
+          position INTEGER NOT NULL,
+          languages TEXT NOT NULL DEFAULT '',
+          UNIQUE (source_id, kind, external_id)
+        );
+        CREATE TABLE IF NOT EXISTS items (
+          id INTEGER PRIMARY KEY,
+          source_id INTEGER NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+          kind TEXT NOT NULL,
+          external_id TEXT NOT NULL,
+          category_external_id TEXT,
+          raw_name TEXT NOT NULL,
+          title TEXT NOT NULL,
+          year INTEGER,
+          season INTEGER,
+          episode INTEGER,
+          audio TEXT NOT NULL DEFAULT '',
+          subtitles TEXT NOT NULL DEFAULT '',
+          quality TEXT NOT NULL DEFAULT '',
+          platform TEXT,
+          language_source TEXT NOT NULL,
+          logo TEXT,
+          container TEXT,
+          url TEXT,
+          epg_id TEXT,
+          tmdb_id INTEGER,
+          rating REAL,
+          added_at INTEGER,
+          position INTEGER NOT NULL,
+          group_key TEXT NOT NULL,
+          hash INTEGER NOT NULL,
+          UNIQUE (source_id, kind, external_id)
+        );
+        CREATE INDEX IF NOT EXISTS items_browse
+          ON items (source_id, kind, category_external_id, position);
+        CREATE INDEX IF NOT EXISTS items_group ON items (group_key);
+        CREATE VIRTUAL TABLE IF NOT EXISTS items_fts USING fts5 (
+          title,
+          content = '',
+          contentless_delete = 1,
+          tokenize = 'trigram remove_diacritics 1'
+        );
+      ''');
+      db.execute('PRAGMA user_version = $schemaVersion');
+      db.execute('COMMIT');
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
+  /// Adds a source and returns its id.
+  int addSource({
+    required SourceKind kind,
+    required String name,
+    required String url,
+  }) {
+    db.execute(
+      'INSERT INTO sources (kind, name, url, created_at) VALUES (?, ?, ?, ?)',
+      [kind.name, name, url, DateTime.now().millisecondsSinceEpoch],
+    );
+    return db.lastInsertRowId;
+  }
+
+  List<CatalogSource> sources() => [
+    for (final r in db.select('SELECT * FROM sources ORDER BY id'))
+      CatalogSource(
+        id: r['id'] as int,
+        kind: SourceKind.values.byName(r['kind'] as String),
+        name: r['name'] as String,
+        url: r['url'] as String,
+      ),
+  ];
+
+  /// Removes a source and everything imported from it.
+  void removeSource(int sourceId) {
+    db.execute('BEGIN');
+    try {
+      db.execute(
+        'DELETE FROM items_fts WHERE rowid IN '
+        '(SELECT id FROM items WHERE source_id = ?)',
+        [sourceId],
+      );
+      db.execute('DELETE FROM sources WHERE id = ?', [sourceId]);
+      db.execute('COMMIT');
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
+  /// When [kind] was last refreshed for [sourceId], or null.
+  DateTime? lastRefresh(int sourceId, ContentKind kind) {
+    final rows = db.select(
+      'SELECT refreshed_at FROM refreshes WHERE source_id = ? AND kind = ?',
+      [sourceId, kind.name],
+    );
+    if (rows.isEmpty) return null;
+    return DateTime.fromMillisecondsSinceEpoch(rows.first.columnAt(0) as int);
+  }
+
+  int count({int? sourceId, ContentKind? kind}) {
+    final where = <String>[];
+    final args = <Object>[];
+    if (sourceId != null) {
+      where.add('source_id = ?');
+      args.add(sourceId);
+    }
+    if (kind != null) {
+      where.add('kind = ?');
+      args.add(kind.name);
+    }
+    final sql =
+        'SELECT COUNT(*) FROM items'
+        '${where.isEmpty ? '' : ' WHERE ${where.join(' AND ')}'}';
+    return db.select(sql, args).first.columnAt(0) as int;
+  }
+
+  void close() => db.close();
+}

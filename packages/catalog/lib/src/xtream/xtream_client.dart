@@ -1,0 +1,245 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import '../model.dart';
+import 'json_array_splitter.dart';
+
+/// Xtream Codes account. The password is only used to build requests; it is
+/// never written to the catalog database.
+class XtreamCredentials {
+  XtreamCredentials({
+    required String server,
+    required this.username,
+    required this.password,
+  }) : server = normalizeServer(server);
+
+  /// Reads an Xtream M3U link such as
+  /// `http://host:8080/get.php?username=u&password=p&type=m3u_plus`.
+  static XtreamCredentials? fromM3uLink(String link) {
+    final uri = Uri.tryParse(link.trim());
+    final user = uri?.queryParameters['username'];
+    final pass = uri?.queryParameters['password'];
+    if (uri == null || user == null || pass == null) return null;
+    return XtreamCredentials(
+      server: uri.replace(query: '').toString(),
+      username: user,
+      password: pass,
+    );
+  }
+
+  /// Base URL without trailing slash nor `player_api.php` / `get.php`.
+  final Uri server;
+  final String username;
+  final String password;
+
+  static Uri normalizeServer(String input) {
+    var text = input.trim();
+    if (!text.contains('://')) text = 'http://$text';
+    var uri = Uri.parse(text).replace(query: '', fragment: '');
+    final segments = [...uri.pathSegments.where((s) => s.isNotEmpty)];
+    if (segments.isNotEmpty &&
+        (segments.last == 'player_api.php' || segments.last == 'get.php')) {
+      segments.removeLast();
+    }
+    uri = uri.replace(pathSegments: segments);
+    final s = uri.toString().replaceAll(RegExp(r'[?#]+$'), '');
+    return Uri.parse(s.endsWith('/') ? s.substring(0, s.length - 1) : s);
+  }
+}
+
+/// Error returned by an Xtream server.
+class XtreamException implements Exception {
+  XtreamException(this.message, {this.statusCode});
+  final String message;
+  final int? statusCode;
+
+  bool get isAuthError => statusCode == 401 || statusCode == 403;
+
+  @override
+  String toString() => 'XtreamException(${statusCode ?? '-'}): $message';
+}
+
+/// Raw Xtream entry: its decoded JSON and the bytes it came from (used to
+/// detect changes between two refreshes).
+class RawEntry {
+  RawEntry(this.bytes) : json = _decode(bytes);
+  final Uint8List bytes;
+  final Map<String, Object?> json;
+
+  static Map<String, Object?> _decode(Uint8List bytes) =>
+      (jsonDecode(utf8.decode(bytes, allowMalformed: true)) as Map)
+          .cast<String, Object?>();
+}
+
+/// Minimal Xtream Codes API client, built for very large playlists: lists are
+/// streamed entry by entry instead of being decoded in one block.
+class XtreamClient {
+  XtreamClient(
+    this.credentials, {
+    HttpClient? httpClient,
+    this.retries = 3,
+    this.userAgent = 'ByTheFire/0.1',
+  }) : _http = httpClient ?? _defaultClient();
+
+  final XtreamCredentials credentials;
+  final int retries;
+  final String userAgent;
+  final HttpClient _http;
+
+  static HttpClient _defaultClient() => HttpClient()
+    ..connectionTimeout = const Duration(seconds: 15)
+    ..idleTimeout = const Duration(seconds: 30)
+    ..autoUncompress = true;
+
+  Uri _api([String? action]) => credentials.server.replace(
+    pathSegments: [...credentials.server.pathSegments, 'player_api.php'],
+    queryParameters: {
+      'username': credentials.username,
+      'password': credentials.password,
+      'action': ?action,
+    },
+  );
+
+  static String _action(ContentKind kind, {required bool categories}) =>
+      switch ((kind, categories)) {
+        (ContentKind.live, true) => 'get_live_categories',
+        (ContentKind.movie, true) => 'get_vod_categories',
+        (ContentKind.series, true) => 'get_series_categories',
+        (ContentKind.live, false) => 'get_live_streams',
+        (ContentKind.movie, false) => 'get_vod_streams',
+        (ContentKind.series, false) => 'get_series',
+        (ContentKind.episode, _) => throw ArgumentError(
+          'Xtream lists have no episode kind',
+        ),
+      };
+
+  /// Account and server information (`user_info`, `server_info`).
+  Future<Map<String, Object?>> accountInfo() async {
+    final body = await _withRetry(() async {
+      final response = await _get(_api());
+      return utf8.decode(await _readAll(response), allowMalformed: true);
+    });
+    final decoded = jsonDecode(body);
+    if (decoded is! Map) throw XtreamException('Unexpected account response');
+    final info = decoded.cast<String, Object?>();
+    final user = info['user_info'];
+    if (user is Map && (user['auth'] == 0 || user['auth'] == '0')) {
+      throw XtreamException('Authentication refused', statusCode: 401);
+    }
+    return info;
+  }
+
+  /// Categories of [kind] (small lists, decoded at once).
+  Future<List<Map<String, Object?>>> categories(ContentKind kind) =>
+      _withRetry(() async {
+        final out = <Map<String, Object?>>[];
+        await for (final e in _entries(_action(kind, categories: true))) {
+          out.add(e.json);
+        }
+        return out;
+      });
+
+  /// Entries of [kind], streamed one by one. Retried only if the failure
+  /// happens before the first entry; a failure later is reported to the
+  /// caller, which keeps its previous data.
+  Stream<RawEntry> entries(ContentKind kind) async* {
+    final action = _action(kind, categories: false);
+    var attempt = 0;
+    while (true) {
+      var emitted = false;
+      try {
+        await for (final e in _entries(action)) {
+          emitted = true;
+          yield e;
+        }
+        return;
+      } catch (e) {
+        attempt++;
+        if (emitted || attempt > retries || !_isRetryable(e)) rethrow;
+        await Future<void>.delayed(_backoff(attempt));
+      }
+    }
+  }
+
+  Stream<RawEntry> _entries(String action) async* {
+    final response = await _get(_api(action));
+    await for (final bytes in splitJsonArrayObjects(response)) {
+      yield RawEntry(bytes);
+    }
+  }
+
+  /// Playback URL of a live channel, movie or episode.
+  Uri streamUrl(ContentKind kind, String id, {String? container}) {
+    final segment = switch (kind) {
+      ContentKind.live => 'live',
+      ContentKind.movie => 'movie',
+      ContentKind.series || ContentKind.episode => 'series',
+    };
+    final ext = container ?? (kind == ContentKind.live ? 'ts' : 'mp4');
+    return credentials.server.replace(
+      pathSegments: [
+        ...credentials.server.pathSegments,
+        segment,
+        credentials.username,
+        credentials.password,
+        '$id.$ext',
+      ],
+    );
+  }
+
+  Future<HttpClientResponse> _get(Uri uri) async {
+    final request = await _http.getUrl(uri);
+    request.headers.set(HttpHeaders.userAgentHeader, userAgent);
+    request.headers.set(HttpHeaders.acceptEncodingHeader, 'gzip');
+    final response = await request.close();
+    if (response.statusCode != 200) {
+      await response.drain<void>();
+      throw XtreamException(
+        'HTTP ${response.statusCode} for ${_redact(uri)}',
+        statusCode: response.statusCode,
+      );
+    }
+    return response;
+  }
+
+  static Future<Uint8List> _readAll(Stream<List<int>> s) async {
+    final b = BytesBuilder(copy: false);
+    await for (final chunk in s) {
+      b.add(chunk);
+    }
+    return b.takeBytes();
+  }
+
+  Future<T> _withRetry<T>(Future<T> Function() run) async {
+    var attempt = 0;
+    while (true) {
+      try {
+        return await run();
+      } catch (e) {
+        attempt++;
+        if (attempt > retries || !_isRetryable(e)) rethrow;
+        await Future<void>.delayed(_backoff(attempt));
+      }
+    }
+  }
+
+  static bool _isRetryable(Object e) => switch (e) {
+    XtreamException(:final statusCode) =>
+      statusCode == null || statusCode == 429 || statusCode >= 500,
+    SocketException() || HttpException() || TimeoutException() => true,
+    _ => false,
+  };
+
+  static Duration _backoff(int attempt) =>
+      Duration(milliseconds: 500 * (1 << (attempt - 1)));
+
+  /// URL with the password hidden, for logs and error messages.
+  String _redact(Uri uri) => uri
+      .toString()
+      .replaceAll(credentials.password, '***')
+      .replaceAll(Uri.encodeQueryComponent(credentials.password), '***');
+
+  void close() => _http.close(force: true);
+}

@@ -8,3 +8,4 @@ workspace:
   - apps/tv
   - apps/tracker
   - packages/ui
+  - packages/catalog

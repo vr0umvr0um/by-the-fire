@@ -25,6 +25,7 @@ Les fichiers à installer sont dans les [releases](https://github.com/vr0umvr0um
 apps/tv/          By The Fire TV
 apps/tracker/     By The Fire Tracker
 packages/ui/      thème et composants partagés
+packages/catalog/ catalogue IPTV : import Xtream et M3U, langues, base SQLite, recherche
 installer/        script de l'installateur Windows (Inno Setup)
 .github/workflows/
   ci.yml               contrôle à chaque push et pull request
@@ -55,6 +56,29 @@ Vérifications locales (Flutter 3.50.1) :
 flutter pub get
 flutter analyze apps/tv apps/tracker packages/ui
 ```
+
+## Banc d'essai du catalogue
+
+Mesure l'import d'une vraie playlist : temps avant l'affichage des catégories, import complet, rafraîchissement, recherche, et rapport des titres dont la langue n'est pas reconnue.
+
+1. Créer `.bench/config.json` (le dossier `.bench/` est ignoré par git ; il ne quitte jamais le PC) :
+
+   ```json
+   {
+     "xtream": { "server": "http://hote:port", "username": "…", "password": "…" },
+     "queries": ["inception", "lupin"]
+   }
+   ```
+
+   Variantes : `"xtream_link": "http://hote:port/get.php?username=…&password=…&type=m3u_plus"` ou `"m3u": "C:/chemin/liste.m3u"`. Des règles de langue en plus : `"custom_tags": {"TRK": "tr"}`.
+
+2. Lancer depuis la racine du dépôt :
+
+   ```powershell
+   dart run packages/catalog/bin/bench.dart
+   ```
+
+3. Lire `.bench/report.md`.
 
 ## Signature Android
 

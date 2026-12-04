@@ -1,0 +1,17 @@
+/// IPTV catalog for By The Fire: Xtream and M3U import, title and language
+/// parsing, local SQLite store and search.
+library;
+
+export 'src/import/import_report.dart';
+export 'src/import/import_writer.dart' show KindImportStats;
+export 'src/import/m3u_importer.dart';
+export 'src/import/xtream_importer.dart';
+export 'src/m3u/m3u_parser.dart';
+export 'src/model.dart';
+export 'src/parsing/language_table.dart' show multiLanguage;
+export 'src/parsing/normalize.dart';
+export 'src/parsing/title_parser.dart';
+export 'src/store/catalog_search.dart';
+export 'src/store/catalog_store.dart';
+export 'src/xtream/json_array_splitter.dart';
+export 'src/xtream/xtream_client.dart';

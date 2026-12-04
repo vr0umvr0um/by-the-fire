@@ -1,0 +1,16 @@
+name: btf_catalog
+description: IPTV catalog for By The Fire - Xtream and M3U import, title and language parsing, local SQLite store and search.
+publish_to: 'none'
+version: 0.1.0
+resolution: workspace
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  path: ^1.9.1
+  sqlite3: ^3.9.2
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.6

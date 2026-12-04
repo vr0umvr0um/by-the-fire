@@ -1,0 +1,216 @@
+import 'package:btf_catalog/btf_catalog.dart';
+import 'package:test/test.dart';
+
+void main() {
+  final parser = TitleParser(currentYear: 2026);
+
+  ParsedTitle p(String name, {String? category}) =>
+      parser.parse(name, category: category);
+
+  group('language prefixes', () {
+    final cases = <String, (String, Set<String>)>{
+      'FR - Le Comte de Monte-Cristo': ('Le Comte de Monte-Cristo', {'fr'}),
+      'FR: TF1': ('TF1', {'fr'}),
+      '|FR| Les Bronzés': ('Les Bronzés', {'fr'}),
+      '[EN] The Matrix': ('The Matrix', {'en'}),
+      'DE | Dark': ('Dark', {'de'}),
+      'AR - مسلسل': ('مسلسل', {'ar'}),
+      'TR: Diriliş Ertuğrul': ('Diriliş Ertuğrul', {'tr'}),
+      '4K-FR - Dune': ('Dune', {'fr'}),
+      'FR - EN - Inception': ('Inception', {'fr', 'en'}),
+      'FR/EN | Inception': ('Inception', {'fr', 'en'}),
+      'ES • La Casa de Papel': ('La Casa de Papel', {'es'}),
+      'ITALIAN: Gomorra': ('Gomorra', {'it'}),
+    };
+    cases.forEach((raw, expected) {
+      test(raw, () {
+        final r = p(raw);
+        expect(r.title, expected.$1);
+        expect(r.audio, expected.$2);
+        expect(r.languageSource, LanguageSource.title);
+      });
+    });
+  });
+
+  group('release tags', () {
+    test('VOSTFR means French subtitles', () {
+      final r = p('Squid Game VOSTFR');
+      expect(r.title, 'Squid Game');
+      expect(r.subtitles, {'fr'});
+      expect(r.audio, isEmpty);
+    });
+
+    test('MULTI in brackets', () {
+      final r = p('Avatar [MULTI]');
+      expect(r.title, 'Avatar');
+      expect(r.audio, {multiLanguage});
+    });
+
+    test('VF, year and quality at the end', () {
+      final r = p('Intouchables 2011 VF FHD');
+      expect(r.title, 'Intouchables');
+      expect(r.year, 2011);
+      expect(r.audio, {'fr'});
+      expect(r.quality, {'FHD'});
+    });
+
+    test('year in parentheses', () {
+      final r = p('FR - Amélie (2001)');
+      expect(r.title, 'Amélie');
+      expect(r.year, 2001);
+    });
+
+    test('H.265 and HDR', () {
+      final r = p('Oppenheimer (2023) [4K HDR H.265]');
+      expect(r.title, 'Oppenheimer');
+      expect(r.quality, {'4K', 'HDR', 'HEVC'});
+    });
+
+    test('VO without language', () {
+      final r = p('Parasite (VO)');
+      expect(r.title, 'Parasite');
+      expect(r.original, isTrue);
+      expect(r.hasLanguage, isFalse);
+    });
+  });
+
+  group('platforms', () {
+    test('platform prefix is removed and kept', () {
+      final r = p('NETFLIX - FR - The Crown');
+      expect(r.title, 'The Crown');
+      expect(r.platform, 'NETFLIX');
+      expect(r.audio, {'fr'});
+    });
+  });
+
+  group('flags', () {
+    test('flag emoji gives the language', () {
+      final r = p('🇫🇷 Lupin');
+      expect(r.title, 'Lupin');
+      expect(r.audio, {'fr'});
+    });
+
+    test('Argentina flag is Spanish, not Arabic', () {
+      expect(p('🇦🇷 Relatos Salvajes').audio, {'es'});
+    });
+  });
+
+  group('episodes', () {
+    test('SxxEyy is extracted', () {
+      final r = p('FR - Lupin S02E05');
+      expect(r.title, 'Lupin');
+      expect(r.season, 2);
+      expect(r.episode, 5);
+      expect(r.audio, {'fr'});
+    });
+
+    test('S01 E10 with a space and an episode title', () {
+      final r = p('The Office S01 E10 - Hot Girl');
+      expect(r.title, 'The Office');
+      expect(r.season, 1);
+      expect(r.episode, 10);
+    });
+  });
+
+  group('titles that must not be broken', () {
+    final unchanged = [
+      'It',
+      'It Chapter Two',
+      'Spider-Man: No Way Home',
+      'Mission: Impossible',
+      'The Italian Job',
+      'Star Wars: A New Hope',
+      'Blade Runner 2049',
+      'Love Actually',
+    ];
+    for (final title in unchanged) {
+      test(title, () => expect(p(title).title, title));
+    }
+
+    test('a number title keeps its number', () {
+      final r = p('1917 (2019)');
+      expect(r.title, '1917');
+      expect(r.year, 2019);
+    });
+
+    test('an all-caps title keeps a language word', () {
+      expect(p('THE ITALIAN').title, 'THE ITALIAN');
+    });
+
+    test('a title made only of a tag is kept', () {
+      expect(p('MULTI').title, 'MULTI');
+    });
+  });
+
+  group('category fallback', () {
+    test('language from "FR | FILMS"', () {
+      final r = p('Le Dîner de cons', category: 'FR | FILMS');
+      expect(r.audio, {'fr'});
+      expect(r.languageSource, LanguageSource.category);
+    });
+
+    test('language word anywhere in the category', () {
+      expect(parser.languagesOfCategory('NETFLIX ARABIC SERIES'), {'ar'});
+    });
+
+    test('"IN CINEMA" is not Hindi but "IN | MOVIES" is', () {
+      expect(parser.languagesOfCategory('NOW IN CINEMA'), isEmpty);
+      expect(parser.languagesOfCategory('IN | MOVIES'), {'hi'});
+    });
+
+    test('title tag wins over the category', () {
+      final r = p('EN - Friends', category: 'FR | SERIES');
+      expect(r.audio, {'en'});
+      expect(r.languageSource, LanguageSource.title);
+    });
+  });
+
+  group('script fallback', () {
+    final cases = {
+      'Ирония судьбы': 'ru',
+      'باب الحارة': 'ar',
+      '사랑의 불시착': 'ko',
+      'となりのトトロ': 'ja',
+      '霸王别姬': 'zh',
+      'Ο Θίασος': 'el',
+    };
+    cases.forEach((title, lang) {
+      test(title, () {
+        final r = p(title);
+        expect(r.audio, {lang});
+        expect(r.languageSource, LanguageSource.script);
+      });
+    });
+
+    test('Latin text has no script language', () {
+      expect(p('Matrix').languageSource, LanguageSource.none);
+    });
+  });
+
+  group('custom rules', () {
+    test('user tag is recognised', () {
+      final custom = TitleParser(customTags: {'TRK': 'tr'}, currentYear: 2026);
+      final r = custom.parse('TRK - Kurtlar Vadisi');
+      expect(r.title, 'Kurtlar Vadisi');
+      expect(r.audio, {'tr'});
+    });
+  });
+
+  group('grouping', () {
+    test('accents, case and tags do not split a group', () {
+      final a = p('FR - Amélie (2001)');
+      final b = p('EN | AMELIE (2001) [4K]');
+      expect(
+        groupKeyFor(kind: 'movie', title: a.title, year: a.year),
+        groupKeyFor(kind: 'movie', title: b.title, year: b.year),
+      );
+    });
+
+    test('TMDB id wins over the title', () {
+      expect(
+        groupKeyFor(kind: 'movie', title: 'x', tmdbId: 603),
+        'movie:tmdb:603',
+      );
+    });
+  });
+}
