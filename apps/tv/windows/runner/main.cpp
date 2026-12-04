@@ -17,6 +17,24 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   // plugins.
   ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
 
+  // One window only: launched again, the app brings the open window to the
+  // front instead of opening a second one on the same database.
+  HANDLE single = ::CreateMutexW(nullptr, TRUE,
+                                 L"Local\\ByTheFireTV.SingleInstance");
+  if (single != nullptr && ::GetLastError() == ERROR_ALREADY_EXISTS) {
+    HWND open = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW",
+                              L"By The Fire TV");
+    if (open != nullptr) {
+      if (::IsIconic(open)) ::ShowWindow(open, SW_RESTORE);
+      ::SetForegroundWindow(open);
+      ::CloseHandle(single);
+      return EXIT_SUCCESS;
+    }
+    // No window: the previous instance is closing (an update restarts the
+    // app). Wait for it.
+    ::WaitForSingleObject(single, 10000);
+  }
+
   flutter::DartProject project(L"data");
 
   std::vector<std::string> command_line_arguments =
@@ -39,5 +57,9 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   }
 
   ::CoUninitialize();
+  if (single != nullptr) {
+    ::ReleaseMutex(single);
+    ::CloseHandle(single);
+  }
   return EXIT_SUCCESS;
 }

@@ -287,6 +287,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
       _toggleFullscreen();
     } else if (key == LogicalKeyboardKey.escape && _fullscreen) {
       _toggleFullscreen();
+    } else if (key == LogicalKeyboardKey.escape ||
+        key == LogicalKeyboardKey.backspace ||
+        key == LogicalKeyboardKey.browserBack ||
+        key == LogicalKeyboardKey.goBack) {
+      // Back: Escape on a computer, Back on a remote.
+      Navigator.of(context).maybePop();
     } else if (key == LogicalKeyboardKey.mediaPlayPause ||
         key == LogicalKeyboardKey.space) {
       _player.playOrPause();
@@ -313,74 +319,78 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final mobile = ref.watch(formFactorProvider).isMobile;
+    // Touch and mouse need buttons; the remote has its own keys.
+    final mobile = !ref.watch(formFactorProvider).isTv;
     return Scaffold(
       backgroundColor: Colors.black,
       body: Focus(
         autofocus: true,
         onKeyEvent: _onKey,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: _toggleOverlay,
-          onDoubleTap: _toggleFullscreen,
-          onVerticalDragEnd: (d) {
-            final v = d.primaryVelocity ?? 0;
-            if (v.abs() > 300) _zap(v < 0 ? 1 : -1);
-          },
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              Video(
-                controller: _video,
-                controls: NoVideoControls,
-                fill: Colors.black,
-              ),
-              if (_digits.isNotEmpty)
-                Positioned(
-                  top: 32,
-                  right: 40,
-                  child: Text(
-                    _digits,
-                    style: const TextStyle(
-                      fontSize: 56,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
-                      shadows: [Shadow(blurRadius: 8)],
+        child: MouseRegion(
+          onHover: (_) => _showOverlay(),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _toggleOverlay,
+            onDoubleTap: _toggleFullscreen,
+            onVerticalDragEnd: (d) {
+              final v = d.primaryVelocity ?? 0;
+              if (v.abs() > 300) _zap(v < 0 ? 1 : -1);
+            },
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Video(
+                  controller: _video,
+                  controls: NoVideoControls,
+                  fill: Colors.black,
+                ),
+                if (_digits.isNotEmpty)
+                  Positioned(
+                    top: 32,
+                    right: 40,
+                    child: Text(
+                      _digits,
+                      style: const TextStyle(
+                        fontSize: 56,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                        shadows: [Shadow(blurRadius: 8)],
+                      ),
+                    ),
+                  ),
+                if (_status != null)
+                  Center(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 12,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black54,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(_status!),
+                    ),
+                  ),
+                AnimatedOpacity(
+                  opacity: _overlay ? 1 : 0,
+                  duration: const Duration(milliseconds: 200),
+                  child: IgnorePointer(
+                    ignoring: !_overlay,
+                    child: _InfoOverlay(
+                      item: _item,
+                      number: _index + 1,
+                      total: widget.playlist.length,
+                      showButtons: mobile,
+                      onPrevious: () => _zap(-1),
+                      onNext: () => _zap(1),
+                      onTracks: _showTracks,
+                      onClose: () => Navigator.of(context).maybePop(),
                     ),
                   ),
                 ),
-              if (_status != null)
-                Center(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 12,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.black54,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(_status!),
-                  ),
-                ),
-              AnimatedOpacity(
-                opacity: _overlay ? 1 : 0,
-                duration: const Duration(milliseconds: 200),
-                child: IgnorePointer(
-                  ignoring: !_overlay,
-                  child: _InfoOverlay(
-                    item: _item,
-                    number: _index + 1,
-                    total: widget.playlist.length,
-                    showButtons: mobile,
-                    onPrevious: () => _zap(-1),
-                    onNext: () => _zap(1),
-                    onTracks: _showTracks,
-                    onClose: () => Navigator.of(context).maybePop(),
-                  ),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

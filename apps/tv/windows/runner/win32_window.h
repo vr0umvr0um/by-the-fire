@@ -74,6 +74,11 @@ class Win32Window {
  private:
   friend class WindowClassRegistrar;
 
+  // Size, position and maximized state of the previous session.
+  void RestorePlacement(HWND window);
+  void SavePlacement(HWND window);
+  bool show_maximized_ = false;
+
   // OS callback called by message pump. Handles the WM_NCCREATE message which
   // is passed when the non-client area is being created and enables automatic
   // non-client DPI scaling so that the non-client area automatically

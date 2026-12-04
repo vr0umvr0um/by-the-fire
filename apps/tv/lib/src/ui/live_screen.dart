@@ -257,7 +257,7 @@ Iterable<Widget> itemTags(CatalogItem item) sync* {
     yield InfoTag(l == multiLanguage ? 'MULTI' : l.toUpperCase());
   }
   for (final l in item.subtitles) {
-    yield InfoTag('ST ${l.toUpperCase()}');
+    yield InfoTag('ST ${l == multiLanguage ? 'MULTI' : l.toUpperCase()}');
   }
   for (final q in item.quality) {
     yield InfoTag(q, strong: true);

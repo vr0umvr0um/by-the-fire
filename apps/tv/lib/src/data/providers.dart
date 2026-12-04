@@ -27,6 +27,7 @@ final catalogStoreProvider = Provider<CatalogStore>((ref) {
   final store = path == null
       ? CatalogStore.inMemory()
       : CatalogStore.open(path);
+  store.preferredLanguages = ref.read(preferredLanguagesProvider);
   ref.onDispose(store.close);
   return store;
 });

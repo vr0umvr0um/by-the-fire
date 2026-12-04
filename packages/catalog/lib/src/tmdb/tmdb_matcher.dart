@@ -185,17 +185,19 @@ class TmdbMatcher {
       }
     }
 
-    try {
-      await Future.wait([for (var i = 0; i < concurrency; i++) worker()]);
-    } finally {
-      flush();
-    }
+    // English titles of works already matched first: one request each,
+    // and they show at once; then the new matches.
     try {
       await Future.wait([
         for (var i = 0; i < concurrency; i++) languageWorker(),
       ]);
     } finally {
       flushLanguages();
+    }
+    try {
+      await Future.wait([for (var i = 0; i < concurrency; i++) worker()]);
+    } finally {
+      flush();
     }
     return matched;
   }

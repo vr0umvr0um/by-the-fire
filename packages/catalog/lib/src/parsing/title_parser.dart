@@ -117,7 +117,7 @@ class TitleParser {
 
   /// Bump when the built-in rules change, so that every entry is parsed
   /// again on the next refresh.
-  static const rulesVersion = 2;
+  static const rulesVersion = 3;
 
   final Map<String, String> _custom;
   final int _maxYear;
@@ -154,6 +154,12 @@ class TitleParser {
   static final _twentyFourSeven = RegExp(r'\b24/7\b');
   static final _hdot = RegExp(r'\bH\.(26[45])\b', caseSensitive: false);
 
+  /// "MULTI-SUB", "MULTI SUBS", "MULTI-AUDIO", "MULTI-LANG": one word each.
+  static final _multi = RegExp(
+    r'\bMULTI[\s\-_]*(SUBS?|AUDIO|LANG|LANGUES?)\b',
+    caseSensitive: false,
+  );
+
   /// Parses an item [name]. [category] is used when the name has no
   /// language tag.
   ParsedTitle parse(String name, {String? category}) {
@@ -161,6 +167,10 @@ class TitleParser {
     var s = name
         .replaceAllMapped(_hdot, (m) => 'H${m[1]}')
         .replaceAll(_twentyFourSeven, '247')
+        .replaceAllMapped(
+          _multi,
+          (m) => m[1]!.toUpperCase().startsWith('SUB') ? 'MULTISUB' : 'MULTI',
+        )
         .trim();
 
     // 1. Flags anywhere.

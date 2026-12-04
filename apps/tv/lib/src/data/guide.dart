@@ -76,7 +76,8 @@ class EpgService {
         .where((s) => s.id == item.sourceId)
         .firstOrNull;
     if (source?.kind != SourceKind.xtream) return const [];
-    final key = (item.sourceId, item.externalId);
+    // Keyed by guide: the copies of a channel share their programmes.
+    final key = (item.sourceId, item.epgKey);
     final cached = _cache[key];
     final now = DateTime.now();
     final stale =
@@ -97,26 +98,37 @@ class EpgService {
       _running++;
       _fetch(item).whenComplete(() {
         _running--;
-        _pending.remove((item.sourceId, item.externalId));
+        _pending.remove((item.sourceId, item.epgKey));
         _next();
       });
     }
   }
 
   Future<void> _fetch(CatalogItem item) async {
-    List<EpgProgramme> list;
-    try {
-      list =
-          await withXtream(
-            _ref,
-            item.sourceId,
-            (c) => c.shortEpg(item.externalId),
-          ) ??
-          const [];
-    } on Object {
-      list = const [];
+    // This copy of the channel first, then other copies with the same
+    // guide id: providers often fill the short guide of one copy only.
+    final epgId = item.epgId;
+    final streams = [
+      item.externalId,
+      if (epgId != null && epgId.isNotEmpty)
+        for (final s
+            in _ref
+                .read(catalogStoreProvider)
+                .streamsOfGuide(item.sourceId, epgId))
+          if (s != item.externalId) s,
+    ];
+    var list = const <EpgProgramme>[];
+    for (final stream in streams.take(4)) {
+      try {
+        list =
+            await withXtream(_ref, item.sourceId, (c) => c.shortEpg(stream)) ??
+            const [];
+      } on Object {
+        list = const [];
+      }
+      if (list.isNotEmpty) break;
     }
-    _cache[(item.sourceId, item.externalId)] = (DateTime.now(), list);
+    _cache[(item.sourceId, item.epgKey)] = (DateTime.now(), list);
     if (list.isNotEmpty) {
       _bump ??= Timer(const Duration(milliseconds: 300), () {
         _bump = null;

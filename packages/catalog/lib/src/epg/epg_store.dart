@@ -176,6 +176,18 @@ extension CatalogEpg on CatalogStore {
     }
   }
 
+  /// Channels (stream ids) of a source sharing guide id [epgId], those
+  /// with the provider's own id first: where to ask for a short guide when
+  /// one copy of a channel has none.
+  List<String> streamsOfGuide(int sourceId, String epgId, {int limit = 4}) => [
+    for (final r in db.select(
+      "SELECT external_id FROM items WHERE source_id = ? AND kind = 'live' "
+      'AND lower(epg_id) = ? ORDER BY position LIMIT ?',
+      [sourceId, epgId.toLowerCase(), limit],
+    ))
+      r['external_id'] as String,
+  ];
+
   EpgRefresh? epgRefresh(int sourceId) {
     final rows = db.select('SELECT * FROM epg_refreshes WHERE source_id = ?', [
       sourceId,

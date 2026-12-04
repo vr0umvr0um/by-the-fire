@@ -160,12 +160,61 @@ bool Win32Window::Create(const std::wstring& title,
   }
 
   UpdateTheme(window);
+  RestorePlacement(window);
 
   return OnCreate();
 }
 
+namespace {
+
+constexpr const wchar_t kSettingsKey[] = L"Software\\ByTheFire\\TV";
+constexpr const wchar_t kPlacementValue[] = L"WindowPlacement";
+
+}  // namespace
+
+void Win32Window::RestorePlacement(HWND window) {
+  WINDOWPLACEMENT placement = {};
+  DWORD size = sizeof(placement);
+  if (RegGetValueW(HKEY_CURRENT_USER, kSettingsKey, kPlacementValue,
+                   RRF_RT_REG_BINARY, nullptr, &placement,
+                   &size) != ERROR_SUCCESS ||
+      size != sizeof(placement) || placement.length != sizeof(placement)) {
+    return;
+  }
+  // Only where a screen still is (a monitor may have been unplugged).
+  if (MonitorFromRect(&placement.rcNormalPosition, MONITOR_DEFAULTTONULL) ==
+      nullptr) {
+    return;
+  }
+  show_maximized_ = placement.showCmd == SW_SHOWMAXIMIZED;
+  placement.showCmd = SW_HIDE;  // Shown with the first frame.
+  placement.flags = 0;
+  SetWindowPlacement(window, &placement);
+}
+
+void Win32Window::SavePlacement(HWND window) {
+  // Not in full screen: that is not a place to come back to.
+  if ((GetWindowLongPtr(window, GWL_STYLE) & WS_CAPTION) == 0) return;
+  WINDOWPLACEMENT placement = {sizeof(WINDOWPLACEMENT)};
+  if (!GetWindowPlacement(window, &placement)) return;
+  if (placement.showCmd == SW_SHOWMINIMIZED) {
+    placement.showCmd = (placement.flags & WPF_RESTORETOMAXIMIZED)
+                            ? SW_SHOWMAXIMIZED
+                            : SW_SHOWNORMAL;
+  }
+  HKEY key;
+  if (RegCreateKeyExW(HKEY_CURRENT_USER, kSettingsKey, 0, nullptr, 0,
+                      KEY_SET_VALUE, nullptr, &key, nullptr) != ERROR_SUCCESS) {
+    return;
+  }
+  RegSetValueExW(key, kPlacementValue, 0, REG_BINARY,
+                 reinterpret_cast<const BYTE*>(&placement), sizeof(placement));
+  RegCloseKey(key);
+}
+
 bool Win32Window::Show() {
-  return ShowWindow(window_handle_, SW_SHOWNORMAL);
+  return ShowWindow(window_handle_,
+                    show_maximized_ ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL);
 }
 
 // static
@@ -194,6 +243,10 @@ Win32Window::MessageHandler(HWND hwnd,
                             WPARAM const wparam,
                             LPARAM const lparam) noexcept {
   switch (message) {
+    case WM_CLOSE:
+      SavePlacement(hwnd);
+      break;
+
     case WM_DESTROY:
       window_handle_ = nullptr;
       Destroy();

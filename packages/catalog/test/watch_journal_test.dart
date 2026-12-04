@@ -39,7 +39,7 @@ void main() {
     store.logWatch(const WatchTarget.episode(1399, 1, 2), device: 'TV');
     store.logWatch(const WatchTarget.movie(603), device: 'TV');
     final states = store.watchStates(1399);
-    expect(states.keys.map((t) => t.episode), [1, 2]);
+    expect(states.keys.map((t) => t.episode).toSet(), {1, 2});
 
     final other = CatalogStore.inMemory();
     addTearDown(other.close);

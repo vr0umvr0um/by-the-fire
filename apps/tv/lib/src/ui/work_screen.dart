@@ -406,7 +406,8 @@ class _MovieVersions extends ConsumerWidget {
 
 String _versionLabel(CatalogItem v) => [
   for (final l in v.audio) l == multiLanguage ? 'MULTI' : l.toUpperCase(),
-  for (final l in v.subtitles) 'ST ${l.toUpperCase()}',
+  for (final l in v.subtitles)
+    'ST ${l == multiLanguage ? 'MULTI' : l.toUpperCase()}',
   ...v.quality,
 ].join(' ');
 

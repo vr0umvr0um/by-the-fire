@@ -267,6 +267,13 @@ const Map<String, ReleaseTag> releaseTags = {
   'SUBFRENCH': ReleaseTag.subtitles('fr'),
   'VOST': ReleaseTag.subtitles('fr'),
   'MULTI': ReleaseTag.audio(multiLanguage),
+  // "[MULTI-SUB]" is joined into one word before parsing: several
+  // subtitle languages, not several audio tracks.
+  'MULTISUB': ReleaseTag.subtitles(multiLanguage),
+  'MULTISUBS': ReleaseTag.subtitles(multiLanguage),
+  'SUB': ReleaseTag.original(),
+  'SUBS': ReleaseTag.original(),
+  'SUBBED': ReleaseTag.original(),
   'VO': ReleaseTag.original(),
   'VOA': ReleaseTag.original(),
 };

@@ -74,6 +74,44 @@ void main() {
     });
   });
 
+  test('episode names without the show and the code', () {
+    expect(
+      episodeTitle('7 Days Out [MULTI-SUB] - S01E01 - Westminster Dog Show'),
+      'Westminster Dog Show',
+    );
+    expect(episodeTitle('Lupin - S02E03'), isNull);
+    expect(episodeTitle('Le grand départ'), 'Le grand départ');
+    expect(episodeTitle('Friends 1x05 : The One'), 'The One');
+  });
+
+  group('MULTI-SUB and friends', () {
+    test('several subtitles, not several audio tracks', () {
+      final r = p('7 Days Out [MULTI-SUB]');
+      expect(r.title, '7 Days Out');
+      expect(r.audio, isEmpty);
+      expect(r.subtitles, {multiLanguage});
+    });
+    test('quality and year behind the tag', () {
+      final a = p('10 Cloverfield Lane 4K [MULTI-SUB]');
+      expect(a.title, '10 Cloverfield Lane');
+      expect(a.quality, {'4K'});
+      final b = p('Operation Kabul - 2025 [MULTI-AUDIO]');
+      expect(b.title, 'Operation Kabul');
+      expect(b.year, 2025);
+      expect(b.audio, {multiLanguage});
+      expect(p('10,000 BC [MULTI-SUB]').title, '10,000 BC');
+      expect(
+        p('Pride and Prejudice [MULTI SUBS]').title,
+        'Pride and Prejudice',
+      );
+    });
+    test('subtitled', () {
+      final r = p('Our Blues [SUB]');
+      expect(r.title, 'Our Blues');
+      expect(r.original, isTrue);
+    });
+  });
+
   group('platforms', () {
     test('platform prefix is removed and kept', () {
       final r = p('NETFLIX - FR - The Crown');

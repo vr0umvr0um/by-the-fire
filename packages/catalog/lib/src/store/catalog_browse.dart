@@ -281,9 +281,19 @@ extension CatalogBrowse on CatalogStore {
     int sourceId,
     ContentKind kind, {
     bool includeHidden = false,
-  }) => [
-    for (final r in db.select(
-      '''
+  }) {
+    // "FR | FILMS" before "VIP | …" for a French user; never over an order
+    // chosen by hand (then every category has a position of its own).
+    final langs = [
+      for (final l in preferredLanguages)
+        if (RegExp(r'^[a-z]{2,3}$').hasMatch(l)) l,
+    ];
+    final preferred = langs.isEmpty
+        ? '0'
+        : 'e.position IS NULL AND (${[for (final l in langs) "instr(',' || c.languages || ',', ',$l,') > 0"].join(' OR ')})';
+    return [
+      for (final r in db.select(
+        '''
       SELECT c.external_id, c.name, c.languages, e.name AS edited_name,
         COALESCE(e.hidden, 0) AS hidden,
         COALESCE(e.position, c.position) AS p,
@@ -299,21 +309,22 @@ extension CatalogBrowse on CatalogStore {
         AND e.kind = c.kind AND e.external_id = c.external_id
       WHERE c.source_id = ? AND c.kind = ?
         ${includeHidden ? '' : 'AND (e.hidden IS NULL OR e.hidden = 0)'}
-      ORDER BY p, c.id
+      ORDER BY CASE WHEN $preferred THEN 0 ELSE 1 END, p, c.id
       ''',
-      [sourceId, kind.name],
-    ))
-      if (includeHidden || (r['n'] as int) > 0)
-        CategoryEntry(
-          externalId: r['external_id'] as String,
-          name: (r['edited_name'] ?? r['name']) as String,
-          originalName: r['edited_name'] == null ? null : r['name'] as String,
-          hidden: (r['hidden'] as int) != 0,
-          position: r['p'] as int,
-          languages: CatalogItem.split(r['languages'] as String),
-          itemCount: r['n'] as int,
-        ),
-  ];
+        [sourceId, kind.name],
+      ))
+        if (includeHidden || (r['n'] as int) > 0)
+          CategoryEntry(
+            externalId: r['external_id'] as String,
+            name: (r['edited_name'] ?? r['name']) as String,
+            originalName: r['edited_name'] == null ? null : r['name'] as String,
+            hidden: (r['hidden'] as int) != 0,
+            position: r['p'] as int,
+            languages: CatalogItem.split(r['languages'] as String),
+            itemCount: r['n'] as int,
+          ),
+    ];
+  }
 
   /// Number of entries of a kind, in one category or in all of them.
   /// Hidden entries count only with [includeHidden].

@@ -189,6 +189,7 @@ class KindWriter {
         db.execute('DELETE FROM items WHERE id IN ($marks)', chunk);
       }
       stats.deleted = gone.length;
+      if (kind == ContentKind.live) _shareGuideIds();
       db.execute(
         'INSERT INTO refreshes (source_id, kind, refreshed_at, item_count) '
         'VALUES (?, ?, ?, ?) ON CONFLICT (source_id, kind) DO UPDATE SET '
@@ -211,6 +212,25 @@ class KindWriter {
     stats.duration = _watch.elapsed;
     return stats;
   }
+
+  /// Copies of a channel (same name, e.g. eleven "TF1") often carry the
+  /// guide id on some of them only: the others get it too, so that every
+  /// copy shows its programmes.
+  void _shareGuideIds() => store.db.execute(
+    '''
+    UPDATE items SET epg_id = (
+      SELECT j.epg_id FROM items j
+      WHERE j.source_id = items.source_id AND j.kind = 'live'
+        AND j.group_key = items.group_key AND j.epg_id <> ''
+      GROUP BY j.epg_id ORDER BY COUNT(*) DESC LIMIT 1)
+    WHERE source_id = ? AND kind = 'live' AND (epg_id IS NULL OR epg_id = '')
+      AND EXISTS (
+        SELECT 1 FROM items j
+        WHERE j.source_id = items.source_id AND j.kind = 'live'
+          AND j.group_key = items.group_key AND j.epg_id <> '')
+    ''',
+    [sourceId],
+  );
 
   /// Cancels everything written by this writer.
   void rollback() {

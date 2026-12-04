@@ -21,6 +21,10 @@ class CatalogStore {
 
   final Database db;
 
+  /// Languages of the user (ISO 639-1), most wanted first: their
+  /// categories come first until the user orders the list by hand.
+  List<String> preferredLanguages = const [];
+
   static const schemaVersion = 6;
 
   void _configure() {

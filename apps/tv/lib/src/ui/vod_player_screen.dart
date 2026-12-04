@@ -333,6 +333,12 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
       _toggleFullscreen();
     } else if (key == LogicalKeyboardKey.escape && _fullscreen) {
       _toggleFullscreen();
+    } else if (key == LogicalKeyboardKey.escape ||
+        key == LogicalKeyboardKey.backspace ||
+        key == LogicalKeyboardKey.browserBack ||
+        key == LogicalKeyboardKey.goBack) {
+      // Back: Escape on a computer, Back on a remote.
+      Navigator.of(context).maybePop();
     } else {
       return KeyEventResult.ignored;
     }
@@ -341,59 +347,63 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final mobile = ref.watch(formFactorProvider).isMobile;
+    // Touch and mouse need buttons; the remote has its own keys.
+    final mobile = !ref.watch(formFactorProvider).isTv;
     final hasNext = _index + 1 < widget.queue.length;
     return Scaffold(
       backgroundColor: Colors.black,
       body: Focus(
         autofocus: true,
         onKeyEvent: _onKey,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () =>
-              _overlay ? setState(() => _overlay = false) : _showOverlay(),
-          onDoubleTap: mobile ? _togglePlay : _toggleFullscreen,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              Video(
-                controller: _video,
-                controls: NoVideoControls,
-                fill: Colors.black,
-              ),
-              if (_status != null)
-                Center(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 12,
+        child: MouseRegion(
+          onHover: (_) => _showOverlay(),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () =>
+                _overlay ? setState(() => _overlay = false) : _showOverlay(),
+            onDoubleTap: mobile ? _togglePlay : _toggleFullscreen,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Video(
+                  controller: _video,
+                  controls: NoVideoControls,
+                  fill: Colors.black,
+                ),
+                if (_status != null)
+                  Center(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 12,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black54,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(_status!),
                     ),
-                    decoration: BoxDecoration(
-                      color: Colors.black54,
-                      borderRadius: BorderRadius.circular(12),
+                  ),
+                AnimatedOpacity(
+                  opacity: _overlay ? 1 : 0,
+                  duration: const Duration(milliseconds: 200),
+                  child: IgnorePointer(
+                    ignoring: !_overlay,
+                    child: _VodOverlay(
+                      player: _player,
+                      entry: _entry,
+                      showButtons: mobile,
+                      hasNext: hasNext,
+                      onClose: () => Navigator.of(context).maybePop(),
+                      onPlayPause: _togglePlay,
+                      onSeekBy: _seekBy,
+                      onTracks: _showTracks,
+                      onNext: () => _open(_index + 1, resume: false),
                     ),
-                    child: Text(_status!),
                   ),
                 ),
-              AnimatedOpacity(
-                opacity: _overlay ? 1 : 0,
-                duration: const Duration(milliseconds: 200),
-                child: IgnorePointer(
-                  ignoring: !_overlay,
-                  child: _VodOverlay(
-                    player: _player,
-                    entry: _entry,
-                    showButtons: mobile,
-                    hasNext: hasNext,
-                    onClose: () => Navigator.of(context).maybePop(),
-                    onPlayPause: _togglePlay,
-                    onSeekBy: _seekBy,
-                    onTracks: _showTracks,
-                    onNext: () => _open(_index + 1, resume: false),
-                  ),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

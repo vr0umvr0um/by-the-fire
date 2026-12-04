@@ -58,17 +58,31 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   void _open(SearchResult r) {
     final store = ref.read(catalogStoreProvider);
     if (r.kind == ContentKind.live) {
-      final channels = [
-        for (final c in _results.where((x) => x.kind == ContentKind.live))
-          ?store.item(c.versions.first.itemId),
-      ];
-      final index = channels.indexWhere((c) => c.id == r.versions.first.itemId);
+      // Of the copies of a channel, the first one with a guide.
+      CatalogItem? pick(SearchResult c) {
+        CatalogItem? first;
+        for (final v in c.versions.take(12)) {
+          final item = store.item(v.itemId);
+          if (item == null) continue;
+          first ??= item;
+          if (item.epgId?.isNotEmpty ?? false) return item;
+        }
+        return first;
+      }
+
+      final results = _results.where((x) => x.kind == ContentKind.live);
+      final channels = <CatalogItem>[];
+      var index = 0;
+      for (final c in results) {
+        final item = pick(c);
+        if (item == null) continue;
+        if (identical(c, r)) index = channels.length;
+        channels.add(item);
+      }
       Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => PlayerScreen(
-            playlist: LivePlaylist.of(channels),
-            index: index < 0 ? 0 : index,
-          ),
+          builder: (_) =>
+              PlayerScreen(playlist: LivePlaylist.of(channels), index: index),
         ),
       );
       return;

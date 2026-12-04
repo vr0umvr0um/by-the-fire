@@ -112,7 +112,7 @@ class SeriesDetails {
                 id: id,
                 season: season,
                 number: number,
-                title: _text(ep['title']) ?? 'Épisode $number',
+                title: episodeTitle(_text(ep['title'])) ?? 'Épisode $number',
                 container: _text(ep['container_extension']),
                 plot: _text(epInfo['plot']),
                 image:
@@ -171,4 +171,21 @@ Duration? _duration(Map<String, Object?> info) {
   final parts = text.split(':').map(int.tryParse).toList();
   if (parts.length != 3 || parts.contains(null)) return null;
   return Duration(hours: parts[0]!, minutes: parts[1]!, seconds: parts[2]!);
+}
+
+final _episodeCode = RegExp(
+  r'\bS\d{1,3}\s?E\d{1,4}\b|\b\d{1,2}x\d{1,3}\b',
+  caseSensitive: false,
+);
+final _edge = RegExp(r'^[\s\-–—:|•.,]+|[\s\-–—:|•.,]+$');
+
+/// The episode's own name: providers often write
+/// "Show [MULTI-SUB] - S01E02 - Name"; only "Name" is kept. Null when
+/// nothing is left (the caller shows "Épisode N").
+String? episodeTitle(String? raw) {
+  if (raw == null) return null;
+  final codes = _episodeCode.allMatches(raw).toList();
+  if (codes.isEmpty) return raw.trim().isEmpty ? null : raw.trim();
+  final after = raw.substring(codes.last.end).replaceAll(_edge, '').trim();
+  return after.isEmpty ? null : after;
 }
