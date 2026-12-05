@@ -177,6 +177,85 @@ void main() {
     expect(store.watchedEpisodes(1396), isEmpty);
   });
 
+  testWidgets('swiping a series marks its next episode', (tester) async {
+    follow();
+    await start(tester);
+    await tester.drag(find.text('Breaking Bad'), const Offset(500, 0));
+    await tester.pumpAndSettle();
+    expect(store.watchedEpisodes(1396), {
+      const WatchTarget.episode(1396, 1, 1),
+    });
+    expect(find.text('S01E02 · Titre 2'), findsOneWidget);
+    expect(find.text('Breaking Bad · S01E01 vu'), findsOneWidget);
+  });
+
+  testWidgets('an empty « À suivre » leads to the search', (tester) async {
+    await start(tester);
+    await tester.tap(find.text('Chercher une série'));
+    await tester.pumpAndSettle();
+    expect(find.text('Rechercher'), findsWidgets);
+    expect(find.byType(TextField), findsWidgets);
+  });
+
+  testWidgets('a work is rated out of 10', (tester) async {
+    follow();
+    await start(tester);
+    await tester.tap(find.text('Breaking Bad'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Noter'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('9'));
+    await tester.pumpAndSettle();
+    expect(store.rating(TmdbKind.tv, 1396), 9);
+    expect(find.text('Ma note : 9/10'), findsOneWidget);
+
+    await tester.tap(find.text('Ma note : 9/10'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Retirer la note'));
+    await tester.pumpAndSettle();
+    expect(store.rating(TmdbKind.tv, 1396), isNull);
+  });
+
+  testWidgets('the library is searched and sorted', (tester) async {
+    follow();
+    for (final (id, title, year) in [(1, 'Été 85', 2020), (2, 'Alien', 1979)]) {
+      store.putInLibrary(
+        LibraryEntry(
+          kind: TmdbKind.tv,
+          tmdbId: id,
+          status: LibraryStatus.following,
+          title: title,
+          year: year,
+          addedAt: DateTime(2026, 1, id),
+        ),
+      );
+    }
+    store.setRating(TmdbKind.tv, 2, 10);
+    await start(tester);
+    await tester.tap(find.text('Bibliothèque').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Je regarde (3)'), findsOneWidget);
+
+    double top(String t) => tester.getTopLeft(find.text(t)).dy;
+    // Newest first, then by rating.
+    expect(top('Breaking Bad'), lessThan(top('Alien')));
+    await tester.tap(find.byTooltip('Trier'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ma note'));
+    await tester.pumpAndSettle();
+    expect(top('Alien'), lessThan(top('Breaking Bad')));
+    expect(find.text('1979 · ★ 10/10'), findsOneWidget);
+
+    // Accents do not matter.
+    await tester.enterText(find.byType(TextField).first, 'ete');
+    await tester.pumpAndSettle();
+    expect(find.text('Je regarde (1)'), findsOneWidget);
+    expect(find.text('Été 85'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, 'zzz');
+    await tester.pumpAndSettle();
+    expect(find.text('Aucune série « zzz » ici.'), findsOneWidget);
+  });
+
   testWidgets('a series up to date waits for its next episode', (tester) async {
     follow();
     final show = _show();
@@ -210,6 +289,8 @@ void main() {
 
     // « Tout vu jusqu'ici » on season 2's first episode.
     await tester.scrollUntilVisible(find.text('Saison 2'), 100);
+    await tester.ensureVisible(find.text('Saison 2'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Saison 2'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.text('É1 · Retour'), 100);

@@ -110,7 +110,11 @@ jobs:
           # commits of this version (the app and the catalog), in French.
           range="$GITHUB_REF_NAME"
           [ -n "$previous" ] && range="$previous..$GITHUB_REF_NAME"
-          git log --reverse --format='### %s%n%n%b' "$range" -- apps/tv packages             | grep -v '^Co-Authored-By:' > notes.md
+          # Without the version commits (« By The Fire TV 0.11.0 »: only the
+          # number changes) and the co-author lines; one blank line at most.
+          git log --reverse -E --invert-grep --grep='^By The Fire (TV|Tracker) [0-9]' \
+            --format='### %s%n%n%b' "$range" -- apps/tv packages \
+            | grep -v '^Co-Authored-By:' | cat -s > notes.md
           [ -s notes.md ] || echo "Corrections et améliorations." > notes.md
           args=(--title "By The Fire TV $VERSION" --notes-file notes.md --verify-tag)
           [[ "$VERSION" == *-* ]] && args+=(--prerelease)

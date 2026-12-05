@@ -89,6 +89,19 @@ final movieProvider = FutureProvider.family<TmdbCandidate?, int>((
   }
 });
 
+/// Backdrop, genres, cast and trailer of a work; null offline or without
+/// a TMDB key (the sheet then shows what it has).
+final sheetProvider = FutureProvider.family<TmdbSheet?, (TmdbKind, int)>((
+  ref,
+  work,
+) async {
+  try {
+    return await withTmdb<TmdbSheet?>(ref, (c) => c.sheet(work.$1, work.$2));
+  } on Object {
+    return null;
+  }
+});
+
 /// A series followed, and where the user is in it.
 class UpNext {
   const UpNext(this.entry, this.show, this.progress);
@@ -170,6 +183,47 @@ class Tracker {
     _changed();
   }
 
+  /// Pull to refresh: reads the series followed again from TMDB (new
+  /// episodes, dates) and synchronises with the other devices.
+  Future<void> refresh() async {
+    final sync = ref.read(syncControllerProvider.notifier).sync();
+    final key = await ref.read(tmdbKeyProvider.future);
+    if (key != null) {
+      final language = ref.read(tmdbLanguageProvider);
+      final client = TmdbClient(key, language: language, retries: 1);
+      final ids = [
+        for (final e in _store.library(kind: TmdbKind.tv))
+          if (e.status != LibraryStatus.stopped) e.tmdbId,
+      ];
+      try {
+        for (var i = 0; i < ids.length; i += 6) {
+          await Future.wait([
+            for (final id in ids.skip(i).take(6))
+              client
+                  .show(id)
+                  .then((show) {
+                    if (show != null) {
+                      _store.cacheShow(show, language: language);
+                    }
+                  })
+                  .catchError((Object _) {}),
+          ]);
+        }
+      } finally {
+        client.close();
+      }
+      ref.invalidate(showProvider);
+    }
+    await sync;
+    _changed();
+  }
+
+  /// Rates a work out of 10, or takes the rating back (null).
+  void rate(TmdbKind kind, int id, int? rating) {
+    _store.setRating(kind, id, rating);
+    _changed();
+  }
+
   /// Marks episodes of [show] watched (or not). A series not in the
   /// library yet is then followed.
   void markEpisodes(
@@ -228,4 +282,17 @@ Future<T?> withTmdbFrom<T>(
   } finally {
     client.close();
   }
+}
+
+/// The place shown at the bottom of the screen (an empty list leads to
+/// « Rechercher »).
+final trackerTabProvider = NotifierProvider<TrackerTab, int>(TrackerTab.new);
+
+class TrackerTab extends Notifier<int> {
+  static const upNext = 0, calendar = 1, library = 2, search = 3, settings = 4;
+
+  @override
+  int build() => upNext;
+
+  void show(int tab) => state = tab;
 }

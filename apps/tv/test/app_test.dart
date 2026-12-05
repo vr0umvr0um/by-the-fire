@@ -109,6 +109,38 @@ void main() {
     expect(MaterialLocalizations.of(context).backButtonTooltip, 'Retour');
   });
 
+  testWidgets('on the TV, the welcome screen offers the phone first', (
+    tester,
+  ) async {
+    final store = CatalogStore.inMemory();
+    addTearDown(store.close);
+    await tester.pumpWidget(_app(store, FormFactor.tv));
+    await tester.pump();
+    final focused = FocusManager.instance.primaryFocus!.context!;
+    expect(
+      find.descendant(
+        of: find.byElementPredicate((e) => e == focused),
+        matching: find.text('Depuis mon téléphone'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Ajouter une source'), findsOneWidget);
+  });
+
+  testWidgets('F1 shows the keyboard shortcuts', (tester) async {
+    final store = CatalogStore.inMemory();
+    addTearDown(store.close);
+    await tester.pumpWidget(_app(store, FormFactor.desktop));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.f1);
+    await tester.pumpAndSettle();
+    expect(find.text('Raccourcis clavier'), findsOneWidget);
+    expect(find.text('Revenir à la chaîne d’avant'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('Raccourcis clavier'), findsNothing);
+  });
+
   testWidgets('live TV lists categories and channels', (tester) async {
     final store = (await tester.runAsync(() => _storeWithChannels(250)))!;
     addTearDown(store.close);
@@ -520,6 +552,32 @@ void main() {
       expect(find.text('Dans mes favoris'), findsOneWidget);
       final source = store.sources().single;
       expect(store.favoriteWorkIds(source.id, ContentKind.movie), hasLength(1));
+    });
+
+    testWidgets('back from a work, the focus is on its poster again', (
+      tester,
+    ) async {
+      final store = (await tester.runAsync(
+        () => _storeWithChannels(3, extra: movies),
+      ))!;
+      addTearDown(store.close);
+      await tester.pumpWidget(_app(store, FormFactor.tv));
+      await tester.pump();
+      await tester.tap(find.text('Films'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Alien').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Tous les films'), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      final focused = FocusManager.instance.primaryFocus!.context!;
+      expect(
+        find.descendant(
+          of: find.byElementPredicate((e) => e == focused),
+          matching: find.text('Alien'),
+        ),
+        findsWidgets,
+      );
     });
 
     testWidgets('« Regarder » from the tracker opens the work', (tester) async {

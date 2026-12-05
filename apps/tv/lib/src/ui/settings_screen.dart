@@ -5,8 +5,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/guide.dart';
 import '../data/providers.dart';
+import '../data/watch.dart';
 import 'add_source_screen.dart';
+import '../platform/form_factor.dart';
 import 'focus_tile.dart';
+import 'keyboard_help.dart';
 import 'playlist_editor_screen.dart';
 import 'source_transfer_screens.dart';
 import 'tmdb_settings.dart';
@@ -117,7 +120,15 @@ class SettingsScreen extends ConsumerWidget {
         const SizedBox(height: 32),
         const WatchSettingsTile(),
         const SizedBox(height: 32),
+        LocalBackupTile(device: ref.watch(deviceNameProvider)),
+        const SizedBox(height: 32),
         const UpdateSettingsTile(tvUpdates),
+        if (ref.watch(formFactorProvider) == FormFactor.desktop)
+          TextButton.icon(
+            icon: const Icon(Icons.keyboard),
+            label: const Text('Raccourcis clavier (F1)'),
+            onPressed: () => showKeyboardHelp(context),
+          ),
       ],
     );
   }

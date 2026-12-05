@@ -112,7 +112,9 @@ class _WorkList extends ConsumerWidget {
     return switch (ids) {
       AsyncData(:final value) => _PagedGrid(store, value),
       AsyncError(:final error) => Center(child: Text('Erreur : $error')),
-      _ => const Center(child: CircularProgressIndicator()),
+      _ => SkeletonPosterGrid(
+        width: ref.watch(formFactorProvider).isMobile ? 120.0 : 170.0,
+      ),
     };
   }
 }

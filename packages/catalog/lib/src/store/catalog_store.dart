@@ -25,7 +25,7 @@ class CatalogStore {
   /// categories come first until the user orders the list by hand.
   List<String> preferredLanguages = const [];
 
-  static const schemaVersion = 12;
+  static const schemaVersion = 13;
 
   static const _busyTimeoutMs = 10000;
 
@@ -81,6 +81,7 @@ class CatalogStore {
       if (version < 10) _createV10();
       if (version < 11) _createV11();
       if (version < 12) _createV12();
+      if (version < 13) _createV13();
       db.execute('PRAGMA user_version = $schemaVersion');
       db.execute('COMMIT');
     } catch (_) {
@@ -399,6 +400,19 @@ class CatalogStore {
     if (columns.any((c) => c['name'] == 'poster')) return;
     db.execute('ALTER TABLE tmdb_facts ADD COLUMN poster TEXT');
     db.execute('DELETE FROM tmdb_facts');
+  }
+
+  /// The user's ratings out of 10 (see TrackerRatings).
+  void _createV13() {
+    db.execute('''
+      CREATE TABLE IF NOT EXISTS ratings (
+        kind TEXT NOT NULL,
+        tmdb_id INTEGER NOT NULL,
+        rating INTEGER NOT NULL,
+        rated_at INTEGER NOT NULL,
+        PRIMARY KEY (kind, tmdb_id)
+      );
+    ''');
   }
 
   /// SQL giving a random identity (32 hexadecimal digits).

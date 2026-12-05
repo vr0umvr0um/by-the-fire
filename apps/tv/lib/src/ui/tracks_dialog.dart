@@ -6,15 +6,45 @@ import 'package:media_kit/media_kit.dart';
 
 import '../data/providers.dart';
 import 'focus_tile.dart';
+import 'player_extras.dart';
 
 /// Audio and subtitle track choice, usable with the remote.
 class TracksDialog extends StatelessWidget {
-  const TracksDialog({super.key, required this.player, this.extra = const []});
+  const TracksDialog({
+    super.key,
+    required this.player,
+    this.extra = const [],
+    this.speed = false,
+    this.sleepAt,
+    this.onSleep,
+    this.onAudio,
+    this.onSubtitle,
+  });
 
   final Player player;
 
   /// Options shown above the tracks (favorite…).
   final List<Widget> extra;
+
+  /// Offers the playback speed (movies and episodes, not live).
+  final bool speed;
+
+  /// When the sleep timer stops the playback; null when it is off.
+  final DateTime? sleepAt;
+
+  /// Sets (or, with null, turns off) the sleep timer; null hides it.
+  final ValueChanged<Duration?>? onSleep;
+
+  /// Told the language of the track chosen ([TrackPreference.none] for no
+  /// subtitles), to play the next episodes with it.
+  final ValueChanged<String>? onAudio;
+  final ValueChanged<String>? onSubtitle;
+
+  static const speeds = [0.75, 1.0, 1.25, 1.5, 2.0];
+
+  /// `1×`, `1,25×`.
+  static String speedLabel(double rate) =>
+      '${rate.toString().replaceFirst(RegExp(r'\.0$'), '').replaceAll('.', ',')}×';
 
   static String _label(String? title, String? language, String id) {
     final parts = [?language?.toUpperCase(), ?title];
@@ -73,25 +103,67 @@ class TracksDialog extends StatelessWidget {
                 const _Header('Audio'),
                 if (audio.isEmpty) const Text('Une seule piste audio.'),
                 for (final (i, t) in audio.indexed)
-                  tile(
-                    _label(t.title, t.language, t.id),
-                    t.id == audioId,
-                    () => player.setAudioTrack(t),
-                    autofocus: extra.isEmpty && i == 0,
-                  ),
+                  tile(_label(t.title, t.language, t.id), t.id == audioId, () {
+                    player.setAudioTrack(t);
+                    if (t.language case final l?) onAudio?.call(l);
+                  }, autofocus: extra.isEmpty && i == 0),
                 const _Header('Sous-titres'),
-                tile(
-                  'Aucun',
-                  subtitleId == 'no',
-                  () => player.setSubtitleTrack(SubtitleTrack.no()),
-                  autofocus: extra.isEmpty && audio.isEmpty,
-                ),
+                tile('Aucun', subtitleId == 'no', () {
+                  player.setSubtitleTrack(SubtitleTrack.no());
+                  onSubtitle?.call(TrackPreference.none);
+                }, autofocus: extra.isEmpty && audio.isEmpty),
                 for (final t in subs)
                   tile(
                     _label(t.title, t.language, t.id),
                     t.id == subtitleId,
-                    () => player.setSubtitleTrack(t),
+                    () {
+                      player.setSubtitleTrack(t);
+                      if (t.language case final l?) onSubtitle?.call(l);
+                    },
                   ),
+                if (speed) ...[
+                  const _Header('Vitesse'),
+                  StreamBuilder<double>(
+                    stream: player.stream.rate,
+                    initialData: player.state.rate,
+                    builder: (context, _) => Wrap(
+                      spacing: 4,
+                      runSpacing: 4,
+                      children: [
+                        for (final s in speeds)
+                          FocusTile(
+                            selected: (player.state.rate - s).abs() < 0.01,
+                            onTap: () => player.setRate(s),
+                            child: Text(
+                              speedLabel(s),
+                              style: TextStyle(
+                                color: (player.state.rate - s).abs() < 0.01
+                                    ? BtfColors.rose
+                                    : null,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+                if (onSleep != null) ...[
+                  _Header(
+                    sleepAt == null
+                        ? 'Mise en veille'
+                        : 'Mise en veille · arrêt à ${formatClock(sleepAt!)}',
+                  ),
+                  tile('Désactivée', sleepAt == null, () {
+                    onSleep!(null);
+                    Navigator.of(context).pop();
+                  }),
+                  for (final d in SleepTimer.choices)
+                    tile('Dans ${sleepLabel(d)}', false, () {
+                      onSleep!(d);
+                      Navigator.of(context).pop();
+                    }),
+                ],
               ],
             ),
           ),

@@ -12,6 +12,7 @@ import '../data/providers.dart';
 import '../data/watch.dart';
 import '../platform/form_factor.dart';
 import 'fullscreen.dart';
+import 'player_extras.dart';
 import 'player_gestures.dart';
 import 'tracks_dialog.dart';
 
@@ -58,7 +59,9 @@ class VodEntry {
 ///
 /// Remote / keyboard: left-right seek 10 s (fast-forward / rewind keys 30
 /// s), OK or space pause, up-down show the bar, menu (or T) tracks, N next
-/// episode, F full screen (Windows). The position is saved as you watch
+/// episode (also offered 10 s after an episode ends), F full screen
+/// (Windows). Options: tracks (remembered for the series), speed, sleep
+/// timer. The position is saved as you watch
 /// and offered again next time.
 class VodPlayerScreen extends ConsumerStatefulWidget {
   const VodPlayerScreen({
@@ -110,6 +113,26 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
   Duration _position = Duration.zero;
   Duration _duration = Duration.zero;
 
+  /// Seconds before the next episode starts on its own; null when no
+  /// countdown runs.
+  int? _nextIn;
+  Timer? _nextTimer;
+  static const _countdown = 10;
+
+  late final _sleep = SleepTimer(
+    onWarn: () {
+      if (mounted) setState(() => _sleepWarning = true);
+    },
+    onSleep: () {
+      _player.pause();
+      if (mounted) Navigator.of(context).maybePop();
+    },
+  );
+  bool _sleepWarning = false;
+
+  /// The remembered languages were applied to the current entry.
+  bool _tracksApplied = false;
+
   @override
   void initState() {
     super.initState();
@@ -134,22 +157,23 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
         }),
       )
       ..add(
-        _player.stream.error.listen((_) {
+        _player.stream.error.listen((error) {
           if (!mounted) return;
           setState(() {
             _failed = true;
-            _status = 'Lecture impossible. OK pour réessayer.';
+            _status = playbackErrorMessage(error, live: false);
           });
           _showOverlay(keep: true);
         }),
       )
+      ..add(_player.stream.tracks.listen(_applyTrackPreference))
       ..add(
         _player.stream.completed.listen((done) {
           if (!done || _duration == Duration.zero) return;
           _position = _duration;
           _logIfWatched();
           _save(wait: const Duration(seconds: 1));
-          if (_index + 1 < widget.queue.length) _open(_index + 1);
+          if (_index + 1 < widget.queue.length) _startCountdown();
         }),
       );
     _open(_index, resume: widget.resume);
@@ -162,14 +186,66 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
       s.cancel();
     }
     _overlayTimer?.cancel();
+    _nextTimer?.cancel();
+    _sleep.cancel();
     if (_fullscreen) setFullscreen(false);
     _player.dispose();
     super.dispose();
   }
 
+  /// The end of an episode: the next one in [_countdown] seconds, unless
+  /// cancelled.
+  void _startCountdown() {
+    _nextTimer?.cancel();
+    setState(() => _nextIn = _countdown);
+    _showOverlay(keep: true);
+    _nextTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) return t.cancel();
+      final left = (_nextIn ?? 0) - 1;
+      if (left <= 0) {
+        t.cancel();
+        _open(_index + 1);
+      } else {
+        setState(() => _nextIn = left);
+      }
+    });
+  }
+
+  void _cancelCountdown() {
+    _nextTimer?.cancel();
+    setState(() => _nextIn = null);
+  }
+
+  /// Plays the tracks in the languages last chosen for this work.
+  void _applyTrackPreference(Tracks tracks) {
+    // Only "auto" and "no" so far: the real tracks come a bit later.
+    if (_tracksApplied || tracks.audio.length + tracks.subtitle.length <= 4) {
+      return;
+    }
+    _tracksApplied = true;
+    final e = _entry;
+    final wanted = _store.trackPreference(e.sourceId, e.groupKey);
+    if (wanted == null) return;
+    final audio = tracks.audio.where((t) => t.id != 'auto' && t.id != 'no');
+    final a = matchLanguage([for (final t in audio) t.language], wanted.audio);
+    if (a != null) _player.setAudioTrack(audio.elementAt(a));
+    if (wanted.subtitle == TrackPreference.none) {
+      _player.setSubtitleTrack(SubtitleTrack.no());
+      return;
+    }
+    final subs = tracks.subtitle.where((t) => t.id != 'auto' && t.id != 'no');
+    final s = matchLanguage([
+      for (final t in subs) t.language,
+    ], wanted.subtitle);
+    if (s != null) _player.setSubtitleTrack(subs.elementAt(s));
+  }
+
   Future<void> _open(int index, {bool resume = true}) async {
     if (index != _index) _save(wait: const Duration(seconds: 1));
+    _nextTimer?.cancel();
     setState(() {
+      _nextIn = null;
+      _tracksApplied = false;
       _index = index;
       _logged = false;
       _failed = false;
@@ -311,16 +387,50 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
 
   Future<void> _showTracks() async {
     _overlayTimer?.cancel();
+    final e = _entry;
     await showDialog<void>(
       context: context,
-      builder: (_) => TracksDialog(player: _player),
+      builder: (_) => TracksDialog(
+        player: _player,
+        speed: true,
+        sleepAt: _sleep.at,
+        onSleep: _setSleep,
+        onAudio: (l) => _store.tryWrite(
+          () => _store.setTrackPreference(e.sourceId, e.groupKey, audio: l),
+        ),
+        onSubtitle: (l) => _store.tryWrite(
+          () => _store.setTrackPreference(e.sourceId, e.groupKey, subtitle: l),
+        ),
+      ),
     );
     if (mounted) _showOverlay();
+  }
+
+  void _setSleep(Duration? after) {
+    _sleep.set(after);
+    setState(() => _sleepWarning = false);
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
     final key = event.logicalKey;
+    // The countdown and the sleep warning answer OK and Back first.
+    if ((_nextIn != null || _sleepWarning) && event is KeyDownEvent) {
+      final ok = _okKeys.contains(key) || key == LogicalKeyboardKey.keyN;
+      final back = _backKeys.contains(key);
+      if (_nextIn != null && ok) {
+        _open(_index + 1);
+        return KeyEventResult.handled;
+      }
+      if (_nextIn != null && back) {
+        _cancelCountdown();
+        return KeyEventResult.handled;
+      }
+      if (_sleepWarning && (ok || back)) {
+        _setSleep(null);
+        return KeyEventResult.handled;
+      }
+    }
     final repeatable = {
       LogicalKeyboardKey.arrowLeft: const Duration(seconds: -10),
       LogicalKeyboardKey.arrowRight: const Duration(seconds: 10),
@@ -332,13 +442,7 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
       return KeyEventResult.handled;
     }
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
-    if (key == LogicalKeyboardKey.select ||
-        key == LogicalKeyboardKey.enter ||
-        key == LogicalKeyboardKey.numpadEnter ||
-        key == LogicalKeyboardKey.space ||
-        key == LogicalKeyboardKey.mediaPlayPause ||
-        key == LogicalKeyboardKey.mediaPlay ||
-        key == LogicalKeyboardKey.mediaPause) {
+    if (_okKeys.contains(key)) {
       _togglePlay();
     } else if (key == LogicalKeyboardKey.arrowUp ||
         key == LogicalKeyboardKey.arrowDown ||
@@ -356,10 +460,7 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
       _toggleFullscreen();
     } else if (key == LogicalKeyboardKey.escape && _fullscreen) {
       _toggleFullscreen();
-    } else if (key == LogicalKeyboardKey.escape ||
-        key == LogicalKeyboardKey.backspace ||
-        key == LogicalKeyboardKey.browserBack ||
-        key == LogicalKeyboardKey.goBack) {
+    } else if (_backKeys.contains(key)) {
       // Back: Escape on a computer, Back on a remote.
       Navigator.of(context).maybePop();
     } else {
@@ -367,6 +468,22 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
     }
     return KeyEventResult.handled;
   }
+
+  static final _okKeys = {
+    LogicalKeyboardKey.select,
+    LogicalKeyboardKey.enter,
+    LogicalKeyboardKey.numpadEnter,
+    LogicalKeyboardKey.space,
+    LogicalKeyboardKey.mediaPlayPause,
+    LogicalKeyboardKey.mediaPlay,
+    LogicalKeyboardKey.mediaPause,
+  };
+  static final _backKeys = {
+    LogicalKeyboardKey.escape,
+    LogicalKeyboardKey.backspace,
+    LogicalKeyboardKey.browserBack,
+    LogicalKeyboardKey.goBack,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -411,7 +528,7 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
                             color: Colors.black54,
                             borderRadius: BorderRadius.circular(12),
                           ),
-                          child: Text(_status!),
+                          child: Text(_status!, textAlign: TextAlign.center),
                         ),
                       ),
                     AnimatedOpacity(
@@ -434,6 +551,21 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
                         ),
                       ),
                     ),
+                    if (_nextIn != null)
+                      PlayerBanner(
+                        text: 'Épisode suivant dans $_nextIn s',
+                        hint: mobile ? null : 'OK : lire · Retour : annuler',
+                        actions: [
+                          ('Lire maintenant', () => _open(_index + 1)),
+                          ('Annuler', _cancelCountdown),
+                        ],
+                      )
+                    else if (_sleepWarning)
+                      PlayerBanner(
+                        text: 'Mise en veille dans 1 min',
+                        hint: mobile ? null : 'OK : continuer à regarder',
+                        actions: [('Continuer', () => _setSleep(null))],
+                      ),
                   ],
                 ),
               ),

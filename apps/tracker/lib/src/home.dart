@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:btf_common/btf_common.dart';
 import 'package:btf_ui/btf_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'calendar_screen.dart';
+import 'data.dart';
 import 'library_screen.dart';
 import 'notifications.dart';
 import 'search_screen.dart';
@@ -20,7 +23,7 @@ class TrackerHome extends ConsumerStatefulWidget {
 }
 
 class _TrackerHomeState extends ConsumerState<TrackerHome> {
-  int _tab = 0;
+  int get _tab => ref.watch(trackerTabProvider);
 
   @override
   void initState() {
@@ -34,6 +37,7 @@ class _TrackerHomeState extends ConsumerState<TrackerHome> {
       ref.read(notificationSchedulerProvider);
       ref.read(factsFetchProvider.notifier).run();
       checkForUpdate(context, ref, trackerUpdates);
+      unawaited(runWeeklyBackup(ref));
     });
   }
 
@@ -63,6 +67,7 @@ class _TrackerHomeState extends ConsumerState<TrackerHome> {
           ],
         ),
         actions: [
+          const SyncIndicator(),
           IconButton(
             tooltip: 'Statistiques',
             icon: const Icon(Icons.insights),
@@ -84,7 +89,7 @@ class _TrackerHomeState extends ConsumerState<TrackerHome> {
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
-        onDestinationSelected: (i) => setState(() => _tab = i),
+        onDestinationSelected: ref.read(trackerTabProvider.notifier).show,
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.play_circle_outline),

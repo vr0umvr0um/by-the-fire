@@ -5,6 +5,7 @@ import 'package:archive/archive.dart';
 import '../store/catalog_store.dart';
 import '../tmdb/tmdb_client.dart';
 import 'library.dart';
+import 'ratings.dart';
 import 'watch_journal.dart';
 
 /// Format name of the tracker's own JSON export.
@@ -14,6 +15,7 @@ const trackerExportFormat = 'by-the-fire-tracker';
 class TrackerImportReport {
   int libraryAdded = 0;
   int watchesAdded = 0;
+  int ratingsAdded = 0;
 
   /// Items without a TMDB id or not understood.
   int skipped = 0;
@@ -21,7 +23,8 @@ class TrackerImportReport {
   /// Files read (a zip counts for each JSON file inside).
   int files = 0;
 
-  bool get isEmpty => libraryAdded == 0 && watchesAdded == 0;
+  bool get isEmpty =>
+      libraryAdded == 0 && watchesAdded == 0 && ratingsAdded == 0;
 }
 
 /// The input is not an export this app can read.
@@ -71,6 +74,11 @@ extension TrackerTransfer on CatalogStore {
               'added': e.addedAt.toUtc().toIso8601String(),
               'note': ?e.note,
             },
+        ],
+        'ratings': [
+          for (final kind in TmdbKind.values)
+            for (final MapEntry(key: id, value: r) in ratings(kind).entries)
+              {'kind': kind.name, 'tmdb': id, 'rating': r},
         ],
         'journal': [
           for (final e in allWatchEvents())
@@ -229,6 +237,16 @@ extension TrackerTransfer on CatalogStore {
         report,
       );
     }
+    for (final e in (doc['ratings'] as List?) ?? const []) {
+      if (e is! Map) continue;
+      final kind = TmdbKind.values.asNameMap()[e['kind']];
+      final id = _int(e['tmdb']);
+      if (kind == null || id == null) {
+        report.skipped++;
+        continue;
+      }
+      _addRating(kind, id, _int(e['rating']), null, report);
+    }
     for (final e in (doc['journal'] as List?) ?? const []) {
       if (e is! Map) continue;
       final id = _int(e['tmdb']);
@@ -294,7 +312,28 @@ extension TrackerTransfer on CatalogStore {
       final episode = item['episode'];
       final movieId = movie is Map ? _tmdb(movie) : null;
       final showId = show is Map ? _tmdb(show) : null;
-      if (item.containsKey('watched_at')) {
+      if (item.containsKey('rated_at')) {
+        // ratings-movies.json, ratings-shows.json (seasons and episodes
+        // have no rating here).
+        final type = item['type'];
+        if (type == 'movie' && movieId != null) {
+          _addRating(
+            TmdbKind.movie,
+            movieId,
+            _int(item['rating']),
+            _date(item['rated_at']),
+            report,
+          );
+        } else if (type == 'show' && showId != null) {
+          _addRating(
+            TmdbKind.tv,
+            showId,
+            _int(item['rating']),
+            _date(item['rated_at']),
+            report,
+          );
+        }
+      } else if (item.containsKey('watched_at')) {
         // One watch of the history.
         final at = _date(item['watched_at']);
         final hid = item['id'];
@@ -379,8 +418,9 @@ extension TrackerTransfer on CatalogStore {
   }
 
   /// WeTrakr: `tracklog.csv` (every watch, and the status of series and
-  /// movies) and `notes.csv`. The other files (ratings, lists, profile)
-  /// have no place here.
+  /// movies), `notes.csv` and `ratings.csv` (series and movies; those of
+  /// episodes have no place here). The other files (lists, profile) are
+  /// not read.
   void _readWeTrakr(
     _WeTrakr csv,
     List<WatchEvent> events,
@@ -388,6 +428,27 @@ extension TrackerTransfer on CatalogStore {
     Set<String> slots,
     TrackerImportReport report,
   ) {
+    if (csv.isRatings) {
+      for (final r in csv.rows) {
+        final kind = switch (r['type']) {
+          'movie' => TmdbKind.movie,
+          'show' => TmdbKind.tv,
+          _ => null,
+        };
+        final id = _int(r['tmdb_id']);
+        if (kind == null || id == null) continue;
+        _addRating(
+          kind,
+          id,
+          _int(double.tryParse(r['rating'] ?? '')?.round()),
+          _date(r['rated_at']) ??
+              _date(r['created_at']) ??
+              _date(r['updated_at']),
+          report,
+        );
+      }
+      return;
+    }
     if (csv.isNotes) {
       for (final r in csv.rows) {
         final kind = switch (r['type']) {
@@ -510,6 +571,23 @@ extension TrackerTransfer on CatalogStore {
     );
   }
 
+  /// A rating from 1 to 10, unless the work already has one here.
+  void _addRating(
+    TmdbKind kind,
+    int id,
+    int? value,
+    DateTime? at,
+    TrackerImportReport report,
+  ) {
+    if (value == null || value < 1 || value > 10) {
+      report.skipped++;
+      return;
+    }
+    if (rating(kind, id) != null) return;
+    setRating(kind, id, value, at: at);
+    report.ratingsAdded++;
+  }
+
   void _addToLibrary(LibraryEntry entry, TrackerImportReport report) {
     if (libraryEntry(entry.kind, entry.tmdbId) != null) return;
     putInLibrary(entry);
@@ -524,10 +602,11 @@ String _slot(WatchTarget t, DateTime at) =>
 
 /// A CSV file of a WeTrakr export this app reads; the others are ignored.
 class _WeTrakr {
-  _WeTrakr(this.rows, {required this.isNotes});
+  _WeTrakr(this.rows, {required this.isNotes, this.isRatings = false});
 
   final List<Map<String, String>> rows;
   final bool isNotes;
+  final bool isRatings;
 
   static _WeTrakr? read(List<int> bytes) {
     final table = _parseCsv(utf8.decode(bytes, allowMalformed: true));
@@ -535,6 +614,21 @@ class _WeTrakr {
     final header = table.first;
     final isLog = header.contains('tracked_at') && header.contains('status');
     final isNotes = header.contains('text') && header.contains('tmdb_id');
+    final isRatings =
+        !isLog && header.contains('rating') && header.contains('tmdb_id');
+    if (isRatings) {
+      return _WeTrakr(
+        [
+          for (final row in table.skip(1))
+            {
+              for (var i = 0; i < header.length && i < row.length; i++)
+                header[i]: row[i],
+            },
+        ],
+        isNotes: false,
+        isRatings: true,
+      );
+    }
     if (!isLog && !isNotes) return null;
     return _WeTrakr([
       for (final row in table.skip(1))

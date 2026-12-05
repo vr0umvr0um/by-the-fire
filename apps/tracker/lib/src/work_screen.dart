@@ -3,6 +3,7 @@ import 'package:btf_common/btf_common.dart';
 import 'package:btf_ui/btf_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'data.dart';
 import 'playlist.dart';
@@ -40,9 +41,11 @@ class WorkScreen extends ConsumerWidget {
   }
 }
 
-/// Poster, titles and summary.
-class _Header extends StatelessWidget {
+/// Backdrop, poster, titles, facts, summary, trailer and cast.
+class _Header extends ConsumerWidget {
   const _Header({
+    required this.kind,
+    required this.id,
     required this.title,
     this.original,
     this.year,
@@ -51,6 +54,8 @@ class _Header extends StatelessWidget {
     this.extra,
   });
 
+  final TmdbKind kind;
+  final int id;
   final String title;
   final String? original;
   final int? year;
@@ -59,43 +64,224 @@ class _Header extends StatelessWidget {
   final String? extra;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final text = Theme.of(context).textTheme;
-    return Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+    final sheet = ref.watch(sheetProvider((kind, id))).value;
+    final facts = [
+      ...?sheet?.genres.take(3),
+      if (sheet?.runtime case final m?)
+        kind == TmdbKind.tv ? '$m min par épisode' : _runtime(m),
+    ].join(' · ');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (sheet?.backdropUrl case final url?)
+          AspectRatio(
+            aspectRatio: 16 / 9,
+            child: ShaderMask(
+              shaderCallback: (r) => const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Colors.white, Colors.transparent],
+                stops: [0.55, 1],
+              ).createShader(r),
+              blendMode: BlendMode.dstIn,
+              child: Image.network(
+                url,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => const SizedBox.shrink(),
+              ),
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Poster(poster, width: 100),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, style: text.titleLarge),
-                    if (original != null && original != title)
-                      Text(original!, style: text.bodySmall),
-                    const SizedBox(height: 4),
-                    Text(
-                      [?year?.toString(), ?extra].join(' · '),
-                      style: const TextStyle(color: BtfColors.blush),
-                    ),
-                  ],
+              _titleRow(text),
+              if (facts.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(facts, style: const TextStyle(color: BtfColors.blush)),
+              ],
+              if (overview != null) ...[
+                const SizedBox(height: 12),
+                Text(overview!),
+              ],
+              if (sheet?.trailerUrl case final url?) ...[
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.play_circle_outline),
+                  label: const Text('Bande-annonce'),
+                  onPressed: () =>
+                      launchUrl(url, mode: LaunchMode.externalApplication),
                 ),
-              ),
+              ],
             ],
           ),
-          if (overview != null) ...[
-            const SizedBox(height: 12),
-            Text(overview!),
-          ],
-        ],
-      ),
+        ),
+        if (sheet != null && sheet.cast.isNotEmpty) _Cast(sheet.cast),
+      ],
     );
   }
+
+  Widget _titleRow(TextTheme text) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Poster(poster, width: 100),
+      const SizedBox(width: 16),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title, style: text.titleLarge),
+            if (original != null && original != title)
+              Text(original!, style: text.bodySmall),
+            const SizedBox(height: 4),
+            Text(
+              [?year?.toString(), ?extra].join(' · '),
+              style: const TextStyle(color: BtfColors.blush),
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
+}
+
+/// The main actors, side by side.
+class _Cast extends StatelessWidget {
+  const _Cast(this.cast);
+
+  final List<TmdbCastMember> cast;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+        child: Text(
+          'Distribution',
+          style: Theme.of(context).textTheme.titleMedium
+              ?.copyWith(color: BtfColors.rose),
+        ),
+      ),
+      SizedBox(
+        height: 100 + 50 * MediaQuery.textScalerOf(context).scale(1),
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          itemCount: cast.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 12),
+          itemBuilder: (context, i) {
+            final c = cast[i];
+            return SizedBox(
+              width: 80,
+              child: Column(
+                children: [
+                  CircleAvatar(
+                    radius: 34,
+                    backgroundColor: BtfColors.dusk,
+                    foregroundImage: c.photo == null
+                        ? null
+                        : NetworkImage(
+                            'https://image.tmdb.org/t/p/w185${c.photo}',
+                          ),
+                    child: const Icon(Icons.person, color: BtfColors.blush),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    c.name,
+                    maxLines: 2,
+                    textAlign: TextAlign.center,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  if (c.character != null)
+                    Text(
+                      c.character!,
+                      maxLines: 1,
+                      textAlign: TextAlign.center,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: BtfColors.blush,
+                      ),
+                    ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+      const SizedBox(height: 8),
+    ],
+  );
+}
+
+/// The user's rating out of 10.
+class _RatingTile extends ConsumerWidget {
+  const _RatingTile({required this.kind, required this.id});
+
+  final TmdbKind kind;
+  final int id;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(userDataRevisionProvider);
+    final rating = ref.watch(catalogStoreProvider).rating(kind, id);
+    return ListTile(
+      leading: Icon(
+        rating == null ? Icons.star_border : Icons.star,
+        color: rating == null ? null : BtfColors.rose,
+      ),
+      title: Text(rating == null ? 'Noter' : 'Ma note : $rating/10'),
+      onTap: () async {
+        final chosen = await showDialog<int>(
+          context: context,
+          builder: (context) => _RatingDialog(rating),
+        );
+        // 0: « Retirer la note ».
+        if (chosen != null) {
+          ref.read(trackerProvider).rate(kind, id, chosen == 0 ? null : chosen);
+        }
+      },
+    );
+  }
+}
+
+class _RatingDialog extends StatelessWidget {
+  const _RatingDialog(this.rating);
+
+  final int? rating;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Ma note'),
+    content: Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (var n = 1; n <= 10; n++)
+          ChoiceChip(
+            label: Text('$n'),
+            selected: rating == n,
+            onSelected: (_) => Navigator.of(context).pop(n),
+          ),
+      ],
+    ),
+    actions: [
+      if (rating != null)
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(0),
+          child: const Text('Retirer la note'),
+        ),
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Annuler'),
+      ),
+    ],
+  );
 }
 
 /// The user's note on a work of the library.
@@ -196,6 +382,8 @@ class _Series extends ConsumerWidget {
       padding: const EdgeInsets.only(bottom: 32),
       children: [
         _Header(
+          kind: TmdbKind.tv,
+          id: id,
           title: show?.title ?? candidate?.title ?? entry?.title ?? '',
           original: show?.originalTitle ?? candidate?.originalTitle,
           year: show?.year ?? candidate?.year,
@@ -242,6 +430,7 @@ class _Series extends ConsumerWidget {
             ],
           ),
         ),
+        _RatingTile(kind: TmdbKind.tv, id: id),
         if (entry != null) _NoteTile(entry!),
         if (show == null)
           Padding(
@@ -394,6 +583,8 @@ class _Movie extends ConsumerWidget {
       padding: const EdgeInsets.only(bottom: 32),
       children: [
         _Header(
+          kind: TmdbKind.movie,
+          id: id,
           title: title,
           original: movie?.originalTitle ?? entry?.originalTitle,
           year: movie?.year ?? entry?.year,
@@ -439,8 +630,14 @@ class _Movie extends ConsumerWidget {
             ],
           ),
         ),
+        _RatingTile(kind: TmdbKind.movie, id: id),
         if (entry != null) _NoteTile(entry!),
       ],
     );
   }
 }
+
+/// « 2 h 28 » or « 95 min ».
+String _runtime(int minutes) => minutes < 60
+    ? '$minutes min'
+    : '${minutes ~/ 60} h ${(minutes % 60).toString().padLeft(2, '0')}';

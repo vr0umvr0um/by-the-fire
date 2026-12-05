@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:btf_ui/btf_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,6 +12,7 @@ import 'followed_screen.dart';
 import 'live_screen.dart';
 import 'search_screen.dart';
 import 'settings_screen.dart';
+import 'source_transfer_screens.dart';
 import 'works_screen.dart';
 
 /// Main screen: side rail on TV and Windows, bottom bar on phones.
@@ -41,6 +44,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       ref.read(tmdbControllerProvider.notifier).start();
       ref.read(guideControllerProvider.notifier).refreshStale();
       ref.read(syncControllerProvider); // Synchronises from now on.
+      unawaited(runWeeklyBackup(ref));
       if (mounted) await checkForUpdate(context, ref, tvUpdates);
     });
   }
@@ -125,6 +129,8 @@ class _Rail extends StatelessWidget {
                 ),
               ),
             ),
+            // How the synchronisation is doing (mouse and touch).
+            const ExcludeFocus(child: SyncIndicator()),
             for (final (i, (icon, chosen, label))
                 in _HomeScreenState._destinations.indexed)
               Padding(
@@ -173,11 +179,16 @@ class _Rail extends StatelessWidget {
   }
 }
 
-class _Welcome extends StatelessWidget {
+class _Welcome extends ConsumerWidget {
   const _Welcome();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    // On the TV and the PC, the phone sends the source: nothing to type
+    // with the remote. On a phone, the form.
+    final fromPhone = !ref.watch(formFactorProvider).isMobile;
+    void add() => Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => const AddSourceScreen()));
     return Scaffold(
       body: Center(
         child: Column(
@@ -194,16 +205,38 @@ class _Welcome extends StatelessWidget {
               'Ajoute ta playlist Xtream Codes ou M3U pour commencer.',
             ),
             const SizedBox(height: 24),
-            FilledButton.icon(
-              autofocus: true,
-              icon: const Icon(Icons.add),
-              label: const Text('Ajouter une source'),
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const AddSourceScreen(),
+            if (fromPhone) ...[
+              FilledButton.icon(
+                autofocus: true,
+                icon: const Icon(Icons.qr_code_2),
+                label: const Text('Depuis mon téléphone'),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const ReceiveSourceScreen(),
+                  ),
                 ),
               ),
-            ),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(24, 8, 24, 16),
+                child: Text(
+                  'Scanne le QR code avec l’app By The Fire du téléphone : '
+                  'la source arrive ici sans rien taper.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: BtfColors.blush),
+                ),
+              ),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.keyboard),
+                label: const Text('Ajouter une source'),
+                onPressed: add,
+              ),
+            ] else
+              FilledButton.icon(
+                autofocus: true,
+                icon: const Icon(Icons.add),
+                label: const Text('Ajouter une source'),
+                onPressed: add,
+              ),
           ],
         ),
       ),
