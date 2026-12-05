@@ -181,6 +181,110 @@ void main() {
     expect(settings.right - text.right, greaterThanOrEqualTo(4));
   });
 
+  for (final (formFactor, size, scale) in [
+    (FormFactor.mobile, const Size(360, 640), 1.6),
+    (FormFactor.tv, const Size(960, 540), 1.3),
+  ]) {
+    testWidgets('nothing overflows: ${formFactor.name}, text × $scale', (
+      tester,
+    ) async {
+      tester.view.physicalSize = size * 2;
+      tester.view.devicePixelRatio = 2;
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final store = (await tester.runAsync(
+        () => _storeWithChannels(
+          3,
+          extra: [
+            '#EXTINF:-1 group-title="FR| FILMS",'
+                'FR| Le Seigneur des anneaux : la communauté de l’anneau '
+                '(2001) MULTI 4K',
+            'http://example.com/movie/1.mkv',
+            '#EXTINF:-1 group-title="FR| SÉRIES",FR| Les Revenants S01 E01',
+            'http://example.com/series/1.mkv',
+          ],
+        ),
+      ))!;
+      addTearDown(store.close);
+      Future<void> settle() async {
+        for (var i = 0; i < 10; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+      }
+
+      final overflows = <String>[];
+      var screen = 'Direct';
+      final onError = FlutterError.onError;
+      FlutterError.onError = (details) {
+        final text = details.exceptionAsString();
+        if (text.contains('overflowed')) {
+          final where = details.informationCollector?.call().take(2) ?? [];
+          overflows.add('[$screen] $text\n${where.join('\n')}');
+        } else {
+          onError?.call(details);
+        }
+      };
+      try {
+        await tester.pumpWidget(_app(store, formFactor));
+        await settle();
+        if (formFactor == FormFactor.tv) {
+          screen = 'Guide';
+          await tester.tap(find.text('Guide'));
+          await settle();
+        }
+        for (final tab in ['Suivie', 'Films', 'Séries', 'Recherche']) {
+          screen = tab;
+          await tester.tap(find.text(tab).last);
+          await settle();
+        }
+        screen = 'Fiche film';
+        await tester.tap(find.text('Films').last);
+        await settle();
+        final movie = find.textContaining('Seigneur des anneaux');
+        if (movie.evaluate().isNotEmpty) {
+          await tester.tap(movie.first);
+          await settle();
+          tester.state<NavigatorState>(find.byType(Navigator)).pop();
+          await settle();
+        }
+        screen = 'Réglages';
+        await tester.tap(find.text('Réglages').last);
+        await settle();
+        await tester.drag(find.byType(Scrollable).last, const Offset(0, -3000));
+        await settle();
+        await tester.pumpWidget(const SizedBox());
+      } finally {
+        FlutterError.onError = onError;
+      }
+      expect(overflows, isEmpty, reason: overflows.join('\n\n'));
+    });
+  }
+
+  testWidgets('an empty TMDB key is not erased without asking', (tester) async {
+    final store = (await tester.runAsync(() => _storeWithChannels(1)))!;
+    addTearDown(store.close);
+    await tester.pumpWidget(_app(store, FormFactor.desktop));
+    await tester.pump();
+    await tester.tap(find.text('Réglages'));
+    await tester.pumpAndSettle();
+    // Tall enough for the whole settings page.
+    tester.view.physicalSize = const Size(1280, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ajouter une clé TMDB'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Enregistrer'));
+    await tester.pumpAndSettle();
+    expect(find.text('Effacer la clé TMDB ?'), findsOneWidget);
+    await tester.tap(find.text('Annuler').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Effacer la clé TMDB ?'), findsNothing);
+    // Still editing: nothing was saved.
+    expect(find.text('Enregistrer'), findsOneWidget);
+  });
+
   testWidgets('the arrows leave a text field of the source form', (
     tester,
   ) async {
@@ -283,6 +387,42 @@ void main() {
     expect(find.text('Une histoire vraie.'), findsOneWidget);
     await tester.tap(find.text('Fermer'));
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('guide: Right from the categories goes to the channels', (
+    tester,
+  ) async {
+    final store = (await tester.runAsync(() => _storeWithChannels(3)))!;
+    addTearDown(store.close);
+    await tester.pumpWidget(_app(store, FormFactor.tv));
+    await tester.pump();
+    await tester.tap(find.text('Guide'));
+    await tester.pump();
+    Focus.of(tester.element(find.text('Toutes les chaînes'))).requestFocus();
+    await tester.pump();
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pumpAndSettle();
+    Finder focusedIn(Type type) => find.ancestor(
+      of: find.byElementPredicate(
+        (e) => e == FocusManager.instance.primaryFocus?.context,
+      ),
+      matching: find.byType(type),
+      matchRoot: true,
+    );
+    expect(focusedIn(IconButton), findsNothing); // Not the day arrows.
+    expect(
+      find.descendant(
+        of: focusedIn(FocusTile).first,
+        matching: find.text('Chaîne 1'),
+      ),
+      findsOneWidget,
+    );
+
+    // Up from the first channel still reaches the day arrows.
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pumpAndSettle();
+    expect(focusedIn(IconButton), findsOneWidget);
   });
 
   testWidgets('personal layer: groups, renamed and hidden channels', (

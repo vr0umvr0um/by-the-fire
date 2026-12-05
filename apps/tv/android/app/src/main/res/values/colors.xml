@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- BtfColors.night: the background of the app, of its launch screen
+         and of its adaptive icon. -->
+    <color name="btf_night">#011638</color>
+</resources>

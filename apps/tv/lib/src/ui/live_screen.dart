@@ -99,47 +99,43 @@ class ChannelList extends ConsumerWidget {
     }
     final movable = categoryKey != favoritesKey && categoryKey != allKey;
     final guide = ref.watch(liveGuideModeProvider);
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: SegmentedButton<bool>(
-              showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(
-                  value: false,
-                  icon: Icon(Icons.list),
-                  label: Text('Liste'),
-                ),
-                ButtonSegment(
-                  value: true,
-                  icon: Icon(Icons.calendar_view_week),
-                  label: Text('Guide'),
-                ),
-              ],
-              selected: {guide},
-              onSelectionChanged: (v) =>
-                  ref.read(liveGuideModeProvider.notifier).set(v.first),
-            ),
+    return HeaderAbove(
+      header: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+        child: Align(
+          alignment: Alignment.centerRight,
+          child: SegmentedButton<bool>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(
+                value: false,
+                icon: Icon(Icons.list),
+                label: Text('Liste'),
+              ),
+              ButtonSegment(
+                value: true,
+                icon: Icon(Icons.calendar_view_week),
+                label: Text('Guide'),
+              ),
+            ],
+            selected: {guide},
+            onSelectionChanged: (v) =>
+                ref.read(liveGuideModeProvider.notifier).set(v.first),
           ),
         ),
-        Expanded(
-          child: guide
-              ? GuideGrid(
-                  playlist: playlist,
-                  onLongPress: (item) => showChannelActions(
-                    context,
-                    ref,
-                    item,
-                    groupId: group,
-                    movable: movable,
-                  ),
-                )
-              : _list(context, ref, playlist, group, movable),
-        ),
-      ],
+      ),
+      body: guide
+          ? GuideGrid(
+              playlist: playlist,
+              onLongPress: (item) => showChannelActions(
+                context,
+                ref,
+                item,
+                groupId: group,
+                movable: movable,
+              ),
+            )
+          : _list(context, ref, playlist, group, movable),
     );
   }
 

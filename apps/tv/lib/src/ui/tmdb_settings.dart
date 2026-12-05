@@ -25,6 +25,31 @@ class _TmdbSettingsTileState extends ConsumerState<TmdbSettingsTile> {
   }
 
   Future<void> _save() async {
+    // An empty field takes the key away: never by a slip of the remote.
+    if (_key.text.trim().isEmpty) {
+      final sure = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Effacer la clé TMDB ?'),
+          content: const Text(
+            'Les affiches et les fiches déjà lues restent. Les nouvelles '
+            'ne seront plus cherchées sur TMDB tant qu’il n’y a pas de clé.',
+          ),
+          actions: [
+            TextButton(
+              autofocus: true,
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Annuler'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Effacer'),
+            ),
+          ],
+        ),
+      );
+      if (sure != true || !mounted) return;
+    }
     setState(() {
       _saving = true;
       _error = null;

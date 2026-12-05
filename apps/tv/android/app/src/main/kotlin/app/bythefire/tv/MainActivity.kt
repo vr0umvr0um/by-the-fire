@@ -27,6 +27,11 @@ class MainActivity : FlutterActivity() {
                     "isTelevision" -> result.success(isTelevision())
                     "supportedAbis" -> result.success(Build.SUPPORTED_ABIS.toList())
                     "installApk" -> result.success(installApk(call.argument<String>("path")!!))
+                    "getBrightness" -> result.success(brightness())
+                    "setBrightness" -> {
+                        setBrightness(call.argument<Double>("value"))
+                        result.success(null)
+                    }
                     "saveDownload" -> result.success(
                         saveDownload(call.argument<String>("name")!!, call.argument<ByteArray>("bytes")!!),
                     )
@@ -39,6 +44,24 @@ class MainActivity : FlutterActivity() {
         val uiMode = getSystemService(Context.UI_MODE_SERVICE) as UiModeManager
         return uiMode.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
             packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+    }
+
+    /** Brightness of this window, 0 to 1 (the system's when not set here). */
+    private fun brightness(): Double {
+        val own = window.attributes.screenBrightness
+        if (own >= 0) return own.toDouble()
+        return Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128) / 255.0
+    }
+
+    /**
+     * Brightness of the player's window only (no permission needed: the
+     * system setting is not changed). Null gives it back to the system.
+     */
+    private fun setBrightness(value: Double?) {
+        val attributes = window.attributes
+        attributes.screenBrightness = value?.toFloat()
+            ?: android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        window.attributes = attributes
     }
 
     /**

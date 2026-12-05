@@ -61,119 +61,115 @@ class _GuideGridState extends ConsumerState<GuideGrid> {
         final perMinute =
             (constraints.maxWidth - channelWidth - 16) / _span.inMinutes;
         double x(DateTime t) => t.difference(_start).inSeconds / 60 * perMinute;
-        return Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: channelWidth,
-                    child: Row(
-                      children: [
-                        IconButton(
-                          tooltip: '2 h plus tôt',
-                          visualDensity: VisualDensity.compact,
-                          icon: const Icon(Icons.chevron_left),
-                          onPressed: () => _shift(-_step),
+        // The day arrows: « Up » from the channels, never « Right » from
+        // the categories.
+        return HeaderAbove(
+          header: Padding(
+            padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: channelWidth,
+                  child: Row(
+                    children: [
+                      IconButton(
+                        tooltip: '2 h plus tôt',
+                        visualDensity: VisualDensity.compact,
+                        icon: const Icon(Icons.chevron_left),
+                        onPressed: () => _shift(-_step),
+                      ),
+                      if (!narrow)
+                        Expanded(
+                          child: TextButton(
+                            onPressed: () => setState(
+                              () => _start = _startFor(DateTime.now()),
+                            ),
+                            child: Text(
+                              guideDayLabel(_start, now),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
                         ),
-                        if (!narrow)
-                          Expanded(
-                            child: TextButton(
-                              onPressed: () => setState(
-                                () => _start = _startFor(DateTime.now()),
-                              ),
-                              child: Text(
-                                guideDayLabel(_start, now),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                      IconButton(
+                        tooltip: '2 h plus tard',
+                        visualDensity: VisualDensity.compact,
+                        icon: const Icon(Icons.chevron_right),
+                        onPressed: () => _shift(_step),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: SizedBox(
+                    height: 24,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        for (var m = 0; m < _span.inMinutes; m += 30)
+                          Positioned(
+                            left: m * perMinute,
+                            child: Text(
+                              formatClock(_start.add(Duration(minutes: m))),
+                              style: const TextStyle(
+                                color: BtfColors.blush,
+                                fontSize: 12,
                               ),
                             ),
                           ),
-                        IconButton(
-                          tooltip: '2 h plus tard',
-                          visualDensity: VisualDensity.compact,
-                          icon: const Icon(Icons.chevron_right),
-                          onPressed: () => _shift(_step),
-                        ),
                       ],
                     ),
                   ),
-                  Expanded(
-                    child: SizedBox(
-                      height: 24,
-                      child: Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          for (var m = 0; m < _span.inMinutes; m += 30)
-                            Positioned(
-                              left: m * perMinute,
-                              child: Text(
-                                formatClock(_start.add(Duration(minutes: m))),
-                                style: const TextStyle(
-                                  color: BtfColors.blush,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
+                ),
+              ],
+            ),
+          ),
+          body: Stack(
+            children: [
+              // The line of the present time.
+              if (now.isAfter(_start) && now.isBefore(end))
+                Positioned(
+                  left: 8 + channelWidth + x(now),
+                  top: 0,
+                  bottom: 0,
+                  child: IgnorePointer(
+                    child: Container(
+                      width: 2,
+                      color: BtfColors.rose.withValues(alpha: 0.6),
                     ),
                   ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: Stack(
-                children: [
-                  // The line of the present time.
-                  if (now.isAfter(_start) && now.isBefore(end))
-                    Positioned(
-                      left: 8 + channelWidth + x(now),
-                      top: 0,
-                      bottom: 0,
-                      child: IgnorePointer(
-                        child: Container(
-                          width: 2,
-                          color: BtfColors.rose.withValues(alpha: 0.6),
-                        ),
+                ),
+              ListView.builder(
+                padding: const EdgeInsets.all(8),
+                itemExtent: _rowHeight,
+                itemCount: widget.playlist.length,
+                itemBuilder: (context, i) {
+                  final item = widget.playlist[i];
+                  if (item == null) return const SizedBox.shrink();
+                  return _GuideRow(
+                    item: item,
+                    programmes: ref
+                        .read(epgServiceProvider)
+                        .programmes(item, _start, end),
+                    now: now,
+                    start: _start,
+                    end: end,
+                    x: x,
+                    channelWidth: channelWidth,
+                    onPlay: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) =>
+                            PlayerScreen(playlist: widget.playlist, index: i),
                       ),
                     ),
-                  ListView.builder(
-                    padding: const EdgeInsets.all(8),
-                    itemExtent: _rowHeight,
-                    itemCount: widget.playlist.length,
-                    itemBuilder: (context, i) {
-                      final item = widget.playlist[i];
-                      if (item == null) return const SizedBox.shrink();
-                      return _GuideRow(
-                        item: item,
-                        programmes: ref
-                            .read(epgServiceProvider)
-                            .programmes(item, _start, end),
-                        now: now,
-                        start: _start,
-                        end: end,
-                        x: x,
-                        channelWidth: channelWidth,
-                        onPlay: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => PlayerScreen(
-                              playlist: widget.playlist,
-                              index: i,
-                            ),
-                          ),
-                        ),
-                        onLongPress: widget.onLongPress == null
-                            ? null
-                            : () => widget.onLongPress!(item),
-                      );
-                    },
-                  ),
-                ],
+                    onLongPress: widget.onLongPress == null
+                        ? null
+                        : () => widget.onLongPress!(item),
+                  );
+                },
               ),
-            ),
-          ],
+            ],
+          ),
         );
       },
     );
