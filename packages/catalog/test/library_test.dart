@@ -207,6 +207,26 @@ void main() {
     expect(other.libraryEntry(TmdbKind.tv, 1396), isNull);
   });
 
+  test('the calendar lists the episodes of followed series by date', () {
+    store.cacheShow(TmdbShow.fromJson(_showJson()), language: 'fr');
+    store.putInLibrary(entry(TmdbKind.tv, 1396));
+    store.logWatch(const WatchTarget.episode(1396, 1, 2), device: 'TV');
+    final days = store.calendar(DateTime(2008, 1, 22), DateTime(2008, 1, 23));
+    expect(days.map((c) => (c.episode.code, c.watched)), [
+      ('S01E02', true),
+      ('S01E03', false),
+    ]);
+    expect(
+      store.calendar(DateTime(2998), DateTime(3000)).single.episode.code,
+      'S02E02',
+    );
+    // Not followed (to watch, given up): not in the calendar.
+    store.putInLibrary(
+      entry(TmdbKind.tv, 1396, status: LibraryStatus.watchlist),
+    );
+    expect(store.calendar(DateTime(2000), DateTime(3000)), isEmpty);
+  });
+
   test('the client reads a series with all its seasons', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => server.close(force: true));

@@ -1,6 +1,8 @@
 import 'package:btf_catalog/btf_catalog.dart';
 import 'package:btf_common/btf_common.dart';
 import 'package:btf_tracker/main.dart';
+import 'package:btf_tracker/src/calendar_screen.dart';
+import 'package:btf_tracker/src/notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -46,6 +48,37 @@ TmdbShow _show() => TmdbShow.fromJson({
     ],
   },
 });
+
+String _date(DateTime d) =>
+    '${d.year}-${d.month.toString().padLeft(2, '0')}-'
+    '${d.day.toString().padLeft(2, '0')}';
+
+/// A series airing now: an episode two days ago, one in three days, one in
+/// a year (out of the calendar).
+TmdbShow _airing() {
+  final now = DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
+  return TmdbShow.fromJson({
+    'id': 100,
+    'name': 'Severance',
+    'first_air_date': '2022-02-18',
+    'status': 'Returning Series',
+    'seasons': [
+      {'season_number': 3, 'name': 'Saison 3'},
+    ],
+    'season/3': {
+      'season_number': 3,
+      'episodes': [
+        for (final (n, days) in [(1, -2), (2, 3), (3, 365)])
+          {
+            'episode_number': n,
+            'name': 'Épisode $n',
+            'air_date': _date(today.add(Duration(days: days))),
+          },
+      ],
+    },
+  });
+}
 
 void main() {
   late CatalogStore store;
@@ -267,10 +300,131 @@ void main() {
     expect(find.text('Synchronisation'), findsOneWidget);
     expect(find.textContaining('Ta bibliothèque'), findsOneWidget);
     expect(find.text('Aucune clé.'), findsOneWidget);
+    // Out from under the navigation bar.
+    await tester.drag(find.text('Synchronisation'), const Offset(0, -400));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Ajouter une clé'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Enregistrer'));
     await tester.pumpAndSettle();
     expect(find.text('Colle ta clé d’API TMDB.'), findsOneWidget);
+  });
+
+  testWidgets('the calendar lists the coming episodes by day', (tester) async {
+    store.cacheShow(_airing(), language: 'fr');
+    store.putInLibrary(
+      LibraryEntry(
+        kind: TmdbKind.tv,
+        tmdbId: 100,
+        status: LibraryStatus.following,
+        title: 'Severance',
+        addedAt: DateTime(2026, 12, 1),
+      ),
+    );
+    await start(tester);
+    await tester.tap(find.text('Calendrier').last);
+    await tester.pumpAndSettle();
+    final now = DateTime.now();
+    expect(
+      find.text(calendarDayLabel(now.subtract(const Duration(days: 2)), now)),
+      findsOneWidget,
+    );
+    expect(find.text('S03E01 · Épisode 1'), findsOneWidget);
+    expect(find.text('S03E02 · Épisode 2'), findsOneWidget);
+    expect(find.text('S03E03 · Épisode 3'), findsNothing);
+    // Only the aired one can be ticked.
+    expect(find.byTooltip('Marquer S03E02 vu'), findsNothing);
+    await tester.tap(find.byTooltip('Marquer S03E01 vu'));
+    await tester.pumpAndSettle();
+    expect(store.watchedEpisodes(100), {const WatchTarget.episode(100, 3, 1)});
+    expect(find.byTooltip('Vu'), findsOneWidget);
+  });
+
+  testWidgets('the calendar says when nothing is coming', (tester) async {
+    follow();
+    await start(tester);
+    await tester.tap(find.text('Calendrier').last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Aucun épisode'), findsOneWidget);
+  });
+
+  testWidgets('release notifications can be turned off', (tester) async {
+    await start(tester);
+    await tester.tap(find.text('Réglages').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Notifications de sortie'), findsOneWidget);
+    expect(
+      tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+      isTrue,
+    );
+    await tester.tap(find.text('Notifications de sortie'));
+    await tester.pumpAndSettle();
+    expect(store.setting(notifySetting), '0');
+    expect(
+      tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+      isFalse,
+    );
+    await tester.tap(find.text('Notifications de sortie'));
+    await tester.pumpAndSettle();
+    expect(store.setting(notifySetting), isNull);
+  });
+
+  test('day labels of the calendar', () {
+    final now = DateTime(2026, 12, 5, 22);
+    expect(calendarDayLabel(DateTime(2026, 12, 5), now), 'Aujourd’hui');
+    expect(calendarDayLabel(DateTime(2026, 12, 6), now), 'Demain');
+    expect(calendarDayLabel(DateTime(2026, 12, 4), now), 'Hier');
+    expect(calendarDayLabel(DateTime(2026, 12, 10), now), 'jeudi 10 décembre');
+    expect(
+      calendarDayLabel(DateTime(2027, 1, 1), now),
+      'vendredi 1er janvier 2027',
+    );
+  });
+
+  test('reminders: at 9 h on the air day, ahead, not watched', () {
+    final show = _airing();
+    final entry = LibraryEntry(
+      kind: TmdbKind.tv,
+      tmdbId: 100,
+      status: LibraryStatus.following,
+      title: 'Severance',
+      addedAt: DateTime(2026, 12, 1),
+    );
+    final [e1, e2, e3] = show.episodes.toList();
+    final now = DateTime.now();
+    final planned = plannedNotifications([
+      CalendarEpisode(entry, show, e1),
+      CalendarEpisode(entry, show, e2),
+      CalendarEpisode(entry, show, e3, watched: true),
+    ], now);
+    final n = planned.single;
+    final d = e2.airDate!;
+    expect(n.at, DateTime(d.year, d.month, d.day, notifyHour));
+    expect(n.title, 'Severance');
+    expect(n.body, 'S03E02 · Épisode 2 sort aujourd’hui');
+    expect(n.id, notificationId(100, 3, 2));
+    expect(n.id, isNot(notificationId(100, 3, 1)));
+    expect(n.id, inInclusiveRange(0, 0x7fffffff));
+
+    // Today before 9 h: still planned; after: not.
+    final today = CalendarEpisode(entry, show, e1);
+    final morning = DateTime(
+      e1.airDate!.year,
+      e1.airDate!.month,
+      e1.airDate!.day,
+      8,
+    );
+    expect(plannedNotifications([today], morning), hasLength(1));
+    expect(
+      plannedNotifications([today], morning.add(const Duration(hours: 2))),
+      isEmpty,
+    );
+    expect(
+      plannedNotifications(
+        List.filled(80, CalendarEpisode(entry, show, e2)),
+        now,
+      ),
+      hasLength(notifyMax),
+    );
   });
 }
