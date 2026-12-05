@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'data.dart';
 import 'notifications.dart';
+import 'transfer_tile.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -22,6 +23,8 @@ class SettingsScreen extends StatelessWidget {
       ),
       Divider(height: 40),
       _NotifyTile(),
+      Divider(height: 40),
+      TransferTile(),
       Divider(height: 40),
       _TmdbKeyTile(),
     ],
