@@ -191,6 +191,71 @@ class UpdateSettingsTile extends ConsumerWidget {
             'Mises à jour automatiques sur les versions publiées uniquement.',
             style: TextStyle(fontSize: 12, color: BtfColors.blush),
           ),
+        if (AppVersion.tryParse(currentVersion) != null)
+          TextButton.icon(
+            icon: const Icon(Icons.article_outlined),
+            label: const Text('Nouveautés de cette version'),
+            onPressed: () => showDialog<void>(
+              context: context,
+              builder: (_) => _NotesDialog(target: target),
+            ),
+          ),
+        const SizedBox(height: 4),
+        const Text(
+          'Tes identifiants et tes liens de playlist restent sur l’appareil : '
+          'ils ne sont jamais synchronisés.',
+          style: TextStyle(fontSize: 12, color: BtfColors.blush),
+        ),
+      ],
+    );
+  }
+}
+
+/// What changed in the installed version, read from its published release.
+class _NotesDialog extends ConsumerStatefulWidget {
+  const _NotesDialog({required this.target});
+
+  final UpdateTarget target;
+
+  @override
+  ConsumerState<_NotesDialog> createState() => _NotesDialogState();
+}
+
+class _NotesDialogState extends ConsumerState<_NotesDialog> {
+  late final _notes = ref.read(updaterProvider(widget.target)).notesOf();
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text('Version $currentVersion'),
+      content: SizedBox(
+        width: 520,
+        child: FutureBuilder<String>(
+          future: _notes,
+          builder: (context, snapshot) => switch (snapshot) {
+            AsyncSnapshot(hasError: true) => const Text(
+              'Impossible de lire les notes de version pour le moment.',
+            ),
+            AsyncSnapshot(hasData: true, :final data!) => SingleChildScrollView(
+              child: Text(
+                releaseNotesText(data).isEmpty
+                    ? 'Pas de notes pour cette version.'
+                    : releaseNotesText(data),
+              ),
+            ),
+            _ => const Padding(
+              padding: EdgeInsets.all(16),
+              child: Center(child: CircularProgressIndicator()),
+            ),
+          },
+        ),
+      ),
+      actions: [
+        TextButton(
+          autofocus: true,
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Fermer'),
+        ),
       ],
     );
   }

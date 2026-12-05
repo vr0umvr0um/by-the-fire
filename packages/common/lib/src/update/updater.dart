@@ -245,6 +245,17 @@ class Updater {
     );
   }
 
+  /// The release notes of [version] (this one by default), as published.
+  Future<String> notesOf([String? version]) async {
+    final tag = '${target.tagPrefix}${version ?? this.version}';
+    final body = await _getText(
+      Uri.https('api.github.com', '/repos/$_repository/releases/tags/$tag'),
+      headers: {'Accept': 'application/vnd.github+json'},
+    );
+    final json = jsonDecode(body);
+    return json is Map<String, Object?> ? json['body'] as String? ?? '' : '';
+  }
+
   Future<AssetMatcher> _assetMatcher() async {
     if (Platform.isWindows) {
       return (String n) =>

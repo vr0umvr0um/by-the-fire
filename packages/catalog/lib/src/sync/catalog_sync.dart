@@ -154,6 +154,13 @@ extension CatalogSync on CatalogStore {
         },
       );
     }
+    for (final r in db.select('SELECT * FROM ratings')) {
+      put(
+        'rating',
+        [r['kind'], r['tmdb_id']],
+        {'rating': r['rating'], 'at': r['rated_at']},
+      );
+    }
     // « Disponible dans ta playlist »: computed for this device's sources,
     // passed on as received for the others.
     for (final r in db.select('SELECT id, uid, name FROM sources')) {
@@ -376,6 +383,19 @@ extension CatalogSync on CatalogStore {
             'VALUES (?, ${List.filled(_matchColumns.length, '?').join(', ')},'
             ' 1)',
             [name[0], for (final c in _matchColumns) v[c]],
+          );
+        }
+      case 'rating':
+        if (v == null) {
+          db.execute('DELETE FROM ratings WHERE kind = ? AND tmdb_id = ?', [
+            name[0],
+            name[1],
+          ]);
+        } else {
+          db.execute(
+            'INSERT OR REPLACE INTO ratings (kind, tmdb_id, rating, rated_at) '
+            'VALUES (?, ?, ?, ?)',
+            [name[0], name[1], v['rating'], v['at']],
           );
         }
       case 'library':

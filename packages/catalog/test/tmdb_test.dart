@@ -147,6 +147,53 @@ class FakeTmdb {
 }
 
 void main() {
+  test('the sheet of a work: backdrop, cast and the best trailer', () {
+    final sheet = TmdbSheet.fromJson(TmdbKind.tv, {
+      'backdrop_path': '/b.jpg',
+      'episode_run_time': [47],
+      'genres': [
+        {'id': 1, 'name': 'Drame'},
+      ],
+      'credits': {
+        'cast': [
+          {'name': 'Bryan Cranston', 'character': 'Walter White'},
+          {'character': 'sans nom'},
+        ],
+      },
+      'videos': {
+        'results': [
+          {'site': 'YouTube', 'key': 'tease', 'type': 'Teaser'},
+          {'site': 'Vimeo', 'key': 'v', 'type': 'Trailer'},
+          {'site': 'YouTube', 'key': 'fan', 'type': 'Trailer'},
+          {
+            'site': 'YouTube',
+            'key': 'off',
+            'type': 'Trailer',
+            'official': true,
+          },
+          {'site': 'YouTube', 'key': 'bts', 'type': 'Featurette'},
+        ],
+      },
+    });
+    expect(sheet.backdropUrl, 'https://image.tmdb.org/t/p/w780/b.jpg');
+    expect(sheet.runtime, 47);
+    expect(sheet.genres, ['Drame']);
+    expect(sheet.cast.single.character, 'Walter White');
+    expect(sheet.trailer, 'off');
+    expect(sheet.trailerUrl.toString(), 'https://www.youtube.com/watch?v=off');
+    // Only a making-of: no trailer.
+    expect(
+      TmdbSheet.fromJson(TmdbKind.movie, {
+        'videos': {
+          'results': [
+            {'site': 'YouTube', 'key': 'bts', 'type': 'Featurette'},
+          ],
+        },
+      }).trailer,
+      isNull,
+    );
+  });
+
   late FakeTmdb tmdb;
   late CatalogStore store;
   late int sourceId;

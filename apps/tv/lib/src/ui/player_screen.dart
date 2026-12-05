@@ -12,6 +12,7 @@ import '../data/guide.dart';
 import '../data/providers.dart';
 import '../platform/form_factor.dart';
 import 'fullscreen.dart';
+import 'player_extras.dart';
 import 'player_gestures.dart';
 import 'live_screen.dart';
 import 'tracks_dialog.dart';
@@ -82,7 +83,8 @@ class _CategoryPlaylist extends LivePlaylist {
 ///
 /// Remote / keyboard: up-down or channel keys zap, OK shows the info,
 /// digits jump to a channel number, menu (or T) opens the audio and
-/// subtitle tracks, R goes back to the previous channel, F toggles full
+/// subtitle tracks (and the sleep timer), R or a lone 0 goes back to the
+/// previous channel, the red key (or S) adds to the favorites, F toggles full
 /// screen (Windows). Touch: tap for the info, swipe up or down to zap.
 class PlayerScreen extends ConsumerStatefulWidget {
   const PlayerScreen({super.key, required this.playlist, required this.index});
@@ -117,13 +119,36 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   bool _fullscreen = false;
 
   String _digits = '';
+
+  /// What was typed, zeros included: a lone 0 goes back to the previous
+  /// channel.
+  String _typed = '';
   Timer? _digitsTimer;
+
+  /// The player's last error, to say why when it gives up.
+  String? _lastError;
+
+  late final _sleep = SleepTimer(
+    onWarn: () {
+      if (mounted) setState(() => _sleepWarning = true);
+    },
+    onSleep: () {
+      _player.pause();
+      if (mounted) Navigator.of(context).maybePop();
+    },
+  );
+  bool _sleepWarning = false;
 
   @override
   void initState() {
     super.initState();
     _subscriptions
-      ..add(_player.stream.error.listen((_) => _onFailure()))
+      ..add(
+        _player.stream.error.listen((error) {
+          _lastError = error;
+          _onFailure();
+        }),
+      )
       ..add(
         _player.stream.completed.listen((done) {
           if (done) _onFailure(); // A live stream never ends on its own.
@@ -147,6 +172,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     _retryTimer?.cancel();
     _healthyTimer?.cancel();
     _digitsTimer?.cancel();
+    _sleep.cancel();
     if (_fullscreen) setFullscreen(false);
     _player.dispose();
     super.dispose();
@@ -158,6 +184,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     if (!retry) {
       if (index != _index) _previousIndex = _index;
       _retries = 0;
+      _lastError = null;
       _retryTimer?.cancel();
     }
     setState(() {
@@ -196,7 +223,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     if (!mounted || _url == null || _retryTimer?.isActive == true) return;
     _healthyTimer?.cancel();
     if (_retries >= _maxRetries) {
-      setState(() => _status = 'Flux indisponible. OK pour réessayer.');
+      setState(() => _status = playbackErrorMessage(_lastError, live: true));
       _showOverlay(keep: true);
       return;
     }
@@ -244,14 +271,51 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
 
   void _typeDigit(int digit) {
     _digitsTimer?.cancel();
-    setState(() => _digits = '$_digits$digit'.replaceFirst(RegExp('^0+'), ''));
+    _typed = '$_typed$digit';
+    setState(() => _digits = _typed.replaceFirst(RegExp('^0+'), ''));
     _digitsTimer = Timer(const Duration(milliseconds: 1500), () {
       final number = int.tryParse(_digits);
+      final lastChannel = _typed == '0';
+      _typed = '';
       setState(() => _digits = '');
-      if (number != null && number >= 1 && number <= widget.playlist.length) {
+      if (lastChannel) {
+        _back();
+      } else if (number != null &&
+          number >= 1 &&
+          number <= widget.playlist.length) {
         _open(number - 1);
       }
     });
+  }
+
+  /// Back to the channel watched before this one.
+  void _back() {
+    if (_previousIndex != null) _open(_previousIndex!);
+  }
+
+  void _toggleFavorite() {
+    final item = _item;
+    if (item == null) return;
+    final store = ref.read(catalogStoreProvider);
+    final favorite = !store.isFavorite(
+      item.sourceId,
+      ContentKind.live,
+      item.externalId,
+    );
+    store.setFavorite(
+      item.sourceId,
+      ContentKind.live,
+      item.externalId,
+      favorite,
+    );
+    ref.read(userDataRevisionProvider.notifier).bump();
+    setState(() {});
+    _showOverlay();
+  }
+
+  void _setSleep(Duration? after) {
+    _sleep.set(after);
+    setState(() => _sleepWarning = false);
   }
 
   Future<void> _toggleFullscreen() async {
@@ -265,6 +329,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
     final key = event.logicalKey;
+    if (_sleepWarning &&
+        event is KeyDownEvent &&
+        (_ok.contains(key) || key == LogicalKeyboardKey.escape)) {
+      _setSleep(null);
+      return KeyEventResult.handled;
+    }
     final digit = _digitKeys[key];
     if (digit != null && event is KeyDownEvent) {
       _typeDigit(digit);
@@ -283,7 +353,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
       _showTracks();
     } else if (key == LogicalKeyboardKey.keyR ||
         key == LogicalKeyboardKey.mediaLast) {
-      if (_previousIndex != null) _open(_previousIndex!);
+      _back();
+    } else if (key == LogicalKeyboardKey.colorF0Red ||
+        key == LogicalKeyboardKey.keyS) {
+      // Red key (or S): the channel goes to the favorites, or leaves them.
+      _toggleFavorite();
     } else if (key == LogicalKeyboardKey.keyF ||
         key == LogicalKeyboardKey.f11) {
       _toggleFullscreen();
@@ -310,6 +384,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
       context: context,
       builder: (_) => TracksDialog(
         player: _player,
+        sleepAt: _sleep.at,
+        onSleep: _setSleep,
         extra: [
           if (_item != null)
             FavoriteOption(kind: ContentKind.live, item: _item!),
@@ -396,12 +472,29 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                           onPrevious: () => _zap(-1),
                           onNext: () => _zap(1),
                           onTracks: _showTracks,
+                          favorite:
+                              _item != null &&
+                              ref
+                                  .read(catalogStoreProvider)
+                                  .isFavorite(
+                                    _item!.sourceId,
+                                    ContentKind.live,
+                                    _item!.externalId,
+                                  ),
+                          onFavorite: _toggleFavorite,
+                          onBack: _previousIndex == null ? null : _back,
                           onClose: () => Navigator.of(context).maybePop(),
                           fullscreen: _fullscreen,
                           onFullscreen: desktop ? _toggleFullscreen : null,
                         ),
                       ),
                     ),
+                    if (_sleepWarning)
+                      PlayerBanner(
+                        text: 'Mise en veille dans 1 min',
+                        hint: mobile ? null : 'OK : continuer à regarder',
+                        actions: [('Continuer', () => _setSleep(null))],
+                      ),
                   ],
                 ),
               ),
@@ -473,6 +566,9 @@ class _InfoOverlay extends StatelessWidget {
     required this.onPrevious,
     required this.onNext,
     required this.onTracks,
+    required this.favorite,
+    required this.onFavorite,
+    required this.onBack,
     required this.onClose,
     this.fullscreen = false,
     this.onFullscreen,
@@ -485,6 +581,11 @@ class _InfoOverlay extends StatelessWidget {
   final VoidCallback onPrevious;
   final VoidCallback onNext;
   final VoidCallback onTracks;
+  final bool favorite;
+  final VoidCallback onFavorite;
+
+  /// Back to the previous channel; null before any zap.
+  final VoidCallback? onBack;
   final VoidCallback onClose;
   final bool fullscreen;
 
@@ -559,6 +660,22 @@ class _InfoOverlay extends StatelessWidget {
                     onPressed: onNext,
                   ),
                 ],
+                if (onBack != null)
+                  IconButton(
+                    tooltip: 'Chaîne précédente (0 ou R)',
+                    icon: const Icon(Icons.history),
+                    onPressed: onBack,
+                  ),
+                IconButton(
+                  tooltip: favorite
+                      ? 'Retirer des favoris (touche rouge ou S)'
+                      : 'Ajouter aux favoris (touche rouge ou S)',
+                  icon: Icon(
+                    favorite ? Icons.star : Icons.star_border,
+                    color: favorite ? BtfColors.rose : null,
+                  ),
+                  onPressed: onFavorite,
+                ),
                 IconButton(
                   tooltip: 'Pistes audio et sous-titres',
                   icon: const Icon(Icons.subtitles_outlined),

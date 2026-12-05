@@ -30,11 +30,21 @@ class SettingsScreen extends StatelessWidget {
       Divider(height: 40),
       TransferTile(),
       Divider(height: 40),
+      _BackupTile(),
+      Divider(height: 40),
       _TmdbKeyTile(),
       Divider(height: 40),
       UpdateSettingsTile(trackerUpdates),
     ],
   );
+}
+
+class _BackupTile extends ConsumerWidget {
+  const _BackupTile();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      LocalBackupTile(device: ref.watch(deviceNameProvider));
 }
 
 /// The release notifications (this device only).

@@ -95,6 +95,93 @@ class TmdbCandidate {
   final double popularity;
 }
 
+/// One person of the cast.
+class TmdbCastMember {
+  const TmdbCastMember({required this.name, this.character, this.photo});
+
+  final String name;
+  final String? character;
+
+  /// TMDB profile path (`/abc.jpg`).
+  final String? photo;
+}
+
+/// What the sheet of a work shows besides its summary.
+class TmdbSheet {
+  const TmdbSheet({
+    this.backdrop,
+    this.genres = const [],
+    this.runtime,
+    this.cast = const [],
+    this.trailer,
+  });
+
+  factory TmdbSheet.fromJson(TmdbKind kind, Map<String, Object?> j) {
+    final runtimes = j['episode_run_time'];
+    final runtime = kind == TmdbKind.movie
+        ? asInt(j['runtime'])
+        : runtimes is List && runtimes.isNotEmpty
+        ? asInt(runtimes.first)
+        : null;
+    final credits = j['credits'];
+    final videos = j['videos'];
+    final clips = [
+      if (videos is Map)
+        for (final v in (videos['results'] as List? ?? const []))
+          if (v is Map && v['site'] == 'YouTube' && asString(v['key']) != null)
+            v,
+    ];
+    // An official trailer first, then any trailer, then a teaser.
+    int rank(Map<Object?, Object?> v) =>
+        (v['type'] == 'Trailer'
+            ? 0
+            : v['type'] == 'Teaser'
+            ? 2
+            : 4) +
+        (v['official'] == true ? 0 : 1);
+    clips.sort((a, b) => rank(a).compareTo(rank(b)));
+    final trailer = clips.isEmpty || rank(clips.first) >= 4
+        ? null
+        : asString(clips.first['key']);
+    return TmdbSheet(
+      backdrop: asString(j['backdrop_path']),
+      genres: [
+        for (final g in (j['genres'] as List? ?? const []))
+          if (g is Map) ?asString(g['name']),
+      ],
+      runtime: runtime == null || runtime <= 0 ? null : runtime,
+      cast: [
+        if (credits is Map)
+          for (final c in (credits['cast'] as List? ?? const []).take(12))
+            if (c is Map && asString(c['name']) != null)
+              TmdbCastMember(
+                name: asString(c['name'])!,
+                character: asString(c['character']),
+                photo: asString(c['profile_path']),
+              ),
+      ],
+      trailer: trailer,
+    );
+  }
+
+  final String? backdrop;
+  final List<String> genres;
+
+  /// Minutes (of an episode, for a series).
+  final int? runtime;
+  final List<TmdbCastMember> cast;
+
+  /// YouTube key of the trailer.
+  final String? trailer;
+
+  String? get backdropUrl =>
+      backdrop == null ? null : 'https://image.tmdb.org/t/p/w780$backdrop';
+
+  Uri? get trailerUrl => trailer == null
+      ? null
+      : Uri.https('www.youtube.com', '/watch', {'v': trailer});
+}
+
 /// Original titles shown as they are; others are shown in English.
 bool isReadableLanguage(String? language) =>
     language == null || language == 'fr' || language == 'en';
@@ -247,6 +334,24 @@ class TmdbClient {
       );
     } on TmdbException catch (e) {
       if (e.statusCode == 404) return const TmdbFacts();
+      rethrow;
+    }
+  }
+
+  /// The richer sheet of a work: backdrop, genres, running time, cast and
+  /// trailer. Null when TMDB does not know it.
+  Future<TmdbSheet?> sheet(TmdbKind kind, int id, {String? language}) async {
+    final lang = language ?? this.language;
+    try {
+      final j = await _get('/${kind.name}/$id', {
+        'language': lang,
+        'append_to_response': 'credits,videos',
+        // Trailers in the app's language, else in English.
+        'include_video_language': '${lang.split('-').first},en,null',
+      });
+      return TmdbSheet.fromJson(kind, j);
+    } on TmdbException catch (e) {
+      if (e.statusCode == 404) return null;
       rethrow;
     }
   }

@@ -803,7 +803,7 @@ class _XtreamSeries extends ConsumerWidget {
           ),
         );
       default:
-        children.add(const Center(child: CircularProgressIndicator()));
+        children.add(const SkeletonList(count: 4, leading: 0));
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

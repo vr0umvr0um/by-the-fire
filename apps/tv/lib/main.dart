@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 import 'src/data/providers.dart';
 import 'src/platform/form_factor.dart';
 import 'src/ui/home_screen.dart';
+import 'src/ui/keyboard_help.dart';
 import 'src/ui/watch_link.dart';
 
 Future<void> main() async {
@@ -35,6 +36,11 @@ Future<void> main() async {
 /// Back to the previous screen (or closes the dialog in front).
 class BackIntent extends Intent {
   const BackIntent();
+}
+
+/// Shows the keyboard shortcuts.
+class HelpIntent extends Intent {
+  const HelpIntent();
 }
 
 final _navigator = GlobalKey<NavigatorState>();
@@ -64,11 +70,20 @@ class ByTheFireTvApp extends StatelessWidget {
         const SingleActivator(LogicalKeyboardKey.escape): const BackIntent(),
         const SingleActivator(LogicalKeyboardKey.browserBack):
             const BackIntent(),
+        // F1: the keys of the app.
+        const SingleActivator(LogicalKeyboardKey.f1): const HelpIntent(),
       },
       actions: {
         ...WidgetsApp.defaultActions,
         BackIntent: CallbackAction<BackIntent>(
           onInvoke: (_) => _navigator.currentState?.maybePop(),
+        ),
+        HelpIntent: CallbackAction<HelpIntent>(
+          onInvoke: (_) {
+            final context = _navigator.currentState?.overlay?.context;
+            if (context != null) showKeyboardHelp(context);
+            return null;
+          },
         ),
       },
       // The mouse's back button too.
