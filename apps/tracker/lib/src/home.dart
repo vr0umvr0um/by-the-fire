@@ -35,7 +35,7 @@ class _TrackerHomeState extends ConsumerState<TrackerHome> {
       appBar: AppBar(
         title: Row(
           children: [
-            const FlameLogo(size: 28),
+            const TrackerLogo(size: 30),
             const SizedBox(width: 10),
             Text(titles[_tab]),
           ],

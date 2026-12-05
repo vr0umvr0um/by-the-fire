@@ -32,6 +32,40 @@ class _WorkScreenState extends ConsumerState<WorkScreen> {
 
   CatalogItem get _item => widget.item;
 
+  /// « Ajouter à ma liste »: the work goes to « Suivie » and to the
+  /// tracker app; again, it leaves.
+  void _toggleList(CatalogItem item) {
+    final tmdb = item.tmdb;
+    if (tmdb == null) return;
+    final store = ref.read(catalogStoreProvider);
+    final kind = _listKind(item);
+    final inList = store.libraryEntry(kind, tmdb.id) != null;
+    if (inList) {
+      store.removeFromLibrary(kind, tmdb.id);
+    } else {
+      store.putInLibrary(
+        LibraryEntry(
+          kind: kind,
+          tmdbId: tmdb.id,
+          status: LibraryStatus.watchlist,
+          title: tmdb.title ?? item.title,
+          originalTitle: tmdb.originalTitle,
+          year: tmdb.year,
+          poster: tmdb.poster,
+          addedAt: DateTime.now(),
+        ),
+      );
+    }
+    ref.read(userDataRevisionProvider.notifier).bump();
+    ScaffoldMessenger.maybeOf(context)
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(inList ? 'Retiré de ma liste' : 'Ajouté à ma liste'),
+        ),
+      );
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.watch(userDataRevisionProvider);
@@ -137,6 +171,11 @@ class _WorkScreenState extends ConsumerState<WorkScreen> {
       },
       onEdit: () => _edit(lead, versions),
       compact: mobile,
+      inList: switch (lead.tmdb) {
+        final t? => store.libraryEntry(_listKind(lead), t.id) != null,
+        null => null,
+      },
+      onList: () => _toggleList(lead),
     );
     return Scaffold(
       // The same title as the header: TMDB's, in the user's language.
@@ -231,6 +270,9 @@ class _WorkScreenState extends ConsumerState<WorkScreen> {
   }
 }
 
+TmdbKind _listKind(CatalogItem item) =>
+    item.kind == ContentKind.movie ? TmdbKind.movie : TmdbKind.tv;
+
 class _Header extends StatelessWidget {
   const _Header({
     required this.item,
@@ -238,6 +280,8 @@ class _Header extends StatelessWidget {
     required this.onFavorite,
     required this.onEdit,
     required this.compact,
+    this.inList,
+    this.onList,
     this.original,
     this.genre,
     this.rating,
@@ -245,6 +289,10 @@ class _Header extends StatelessWidget {
   });
 
   final CatalogItem item;
+
+  /// In « Suivie »; null when TMDB does not know the work.
+  final bool? inList;
+  final VoidCallback? onList;
   final String? original;
   final String? genre;
   final double? rating;
@@ -307,6 +355,15 @@ class _Header extends StatelessWidget {
               ),
               onPressed: onFavorite,
             ),
+            if (inList != null)
+              OutlinedButton.icon(
+                icon: Icon(
+                  inList! ? Icons.bookmark : Icons.bookmark_border,
+                  color: inList! ? BtfColors.rose : null,
+                ),
+                label: Text(inList! ? 'Dans ma liste' : 'Ajouter à ma liste'),
+                onPressed: onList,
+              ),
             OutlinedButton.icon(
               icon: const Icon(Icons.edit_outlined),
               label: const Text('Modifier'),

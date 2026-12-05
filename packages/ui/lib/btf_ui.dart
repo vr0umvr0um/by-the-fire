@@ -5,4 +5,5 @@ export 'src/colors.dart';
 export 'src/flame_logo.dart';
 export 'src/format.dart';
 export 'src/theme.dart';
+export 'src/tracker_logo.dart';
 export 'src/placeholder_home.dart';

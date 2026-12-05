@@ -25,7 +25,7 @@ class CatalogStore {
   /// categories come first until the user orders the list by hand.
   List<String> preferredLanguages = const [];
 
-  static const schemaVersion = 8;
+  static const schemaVersion = 9;
 
   static const _busyTimeoutMs = 10000;
 
@@ -77,6 +77,7 @@ class CatalogStore {
       if (version < 6) _createV6();
       if (version < 7) _createV7();
       if (version < 8) _createV8();
+      if (version < 9) _createV9();
       db.execute('PRAGMA user_version = $schemaVersion');
       db.execute('COMMIT');
     } catch (_) {
@@ -336,6 +337,23 @@ class CatalogStore {
         language TEXT NOT NULL,
         json TEXT NOT NULL,
         fetched_at INTEGER NOT NULL
+      );
+    ''');
+  }
+
+  /// What « Suivie » last saw of each work of the list in each source: it
+  /// tells a work that just arrived in the playlist (« Nouveau »). Kept on
+  /// this device only.
+  void _createV9() {
+    db.execute('''
+      CREATE TABLE IF NOT EXISTS followed_state (
+        source_id INTEGER NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+        kind TEXT NOT NULL,
+        tmdb_id INTEGER NOT NULL,
+        available INTEGER NOT NULL,
+        since INTEGER NOT NULL,
+        arrived INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (source_id, kind, tmdb_id)
       );
     ''');
   }

@@ -8,6 +8,7 @@ import '../update/update_controller.dart';
 import '../update/update_ui.dart';
 import 'add_source_screen.dart';
 import 'focus_tile.dart';
+import 'followed_screen.dart';
 import 'live_screen.dart';
 import 'search_screen.dart';
 import 'settings_screen.dart';
@@ -22,9 +23,11 @@ class HomeScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
-  int _tab = 0;
+  /// Opens on « Direct ».
+  int _tab = 1;
 
   static const _destinations = [
+    (Icons.bookmark_border, Icons.bookmark, 'Suivie'),
     (Icons.live_tv_outlined, Icons.live_tv, 'Direct'),
     (Icons.movie_outlined, Icons.movie, 'Films'),
     (Icons.video_library_outlined, Icons.video_library, 'Séries'),
@@ -49,10 +52,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Widget build(BuildContext context) {
     if (ref.watch(sourcesProvider).isEmpty) return const _Welcome();
     final body = switch (_tab) {
-      0 => const LiveScreen(),
-      1 => const WorksScreen(series: false),
-      2 => const WorksScreen(series: true),
-      3 => const SearchScreen(),
+      0 => const FollowedScreen(),
+      1 => const LiveScreen(),
+      2 => const WorksScreen(series: false),
+      3 => const WorksScreen(series: true),
+      4 => const SearchScreen(),
       _ => const SettingsScreen(),
     };
     if (ref.watch(formFactorProvider).isMobile) {

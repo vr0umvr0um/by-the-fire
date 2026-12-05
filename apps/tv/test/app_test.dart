@@ -276,6 +276,77 @@ void main() {
       expect(store.favoriteWorkIds(source.id, ContentKind.movie), hasLength(1));
     });
 
+    testWidgets('« Ajouter à ma liste », then « Suivie »', (tester) async {
+      final store = (await tester.runAsync(
+        () => _storeWithChannels(3, extra: movies),
+      ))!;
+      addTearDown(store.close);
+      final source = store.sources().single;
+      store.setManualMatch(
+        {
+          for (final i in store.items(source.id, ContentKind.movie))
+            if (i.title == 'Inception') i.groupKey,
+        },
+        const TmdbCandidate(
+          id: 27205,
+          title: 'Inception',
+          originalTitle: 'Inception',
+          year: 2010,
+        ),
+      );
+      // From the tracker app: a movie the playlist does not have.
+      store.putInLibrary(
+        LibraryEntry(
+          kind: TmdbKind.movie,
+          tmdbId: 238,
+          status: LibraryStatus.watchlist,
+          title: 'Le Parrain',
+          addedAt: DateTime(2026, 12, 1),
+        ),
+      );
+      await tester.pumpWidget(_app(store, FormFactor.desktop));
+      await tester.pump();
+      await tester.tap(find.text('Films'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Inception').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ajouter à ma liste'));
+      await tester.pumpAndSettle();
+      expect(find.text('Dans ma liste'), findsOneWidget);
+      expect(store.libraryEntry(TmdbKind.movie, 27205)?.title, 'Inception');
+      tester.state<NavigatorState>(find.byType(Navigator)).pop();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Suivie'));
+      await tester.pumpAndSettle();
+      // Available first; the other one greyed, waiting.
+      expect(find.text('Inception'), findsWidgets);
+      expect(find.text('Pas encore dans ta playlist'), findsOneWidget);
+      final grey = tester.widget<Opacity>(
+        find
+            .ancestor(
+              of: find.text('Le Parrain').first,
+              matching: find.byType(Opacity),
+            )
+            .first,
+      );
+      expect(grey.opacity, lessThan(1));
+      await tester.tap(find.text('Le Parrain').last);
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('pas encore dans ta playlist'),
+        findsOneWidget,
+      );
+
+      // Watched: it leaves « Suivie ».
+      store.logWatch(const WatchTarget.movie(27205), device: 'TV');
+      ProviderScope.containerOf(tester.element(find.text('Suivie')))
+          .read(userDataRevisionProvider.notifier)
+          .bump();
+      await tester.pumpAndSettle();
+      expect(find.text('Inception'), findsNothing);
+    });
+
     testWidgets('watch journal: mark a movie watched, see it', (tester) async {
       final store = (await tester.runAsync(
         () => _storeWithChannels(3, extra: movies),
