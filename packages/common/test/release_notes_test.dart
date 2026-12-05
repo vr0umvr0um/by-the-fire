@@ -1,4 +1,4 @@
-import 'package:btf_tv/src/update/update_ui.dart';
+import 'package:btf_common/btf_common.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

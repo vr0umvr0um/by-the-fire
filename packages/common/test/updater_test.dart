@@ -1,4 +1,4 @@
-import 'package:btf_tv/src/update/updater.dart';
+import 'package:btf_common/btf_common.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Map<String, Object?> _release(
@@ -59,6 +59,7 @@ void main() {
         ],
         current,
         _windows,
+        tagPrefix: 'tv-v',
       )!;
       expect(update.version.toString(), '0.4.0');
       expect(update.asset.name, 'ByTheFireTV-0.4.0-windows-setup.exe');
@@ -90,6 +91,7 @@ void main() {
           ],
           current,
           _windows,
+          tagPrefix: 'tv-v',
         ),
         isNull,
       );
@@ -102,12 +104,16 @@ void main() {
           files: ['ByTheFireTV-0.3.0-beta.1-windows-setup.exe'],
         ),
       ];
-      expect(pickUpdate(releases, current, _windows), isNull);
+      expect(
+        pickUpdate(releases, current, _windows, tagPrefix: 'tv-v'),
+        isNull,
+      );
       expect(
         pickUpdate(
           releases,
           AppVersion.tryParse('0.3.0-alpha.1')!,
           _windows,
+          tagPrefix: 'tv-v',
         )?.version.toString(),
         '0.3.0-beta.1',
       );
@@ -124,6 +130,7 @@ void main() {
           ],
           current,
           _windows,
+          tagPrefix: 'tv-v',
         ),
         isNull,
       );
@@ -141,5 +148,39 @@ void main() {
       'b' * 64,
     );
     expect(checksumFor(listing, 'other.exe'), isNull);
+  });
+
+  test('the tracker takes its own releases and APK, never the TV ones', () {
+    final releases = [
+      _release(
+        'tv-v0.12.0',
+        files: ['ByTheFireTV-0.12.0-android-arm64-v8a.apk'],
+      ),
+      _release(
+        'tracker-v0.3.2',
+        files: [
+          'ByTheFireTracker-0.3.2-android-arm64-v8a.apk',
+          'ByTheFireTracker-0.3.2-android-armeabi-v7a.apk',
+        ],
+      ),
+    ];
+    final update = pickUpdate(
+      releases,
+      AppVersion.tryParse('0.3.1')!,
+      androidAsset(trackerUpdates, 'arm64-v8a'),
+      tagPrefix: trackerUpdates.tagPrefix,
+    )!;
+    expect(update.version.toString(), '0.3.2');
+    expect(update.asset.name, 'ByTheFireTracker-0.3.2-android-arm64-v8a.apk');
+    // And the TV does not take the tracker's.
+    expect(
+      pickUpdate(
+        releases,
+        AppVersion.tryParse('0.12.0')!,
+        androidAsset(tvUpdates, 'arm64-v8a'),
+        tagPrefix: tvUpdates.tagPrefix,
+      ),
+      isNull,
+    );
   });
 }

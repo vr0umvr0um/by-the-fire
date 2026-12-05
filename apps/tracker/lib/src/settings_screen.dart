@@ -31,6 +31,8 @@ class SettingsScreen extends StatelessWidget {
       TransferTile(),
       Divider(height: 40),
       _TmdbKeyTile(),
+      Divider(height: 40),
+      UpdateSettingsTile(trackerUpdates),
     ],
   );
 }

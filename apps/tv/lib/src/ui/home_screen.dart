@@ -4,8 +4,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/guide.dart';
 import '../data/providers.dart';
-import '../update/update_controller.dart';
-import '../update/update_ui.dart';
 import 'add_source_screen.dart';
 import 'focus_tile.dart';
 import 'followed_screen.dart';
@@ -43,8 +41,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       ref.read(tmdbControllerProvider.notifier).start();
       ref.read(guideControllerProvider.notifier).refreshStale();
       ref.read(syncControllerProvider); // Synchronises from now on.
-      final update = await ref.read(updateControllerProvider.notifier).check();
-      if (update != null && mounted) await showUpdateDialog(context, update);
+      if (mounted) await checkForUpdate(context, ref, tvUpdates);
     });
   }
 
