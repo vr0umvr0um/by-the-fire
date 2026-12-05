@@ -5,12 +5,15 @@ import 'package:btf_ui/btf_ui.dart';
 import 'package:btf_tv/main.dart';
 import 'package:btf_tv/src/data/providers.dart';
 import 'package:btf_tv/src/platform/form_factor.dart';
+import 'package:btf_tv/src/data/source_transfer.dart';
 import 'package:btf_tv/src/ui/player_screen.dart';
+import 'package:btf_tv/src/ui/source_transfer_screens.dart';
 import 'package:btf_tv/src/ui/watch_link.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 Widget _app(CatalogStore store, FormFactor formFactor) => ProviderScope(
   overrides: [
@@ -49,6 +52,51 @@ Future<CatalogStore> _storeWithChannels(
 }
 
 void main() {
+  testWidgets('« Depuis mon téléphone » shows a QR code', (tester) async {
+    final store = CatalogStore.inMemory();
+    addTearDown(store.close);
+    final receiver = (await tester.runAsync(
+      () => SourceReceiver.start(host: '127.0.0.1'),
+    ))!;
+    addTearDown(() => tester.runAsync(receiver.close));
+    var noNetwork = false;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          formFactorProvider.overrideWithValue(FormFactor.tv),
+          catalogStoreProvider.overrideWithValue(store),
+          sourceReceiverStarterProvider.overrideWithValue(
+            () async => noNetwork
+                ? throw const TransferException('Aucun réseau local.')
+                : receiver,
+          ),
+        ],
+        child: const ByTheFireTvApp(),
+      ),
+    );
+    await tester.tap(find.text('Ajouter une source'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Depuis mon téléphone'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(QrImageView), findsOneWidget);
+    expect(
+      tester.widget<QrImageView>(find.byType(QrImageView)).semanticsLabel,
+      'QR code à scanner',
+    );
+    expect(find.textContaining('même Wi-Fi'), findsOneWidget);
+
+    noNetwork = true;
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ajouter une source'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Depuis mon téléphone'));
+    await tester.pumpAndSettle();
+    expect(find.text('Aucun réseau local.'), findsOneWidget);
+    expect(find.text('Nouveau QR code'), findsOneWidget);
+  });
+
   testWidgets('without a source, the app invites to add one', (tester) async {
     final store = CatalogStore.inMemory();
     addTearDown(store.close);

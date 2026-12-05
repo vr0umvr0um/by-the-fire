@@ -3,9 +3,10 @@ import 'package:btf_ui/btf_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../data/guide.dart';
 import '../data/providers.dart';
-import '../data/source_secrets.dart';
+import '../data/source_setup.dart';
+import '../data/source_transfer.dart';
+import 'source_transfer_screens.dart';
 
 /// Adds an Xtream account or an M3U playlist (or changes [source]: new
 /// address, login or password), checks it, then starts the import in the
@@ -34,7 +35,6 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
   final _m3u = TextEditingController();
   final _guideUrl = TextEditingController();
   bool _guideFull = false;
-  GuideSettings _savedGuide = const GuideSettings();
   bool _busy = false;
   String? _error;
 
@@ -56,7 +56,6 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
     final secrets = ref.read(sourceSecretsProvider);
     secrets.guide(source.id).then((g) {
       if (!mounted) return;
-      _savedGuide = g;
       _guideUrl.text = g.url ?? '';
       setState(() => _guideFull = g.full);
     });
@@ -97,100 +96,28 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
       _error = null;
     });
     try {
-      final secrets = ref.read(sourceSecretsProvider);
-      final int id;
-      if (_kind == SourceKind.xtream) {
-        if (_server.text.trim().isEmpty) {
-          throw const _FormError('Adresse du serveur requise.');
-        }
-        final credentials = XtreamCredentials(
-          server: _server.text,
-          username: _username.text.trim(),
-          password: _password.text,
-        );
-        if (credentials.username.isEmpty || credentials.password.isEmpty) {
-          throw const _FormError('Identifiant et mot de passe requis.');
-        }
-        final client = XtreamClient(credentials, retries: 1);
-        try {
-          await client.accountInfo();
-        } on XtreamException catch (e) {
-          throw _FormError(
-            e.isAuthError
-                ? 'Identifiant ou mot de passe refusé par le serveur.'
-                : 'Le serveur répond mal : ${e.message}',
+      await ref
+          .read(sourceSetupProvider)
+          .save(
+            SourceDraft(
+              kind: _kind,
+              name: _name.text,
+              uid: widget.pending?.uid,
+              server: _server.text,
+              username: _username.text,
+              password: _password.text,
+              m3u: _m3u.text,
+              guideUrl: _guideUrl.text,
+              guideFull: _guideFull,
+            ),
+            editing: _editing,
           );
-        } on Exception {
-          throw const _FormError('Serveur injoignable. Vérifie l’adresse.');
-        } finally {
-          client.close();
-        }
-        id = _save(
-          SourceKind.xtream,
-          _nameOr(credentials.server.host),
-          credentials.server.toString(),
-        );
-        await secrets.saveXtream(id, credentials);
-      } else {
-        final location = _m3u.text.trim();
-        if (location.isEmpty) {
-          throw const _FormError('Adresse ou fichier M3U requis.');
-        }
-        final uri = Uri.tryParse(location);
-        final remote = uri != null && uri.hasScheme && uri.host.isNotEmpty;
-        id = _save(
-          SourceKind.m3u,
-          _nameOr(remote ? uri.host : location.split(RegExp(r'[/\\]')).last),
-          // The link may hold a password: only the host goes to the catalog.
-          remote ? '${uri.scheme}://${uri.host}' : 'fichier local',
-        );
-        await secrets.saveM3u(id, location);
-      }
-      final guide = GuideSettings(
-        url: _guideUrl.text.trim().isEmpty ? null : _guideUrl.text.trim(),
-        full: _kind == SourceKind.xtream && _guideFull,
-      );
-      await secrets.saveGuide(id, guide);
-      final guideChanged =
-          guide.url != _savedGuide.url || guide.full != _savedGuide.full;
-      ref.invalidate(xtreamCredentialsProvider(id));
-      ref.read(catalogRevisionProvider.notifier).bump();
-      ref.read(activeSourceProvider.notifier).select(id);
-      if (guideChanged) {
-        // Read after the import, which starts now.
-        ref.read(guideControllerProvider.notifier).markForRefresh(id);
-      }
-      ref.read(importControllerProvider.notifier).refresh(id);
       if (mounted) Navigator.of(context).pop();
-    } on _FormError catch (e) {
+    } on SourceSetupException catch (e) {
       setState(() => _error = e.message);
-    } on FormatException {
-      // "http://mon serveur" and the like: Uri refuses it.
-      setState(() => _error = 'Adresse invalide. Vérifie-la.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
-  }
-
-  /// Adds the source, or updates the one being changed. Returns its id.
-  int _save(SourceKind kind, String name, String url) {
-    final store = ref.read(catalogStoreProvider);
-    final source = _editing;
-    if (source == null) {
-      return store.addSource(
-        kind: kind,
-        name: name,
-        url: url,
-        uid: widget.pending?.uid,
-      );
-    }
-    store.updateSource(source.id, name: name, url: url);
-    return source.id;
-  }
-
-  String _nameOr(String fallback) {
-    final name = _name.text.trim();
-    return name.isEmpty ? fallback : name;
   }
 
   @override
@@ -219,6 +146,25 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
                     'n’y sont jamais envoyés : saisis-les ici.',
                   ),
                 ),
+              // Step 9: the phone sends it; nothing to type with the remote.
+              if (_editing == null &&
+                  !ref.watch(formFactorProvider).isMobile) ...[
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.qr_code_2),
+                  label: const Text('Depuis mon téléphone'),
+                  onPressed: () => Navigator.of(context).pushReplacement(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const ReceiveSourceScreen(),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Ou saisis-la ici :',
+                  style: TextStyle(color: BtfColors.blush),
+                ),
+                const SizedBox(height: 16),
+              ],
               if (_editing == null && widget.pending == null)
                 SegmentedButton<SourceKind>(
                   segments: const [
@@ -354,9 +300,4 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
       ),
     );
   }
-}
-
-class _FormError implements Exception {
-  const _FormError(this.message);
-  final String message;
 }
