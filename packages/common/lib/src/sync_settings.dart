@@ -4,13 +4,22 @@ import 'package:btf_ui/btf_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../data/sync_controller.dart';
-import 'live_screen.dart' show formatClock;
+import 'sync_controller.dart';
 
 /// Synchronisation block of the settings: connect a Google account, see
 /// when it last synchronised.
 class SyncSettingsTile extends ConsumerWidget {
-  const SyncSettingsTile({super.key});
+  const SyncSettingsTile({
+    super.key,
+    this.description =
+        'Tes favoris, ta progression, ton journal, tes groupes et tes '
+        'modifications de playlist sur tous tes appareils, par un dossier '
+        'caché de ton Google Drive. Tes identifiants ne sont jamais '
+        'envoyés.',
+  });
+
+  /// What travels, in this app's words.
+  final String description;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -23,12 +32,7 @@ class SyncSettingsTile extends ConsumerWidget {
       children: [
         Text('Synchronisation', style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 8),
-        const Text(
-          'Tes favoris, ta progression, ton journal, tes groupes et tes '
-          'modifications de playlist sur tous tes appareils, par un dossier '
-          'caché de ton Google Drive. Tes identifiants ne sont jamais '
-          'envoyés.',
-        ),
+        Text(description),
         const SizedBox(height: 8),
         if (!status.available)
           const Text(

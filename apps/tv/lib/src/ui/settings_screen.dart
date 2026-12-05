@@ -5,12 +5,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/guide.dart';
 import '../data/providers.dart';
-import '../data/sync_controller.dart';
 import '../update/update_ui.dart';
 import 'add_source_screen.dart';
 import 'focus_tile.dart';
 import 'playlist_editor_screen.dart';
-import 'sync_settings.dart';
 import 'tmdb_settings.dart';
 import 'watch_journal_screen.dart';
 

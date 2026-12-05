@@ -1,0 +1,242 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:btf_catalog/btf_catalog.dart';
+import 'package:test/test.dart';
+
+/// A series of two seasons: 1 (3 episodes, aired) and 2 (2 episodes, the
+/// second one far in the future), plus specials.
+Map<String, Object?> _showJson({String status = 'Returning Series'}) => {
+  'id': 1396,
+  'name': 'Breaking Bad',
+  'original_name': 'Breaking Bad',
+  'first_air_date': '2008-01-20',
+  'poster_path': '/bb.jpg',
+  'status': status,
+  'seasons': [
+    for (final n in [0, 1, 2]) {'season_number': n, 'name': 'Saison $n'},
+  ],
+  'season/0': {
+    'season_number': 0,
+    'episodes': [
+      {'episode_number': 1, 'name': 'Bonus', 'air_date': '2009-01-01'},
+    ],
+  },
+  'season/1': {
+    'season_number': 1,
+    'episodes': [
+      for (final e in [1, 2, 3])
+        {'episode_number': e, 'name': 'Épisode $e', 'air_date': '2008-01-2$e'},
+    ],
+  },
+  'season/2': {
+    'season_number': 2,
+    'episodes': [
+      {'episode_number': 1, 'air_date': '2009-03-08'},
+      {'episode_number': 2, 'air_date': '2999-01-01'},
+    ],
+  },
+};
+
+void main() {
+  late CatalogStore store;
+  setUp(() => store = CatalogStore.inMemory());
+  tearDown(() => store.close());
+
+  LibraryEntry entry(
+    TmdbKind kind,
+    int id, {
+    LibraryStatus status = LibraryStatus.following,
+    DateTime? added,
+  }) => LibraryEntry(
+    kind: kind,
+    tmdbId: id,
+    status: status,
+    title: 'Œuvre $id',
+    addedAt: added ?? DateTime(2026, 12, 1),
+  );
+
+  test('the library keeps works, by kind and status, newest first', () {
+    store.putInLibrary(entry(TmdbKind.tv, 1, added: DateTime(2026, 1, 1)));
+    store.putInLibrary(
+      entry(
+        TmdbKind.movie,
+        1,
+        status: LibraryStatus.watchlist,
+        added: DateTime(2026, 2, 1),
+      ),
+    );
+    store.putInLibrary(entry(TmdbKind.tv, 2, added: DateTime(2026, 3, 1)));
+    expect(store.library().map((e) => (e.kind, e.tmdbId)), [
+      (TmdbKind.tv, 2),
+      (TmdbKind.movie, 1),
+      (TmdbKind.tv, 1),
+    ]);
+    expect(store.library(kind: TmdbKind.tv).length, 2);
+    expect(
+      store.library(status: LibraryStatus.watchlist).single.kind,
+      TmdbKind.movie,
+    );
+
+    final e = store.libraryEntry(TmdbKind.tv, 1)!;
+    store.putInLibrary(
+      e.copyWith(status: LibraryStatus.stopped, note: () => 'Trop lent'),
+    );
+    expect(store.libraryEntry(TmdbKind.tv, 1)!.status, LibraryStatus.stopped);
+    expect(store.libraryEntry(TmdbKind.tv, 1)!.note, 'Trop lent');
+    store.putInLibrary(e.copyWith(note: () => '  '));
+    expect(store.libraryEntry(TmdbKind.tv, 1)!.note, isNull);
+
+    store.removeFromLibrary(TmdbKind.tv, 1);
+    expect(store.libraryEntry(TmdbKind.tv, 1), isNull);
+    expect(store.libraryEntry(TmdbKind.movie, 1), isNotNull);
+  });
+
+  test('a series description survives the cache', () {
+    final show = TmdbShow.fromJson(_showJson());
+    expect(show.seasons.map((s) => s.number), [0, 1, 2]);
+    expect(show.episodes.map((e) => e.code), [
+      'S01E01',
+      'S01E02',
+      'S01E03',
+      'S02E01',
+      'S02E02',
+    ]);
+    expect(show.episodes.first.airDate, DateTime(2008, 1, 21));
+    store.cacheShow(show, language: 'fr', at: DateTime(2026, 12, 5));
+    final cached = store.cachedShow(1396)!;
+    expect(cached.fetchedAt, DateTime(2026, 12, 5));
+    expect(cached.show.title, 'Breaking Bad');
+    expect(cached.show.year, 2008);
+    expect(
+      cached.show.episodes.map((e) => (e.code, e.airDate, e.name)),
+      show.episodes.map((e) => (e.code, e.airDate, e.name)),
+    );
+    expect(store.cachedShow(1), isNull);
+  });
+
+  test('progression: next episode, everything up to here, take back', () {
+    final show = TmdbShow.fromJson(_showJson());
+    var p = store.showProgress(show);
+    expect((p.watched, p.aired, p.total), (0, 4, 5));
+    expect(p.next!.code, 'S01E01');
+    expect(p.nextAvailable(DateTime.now()), isTrue);
+
+    // « Tout jusqu'ici » on S02E01: the whole first season too.
+    final s2e1 = show.episodes[3];
+    expect(store.unwatchedUpTo(show, s2e1).map((e) => e.code), [
+      'S01E01',
+      'S01E02',
+      'S01E03',
+      'S02E01',
+    ]);
+    store.markEpisodes(show, store.unwatchedUpTo(show, s2e1), device: 'Tel');
+    p = store.showProgress(show);
+    expect(p.watched, 4);
+    expect(p.next!.code, 'S02E02');
+    expect(p.nextAvailable(DateTime.now()), isFalse); // Not aired yet.
+    expect(p.finished, isFalse);
+    expect(
+      store.watchHistory().map((e) => e.title),
+      containsAll(['Breaking Bad · S01E01', 'Breaking Bad · S02E01']),
+    );
+
+    // Taken back: S01E02 is unwatched, but the next stays after S02E01.
+    store.markEpisodes(show, [show.episodes[1]], device: 'Tel', watched: false);
+    p = store.showProgress(show);
+    expect(p.watched, 3);
+    expect(p.next!.code, 'S02E02');
+    expect(store.unwatchedUpTo(show, s2e1).map((e) => e.code), ['S01E02']);
+  });
+
+  test('an ended series, all watched, is finished', () {
+    final show = TmdbShow.fromJson(_showJson(status: 'Ended'));
+    expect(show.ended, isTrue);
+    store.markEpisodes(show, show.episodes, device: 'TV');
+    final p = store.showProgress(show);
+    expect(p.next, isNull);
+    expect(p.finished, isTrue);
+  });
+
+  test('movies seen come from the journal, taken back ones left out', () {
+    final t = DateTime(2026, 12, 1);
+    store.logWatch(
+      const WatchTarget.movie(603),
+      device: 'TV',
+      title: 'Matrix',
+      at: t,
+    );
+    store.logWatch(
+      const WatchTarget.movie(603),
+      device: 'TV',
+      at: t.add(const Duration(days: 2)),
+    );
+    store.logWatch(
+      const WatchTarget.movie(238),
+      device: 'TV',
+      title: 'Parrain',
+      at: t,
+    );
+    store.logWatch(
+      const WatchTarget.movie(238),
+      device: 'TV',
+      watched: false,
+      at: t.add(const Duration(hours: 1)),
+    );
+    // An episode of a series with the same TMDB number is not a movie.
+    store.logWatch(const WatchTarget.episode(603, 1, 1), device: 'TV');
+    final seen = store.seenMovies();
+    expect(seen.map((m) => (m.tmdbId, m.title, m.times)), [(603, 'Matrix', 2)]);
+  });
+
+  test('the library travels with the synchronisation', () {
+    final other = CatalogStore.inMemory();
+    addTearDown(other.close);
+    store.putInLibrary(
+      entry(TmdbKind.tv, 1396).copyWith(note: () => 'À finir'),
+    );
+    final elements = store.syncElements().values;
+    expect(elements.keys, contains('library:["tv",1396]'));
+    expect(other.applySync(elements), elements.length);
+    final copy = other.libraryEntry(TmdbKind.tv, 1396)!;
+    expect(copy.title, 'Œuvre 1396');
+    expect(copy.note, 'À finir');
+    expect(copy.status, LibraryStatus.following);
+    expect(copy.addedAt, DateTime(2026, 12, 1));
+    other.applySync({'library:["tv",1396]': null});
+    expect(other.libraryEntry(TmdbKind.tv, 1396), isNull);
+  });
+
+  test('the client reads a series with all its seasons', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    final appended = <String?>[];
+    server.listen((request) async {
+      final q = request.uri.queryParameters;
+      appended.add(q['append_to_response']);
+      final full = _showJson();
+      final body = q['append_to_response'] == null
+          ? {
+              for (final e in full.entries)
+                if (!e.key.startsWith('season/')) e.key: e.value,
+            }
+          : {
+              for (final part in q['append_to_response']!.split(','))
+                part: full[part],
+            };
+      request.response
+        ..headers.contentType = ContentType.json
+        ..write(jsonEncode(body));
+      await request.response.close();
+    });
+    final client = TmdbClient(
+      '0123456789abcdef0123456789abcdef',
+      baseUrl: Uri.parse('http://127.0.0.1:${server.port}/3'),
+    );
+    addTearDown(client.close);
+    final show = (await client.show(1396))!;
+    expect(appended, [null, 'season/0,season/1,season/2']);
+    expect(show.episodes.length, 5);
+    expect(show.seasons.first.episodes.single.name, 'Bonus');
+  });
+}

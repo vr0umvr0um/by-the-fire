@@ -1,0 +1,231 @@
+import 'dart:io';
+
+import 'package:btf_catalog/btf_catalog.dart';
+import 'package:btf_common/btf_common.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+/// How the tracker signs the journal.
+final deviceNameProvider = Provider<String>((ref) {
+  String host;
+  try {
+    host = Platform.localHostname;
+  } on Object {
+    host = '';
+  }
+  return host.isEmpty || host == 'localhost'
+      ? 'Téléphone'
+      : 'Téléphone · $host';
+});
+
+/// The TMDB key (the user's, else the built-in one); null without.
+final tmdbKeyProvider = FutureProvider<String?>(tmdbApiKey);
+
+/// Language of TMDB titles and summaries.
+final tmdbLanguageProvider = Provider<String>(
+  (ref) => ref.watch(preferredLanguagesProvider).first,
+);
+
+/// Runs [run] with a TMDB client; null without a key.
+Future<T?> withTmdb<T>(Ref ref, Future<T> Function(TmdbClient c) run) async {
+  final key = await ref.watch(tmdbKeyProvider.future);
+  if (key == null) return null;
+  final client = TmdbClient(
+    key,
+    language: ref.watch(tmdbLanguageProvider),
+    retries: 1,
+  );
+  try {
+    return await run(client);
+  } finally {
+    client.close();
+  }
+}
+
+final libraryProvider = Provider<List<LibraryEntry>>((ref) {
+  ref.watch(userDataRevisionProvider);
+  return ref.watch(catalogStoreProvider).library();
+});
+
+final seenMoviesProvider = Provider<List<SeenMovie>>((ref) {
+  ref.watch(userDataRevisionProvider);
+  return ref.watch(catalogStoreProvider).seenMovies();
+});
+
+/// A series' description is read again after this long.
+const showRefresh = Duration(hours: 12);
+
+/// A series with its seasons and episodes: kept on the device, read again
+/// from TMDB twice a day. Offline, the kept one.
+final showProvider = FutureProvider.family<TmdbShow?, int>((ref, id) async {
+  final store = ref.read(catalogStoreProvider);
+  final cached = store.cachedShow(id);
+  if (cached != null &&
+      DateTime.now().difference(cached.fetchedAt) < showRefresh) {
+    return cached.show;
+  }
+  final language = ref.watch(tmdbLanguageProvider);
+  try {
+    final show = await withTmdb(ref, (c) => c.show(id));
+    if (show == null) return cached?.show;
+    store.cacheShow(show, language: language);
+    return show;
+  } on Object {
+    return cached?.show;
+  }
+});
+
+/// A movie as TMDB describes it.
+final movieProvider = FutureProvider.family<TmdbCandidate?, int>((
+  ref,
+  id,
+) async {
+  try {
+    return await withTmdb<TmdbCandidate?>(
+      ref,
+      (c) => c.details(TmdbKind.movie, id),
+    );
+  } on Object {
+    return null;
+  }
+});
+
+/// A series followed, and where the user is in it.
+class UpNext {
+  const UpNext(this.entry, this.show, this.progress);
+
+  final LibraryEntry entry;
+  final TmdbShow? show;
+  final ShowProgress? progress;
+}
+
+/// The series followed, with their next episode: those to watch now first
+/// (most recently added first), then the coming ones by date.
+final upNextProvider = FutureProvider<List<UpNext>>((ref) async {
+  ref.watch(userDataRevisionProvider);
+  final store = ref.watch(catalogStoreProvider);
+  final followed = store.library(
+    kind: TmdbKind.tv,
+    status: LibraryStatus.following,
+  );
+  final shows = await Future.wait([
+    for (final e in followed) ref.watch(showProvider(e.tmdbId).future),
+  ]);
+  return [
+    for (var i = 0; i < followed.length; i++)
+      UpNext(
+        followed[i],
+        shows[i],
+        shows[i] == null ? null : store.showProgress(shows[i]!),
+      ),
+  ];
+});
+
+final trackerProvider = Provider<Tracker>(Tracker.new);
+
+/// What the user does in the tracker; every change reaches the other
+/// devices at the next synchronisation.
+class Tracker {
+  Tracker(this.ref);
+
+  final Ref ref;
+
+  CatalogStore get _store => ref.read(catalogStoreProvider);
+  String get _device => ref.read(deviceNameProvider);
+  void _changed() => ref.read(userDataRevisionProvider.notifier).bump();
+
+  /// Puts a work in the library with [status] (or changes it).
+  void put(
+    TmdbKind kind,
+    int id, {
+    required String title,
+    required LibraryStatus status,
+    String? originalTitle,
+    int? year,
+    String? poster,
+  }) {
+    final old = _store.libraryEntry(kind, id);
+    _store.putInLibrary(
+      old?.copyWith(status: status) ??
+          LibraryEntry(
+            kind: kind,
+            tmdbId: id,
+            status: status,
+            title: title,
+            originalTitle: originalTitle,
+            year: year,
+            poster: poster,
+            addedAt: DateTime.now(),
+          ),
+    );
+    _changed();
+  }
+
+  void remove(TmdbKind kind, int id) {
+    _store.removeFromLibrary(kind, id);
+    _changed();
+  }
+
+  void setNote(LibraryEntry entry, String? note) {
+    _store.putInLibrary(entry.copyWith(note: () => note));
+    _changed();
+  }
+
+  /// Marks episodes of [show] watched (or not). A series not in the
+  /// library yet is then followed.
+  void markEpisodes(
+    TmdbShow show,
+    Iterable<ShowEpisode> episodes, {
+    bool watched = true,
+  }) {
+    if (episodes.isEmpty) return;
+    _store.markEpisodes(show, episodes, device: _device, watched: watched);
+    final entry = _store.libraryEntry(TmdbKind.tv, show.id);
+    if (watched && (entry == null || entry.status == LibraryStatus.watchlist)) {
+      _store.putInLibrary(
+        entry?.copyWith(status: LibraryStatus.following) ??
+            LibraryEntry(
+              kind: TmdbKind.tv,
+              tmdbId: show.id,
+              status: LibraryStatus.following,
+              title: show.title,
+              originalTitle: show.originalTitle,
+              year: show.year,
+              poster: show.poster,
+              addedAt: DateTime.now(),
+            ),
+      );
+    }
+    _changed();
+  }
+
+  /// Marks a movie watched (once more) or takes the last time back. A
+  /// movie watched leaves « À voir » (its entry and note stay).
+  void markMovie(int id, String title, {bool watched = true}) {
+    _store.logWatch(
+      WatchTarget.movie(id),
+      device: _device,
+      watched: watched,
+      title: title,
+    );
+    _changed();
+  }
+}
+
+/// [withTmdb] from a widget.
+Future<T?> withTmdbFrom<T>(
+  WidgetRef ref,
+  Future<T> Function(TmdbClient c) run,
+) async {
+  final key = await ref.read(tmdbKeyProvider.future);
+  if (key == null) return null;
+  final client = TmdbClient(
+    key,
+    language: ref.read(tmdbLanguageProvider),
+    retries: 1,
+  );
+  try {
+    return await run(client);
+  } finally {
+    client.close();
+  }
+}

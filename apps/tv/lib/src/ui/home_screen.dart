@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/guide.dart';
 import '../data/providers.dart';
-import '../data/sync_controller.dart';
 import '../update/update_controller.dart';
 import '../update/update_ui.dart';
 import 'add_source_screen.dart';

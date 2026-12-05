@@ -27,7 +27,8 @@ class PendingSource {
 /// The elements shared between devices (step 7), as small JSON values by
 /// key: the list of sources (without credentials), the personal layer
 /// over the playlists, custom groups, favorites, playback progress, the
-/// watch journal, manual TMDB matches and some settings.
+/// watch journal, manual TMDB matches, the tracker's library and some
+/// settings.
 ///
 /// Keys are a family and a JSON list naming the element, e.g.
 /// `item:["<source uid>","live","1234"]`. Elements of a source are named
@@ -136,6 +137,21 @@ extension CatalogSync on CatalogStore {
     }
     for (final r in db.select('SELECT * FROM tmdb_matches WHERE manual = 1')) {
       put('match', [r['group_key']], {for (final c in _matchColumns) c: r[c]});
+    }
+    for (final r in db.select('SELECT * FROM library')) {
+      put(
+        'library',
+        [r['kind'], r['tmdb_id']],
+        {
+          'status': r['status'],
+          'title': r['title'],
+          'original': r['original_title'],
+          'year': r['year'],
+          'poster': r['poster'],
+          'added': r['added_at'],
+          'note': r['note'],
+        },
+      );
     }
     for (final r in db.select('SELECT * FROM settings')) {
       if (sharedSettings.contains(r['key'])) {
@@ -338,6 +354,30 @@ extension CatalogSync on CatalogStore {
             'VALUES (?, ${List.filled(_matchColumns.length, '?').join(', ')},'
             ' 1)',
             [name[0], for (final c in _matchColumns) v[c]],
+          );
+        }
+      case 'library':
+        if (v == null) {
+          db.execute('DELETE FROM library WHERE kind = ? AND tmdb_id = ?', [
+            name[0],
+            name[1],
+          ]);
+        } else {
+          db.execute(
+            'INSERT OR REPLACE INTO library (kind, tmdb_id, status, title, '
+            'original_title, year, poster, added_at, note) '
+            'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [
+              name[0],
+              name[1],
+              v['status'],
+              v['title'],
+              v['original'],
+              v['year'],
+              v['poster'],
+              v['added'],
+              v['note'],
+            ],
           );
         }
       case 'setting':

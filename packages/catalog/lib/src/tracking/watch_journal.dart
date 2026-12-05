@@ -74,6 +74,22 @@ String _newId() => [
     _random.nextInt(256).toRadixString(16).padLeft(2, '0'),
 ].join();
 
+/// A new journal entry (not yet saved: see [WatchJournal.mergeWatchEvents]).
+WatchEvent newWatchEvent(
+  WatchTarget target, {
+  required String device,
+  bool watched = true,
+  String? title,
+  DateTime? at,
+}) => WatchEvent(
+  id: _newId(),
+  target: target,
+  watched: watched,
+  at: at ?? DateTime.now(),
+  device: device,
+  title: title,
+);
+
 /// Journal of what was watched (step 6), and small settings.
 extension WatchJournal on CatalogStore {
   /// Share of a movie or an episode to watch before it counts as watched.
@@ -106,13 +122,12 @@ extension WatchJournal on CatalogStore {
     String? title,
     DateTime? at,
   }) {
-    final event = WatchEvent(
-      id: _newId(),
-      target: target,
-      watched: watched,
-      at: at ?? DateTime.now(),
+    final event = newWatchEvent(
+      target,
       device: device,
+      watched: watched,
       title: title,
+      at: at,
     );
     mergeWatchEvents([event]);
     return event;

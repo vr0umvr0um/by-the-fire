@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/providers.dart';
-import '../data/tmdb_runner.dart';
 
 /// TMDB block of the settings: key, progress of the matching, credit.
 class TmdbSettingsTile extends ConsumerStatefulWidget {

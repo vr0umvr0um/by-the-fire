@@ -1,8 +1,27 @@
-import 'package:btf_ui/btf_ui.dart';
-import 'package:material_ui/material_ui.dart';
+import 'dart:io';
 
-void main() {
-  runApp(const ByTheFireTrackerApp());
+import 'package:btf_common/btf_common.dart';
+import 'package:btf_ui/btf_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
+
+import 'src/home.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final dir = await getApplicationSupportDirectory();
+  await dir.create(recursive: true);
+  runApp(
+    ProviderScope(
+      overrides: [
+        dbPathProvider.overrideWithValue(
+          '${dir.path}${Platform.pathSeparator}tracker.db',
+        ),
+      ],
+      child: const ByTheFireTrackerApp(),
+    ),
+  );
 }
 
 class ByTheFireTrackerApp extends StatelessWidget {
@@ -19,10 +38,7 @@ class ByTheFireTrackerApp extends StatelessWidget {
       locale: const Locale('fr'),
       supportedLocales: const [Locale('fr')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      home: const PlaceholderHome(
-        appName: 'By The Fire Tracker',
-        subtitle: 'Étape 0 : squelette',
-      ),
+      home: const TrackerHome(),
     );
   }
 }
