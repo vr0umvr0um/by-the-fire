@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/guide.dart';
 import '../data/providers.dart';
-import '../update/update_ui.dart';
 import 'add_source_screen.dart';
 import 'focus_tile.dart';
 import 'playlist_editor_screen.dart';
@@ -118,7 +117,7 @@ class SettingsScreen extends ConsumerWidget {
         const SizedBox(height: 32),
         const WatchSettingsTile(),
         const SizedBox(height: 32),
-        const UpdateSettingsTile(),
+        const UpdateSettingsTile(tvUpdates),
       ],
     );
   }

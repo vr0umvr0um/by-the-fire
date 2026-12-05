@@ -49,20 +49,29 @@ class UpdateFailed extends UpdateState {
   final AvailableUpdate? update;
 }
 
-final updaterProvider = Provider<Updater>((ref) {
-  final updater = Updater();
+/// The updater of an app ([tvUpdates], [trackerUpdates]).
+final updaterProvider = Provider.family<Updater, UpdateTarget>((ref, target) {
+  final updater = Updater(target);
   ref.onDispose(updater.close);
   return updater;
 });
 
 final updateControllerProvider =
-    NotifierProvider<UpdateController, UpdateState>(UpdateController.new);
+    NotifierProvider.family<UpdateController, UpdateState, UpdateTarget>(
+      UpdateController.new,
+    );
 
 class UpdateController extends Notifier<UpdateState> {
+  UpdateController(this.target);
+
+  final UpdateTarget target;
+
   @override
   UpdateState build() => const UpdateIdle();
 
-  bool get supported => ref.read(updaterProvider).supported;
+  Updater get _updater => ref.read(updaterProvider(target));
+
+  bool get supported => _updater.supported;
 
   /// Looks for a newer version. Returns it, or null.
   Future<AvailableUpdate?> check() async {
@@ -71,7 +80,7 @@ class UpdateController extends Notifier<UpdateState> {
     }
     state = const UpdateChecking();
     try {
-      final update = await ref.read(updaterProvider).check();
+      final update = await _updater.check();
       state = update == null ? UpdateUpToDate() : UpdateAvailable(update);
       return update;
     } on Object catch (e) {
@@ -83,7 +92,7 @@ class UpdateController extends Notifier<UpdateState> {
   /// Downloads, checks and installs [update]. On Windows the app quits so
   /// that the installer can replace it; the new version starts by itself.
   Future<void> install(AvailableUpdate update) async {
-    final updater = ref.read(updaterProvider);
+    final updater = _updater;
     try {
       state = UpdateDownloading(update, 0);
       final dir = Directory(

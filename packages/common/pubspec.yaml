@@ -16,6 +16,8 @@ dependencies:
   btf_catalog: any
   flutter_riverpod: ^3.5.0
   flutter_secure_storage: ^11.2.0
+  path_provider: ^2.1.6
+  crypto: ^3.0.8
 
 dev_dependencies:
   flutter_test:

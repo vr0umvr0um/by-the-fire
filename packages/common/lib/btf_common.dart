@@ -1,8 +1,11 @@
 /// Code shared by By The Fire TV and By The Fire Tracker: database,
-/// secrets, Google Drive synchronisation.
+/// secrets, Google Drive synchronisation, updates.
 library;
 
 export 'src/app_providers.dart';
 export 'src/app_secrets.dart';
 export 'src/sync_controller.dart';
 export 'src/sync_settings.dart';
+export 'src/update/update_controller.dart';
+export 'src/update/update_ui.dart';
+export 'src/update/updater.dart';

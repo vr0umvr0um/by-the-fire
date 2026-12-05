@@ -12,7 +12,47 @@ const currentVersion = String.fromEnvironment('BTF_VERSION');
 
 /// Public repository of the files to install (the code's one is private).
 const _repository = 'vr0umvr0um/by-the-fire-releases';
-const _tagPrefix = 'tv-v';
+
+/// Which releases an app installs, and how it talks to Android.
+class UpdateTarget {
+  const UpdateTarget({
+    required this.appName,
+    required this.tagPrefix,
+    required this.filePrefix,
+    required this.channel,
+    this.windows = false,
+  });
+
+  /// « By The Fire TV », in the messages.
+  final String appName;
+
+  /// `tv-v` for the tags `tv-v1.2.0`.
+  final String tagPrefix;
+
+  /// `ByTheFireTV` for the files `ByTheFireTV-1.2.0-android-arm64-v8a.apk`.
+  final String filePrefix;
+
+  /// Method channel of the Android activity (`supportedAbis`, `installApk`).
+  final String channel;
+
+  /// Whether the releases have a Windows installer.
+  final bool windows;
+}
+
+const tvUpdates = UpdateTarget(
+  appName: 'By The Fire TV',
+  tagPrefix: 'tv-v',
+  filePrefix: 'ByTheFireTV',
+  channel: 'app.bythefire.tv/device',
+  windows: true,
+);
+
+const trackerUpdates = UpdateTarget(
+  appName: 'By The Fire Tracker',
+  tagPrefix: 'tracker-v',
+  filePrefix: 'ByTheFireTracker',
+  channel: 'app.bythefire.tracker/device',
+);
 
 /// A version such as `0.3.0` or `0.3.0-beta.1`.
 class AppVersion implements Comparable<AppVersion> {
@@ -103,20 +143,22 @@ class AvailableUpdate {
 /// Which file of a release this device installs.
 typedef AssetMatcher = bool Function(String name);
 
-/// Picks the newest TV release that is newer than [current] and has a file
-/// for this device. Pre-releases are only offered to pre-release builds.
+/// Picks the newest release tagged [tagPrefix] that is newer than [current]
+/// and has a file for this device. Pre-releases are only offered to
+/// pre-release builds.
 AvailableUpdate? pickUpdate(
   List<Object?> releases,
   AppVersion current,
-  AssetMatcher matches,
-) {
+  AssetMatcher matches, {
+  required String tagPrefix,
+}) {
   AvailableUpdate? best;
   for (final r in releases.whereType<Map<String, Object?>>()) {
     final tag = r['tag_name'];
-    if (r['draft'] == true || tag is! String || !tag.startsWith(_tagPrefix)) {
+    if (r['draft'] == true || tag is! String || !tag.startsWith(tagPrefix)) {
       continue;
     }
-    final version = AppVersion.tryParse(tag.substring(_tagPrefix.length));
+    final version = AppVersion.tryParse(tag.substring(tagPrefix.length));
     if (version == null || !(version > current)) continue;
     if (version.isPreRelease && !current.isPreRelease) continue;
     if (best != null && !(version > best.version)) continue;
@@ -144,6 +186,12 @@ AvailableUpdate? pickUpdate(
   return best;
 }
 
+/// The APK of [target] for the processor [abi].
+AssetMatcher androidAsset(UpdateTarget target, String abi) =>
+    (String n) =>
+        n.startsWith('${target.filePrefix}-') &&
+        n.endsWith('-android-$abi.apk');
+
 /// Expected SHA-256 of [fileName] in a `sha256sum` listing.
 String? checksumFor(String listing, String fileName) {
   for (final line in const LineSplitter().convert(listing)) {
@@ -164,19 +212,20 @@ class UpdateException implements Exception {
 /// Checks GitHub for a newer version, downloads it, checks its SHA-256 and
 /// hands it to the system installer.
 class Updater {
-  Updater({HttpClient? http, this.version = currentVersion})
-    : _http = http ?? HttpClient();
+  Updater(this.target, {HttpClient? http, this.version = currentVersion})
+    : _http = http ?? HttpClient(),
+      _channel = MethodChannel(target.channel);
 
+  final UpdateTarget target;
   final HttpClient _http;
   final String version;
+  final MethodChannel _channel;
 
-  static const _channel = MethodChannel('app.bythefire.tv/device');
-
-  /// Whether this build can update itself (release build on Windows or
-  /// Android).
+  /// Whether this build can update itself (release build on Android, or
+  /// on Windows when the app has a Windows installer).
   bool get supported =>
       AppVersion.tryParse(version) != null &&
-      (Platform.isWindows || Platform.isAndroid);
+      (Platform.isAndroid || (Platform.isWindows && target.windows));
 
   Future<AvailableUpdate?> check() async {
     final current = AppVersion.tryParse(version);
@@ -188,18 +237,26 @@ class Updater {
       }),
       headers: {'Accept': 'application/vnd.github+json'},
     );
-    return pickUpdate(jsonDecode(body) as List<Object?>, current, matcher);
+    return pickUpdate(
+      jsonDecode(body) as List<Object?>,
+      current,
+      matcher,
+      tagPrefix: target.tagPrefix,
+    );
   }
 
   Future<AssetMatcher> _assetMatcher() async {
     if (Platform.isWindows) {
-      return (String n) => n.endsWith('-windows-setup.exe');
+      return (String n) =>
+          n.startsWith('${target.filePrefix}-') &&
+          n.endsWith('-windows-setup.exe');
     }
     final abis =
         await _channel.invokeListMethod<String>('supportedAbis') ?? const [];
-    final abi = abis.contains('arm64-v8a') ? 'arm64-v8a' : 'armeabi-v7a';
-    return (String n) =>
-        n.startsWith('ByTheFireTV-') && n.endsWith('-android-$abi.apk');
+    return androidAsset(
+      target,
+      abis.contains('arm64-v8a') ? 'arm64-v8a' : 'armeabi-v7a',
+    );
   }
 
   /// Downloads the update into [directory] and checks it. Returns the file.
@@ -275,8 +332,8 @@ class Updater {
         'path': file.path,
       });
       if (started != true) {
-        throw const UpdateException(
-          'Autorise By The Fire TV à installer des applications (réglage '
+        throw UpdateException(
+          'Autorise ${target.appName} à installer des applications (réglage '
           'ouvert), puis relance la mise à jour.',
         );
       }
@@ -285,7 +342,10 @@ class Updater {
 
   Future<String> _getText(Uri url, {Map<String, String>? headers}) async {
     final request = await _http.getUrl(url);
-    request.headers.set(HttpHeaders.userAgentHeader, 'ByTheFireTV/$version');
+    request.headers.set(
+      HttpHeaders.userAgentHeader,
+      '${target.filePrefix}/$version',
+    );
     headers?.forEach(request.headers.set);
     final response = await request.close();
     final body = await response.transform(utf8.decoder).join();

@@ -5,22 +5,41 @@ import 'package:material_ui/material_ui.dart';
 import 'update_controller.dart';
 import 'updater.dart';
 
+/// Looks for a newer version of [target] and offers it. Quiet when there is
+/// none, offline or in a local build.
+Future<void> checkForUpdate(
+  BuildContext context,
+  WidgetRef ref,
+  UpdateTarget target,
+) async {
+  final update = await ref
+      .read(updateControllerProvider(target).notifier)
+      .check();
+  if (update != null && context.mounted) {
+    await showUpdateDialog(context, target, update);
+  }
+}
+
 /// Offers [update]: download progress, then the installer.
-Future<void> showUpdateDialog(BuildContext context, AvailableUpdate update) =>
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => _UpdateDialog(update),
-    );
+Future<void> showUpdateDialog(
+  BuildContext context,
+  UpdateTarget target,
+  AvailableUpdate update,
+) => showDialog<void>(
+  context: context,
+  barrierDismissible: false,
+  builder: (_) => _UpdateDialog(target, update),
+);
 
 class _UpdateDialog extends ConsumerWidget {
-  const _UpdateDialog(this.update);
+  const _UpdateDialog(this.target, this.update);
 
+  final UpdateTarget target;
   final AvailableUpdate update;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(updateControllerProvider);
+    final state = ref.watch(updateControllerProvider(target));
     final busy = state is UpdateDownloading || state is UpdateInstalling;
     return AlertDialog(
       title: Text('Version ${update.version} disponible'),
@@ -62,7 +81,7 @@ class _UpdateDialog extends ConsumerWidget {
               ),
               _ => const Text(
                 'Le fichier est vérifié avant l’installation. '
-                'Tes sources et réglages sont conservés.',
+                'Tes données et réglages sont conservés.',
                 style: TextStyle(fontSize: 12, color: BtfColors.blush),
               ),
             },
@@ -78,8 +97,9 @@ class _UpdateDialog extends ConsumerWidget {
           autofocus: true,
           onPressed: busy
               ? null
-              : () =>
-                    ref.read(updateControllerProvider.notifier).install(update),
+              : () => ref
+                    .read(updateControllerProvider(target).notifier)
+                    .install(update),
           child: Text(state is UpdateFailed ? 'Réessayer' : 'Mettre à jour'),
         ),
       ],
@@ -115,12 +135,14 @@ String _when(DateTime t) {
 
 /// "Application" block of the settings: version and manual check.
 class UpdateSettingsTile extends ConsumerWidget {
-  const UpdateSettingsTile({super.key});
+  const UpdateSettingsTile(this.target, {super.key});
+
+  final UpdateTarget target;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final controller = ref.read(updateControllerProvider.notifier);
-    final state = ref.watch(updateControllerProvider);
+    final controller = ref.read(updateControllerProvider(target).notifier);
+    final state = ref.watch(updateControllerProvider(target));
     final version = currentVersion.isEmpty ? 'développement' : currentVersion;
     final status = switch (state) {
       UpdateChecking() => 'Recherche…',
@@ -138,7 +160,7 @@ class UpdateSettingsTile extends ConsumerWidget {
       children: [
         Text('Application', style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 8),
-        Text('By The Fire TV, version $version'),
+        Text('${target.appName}, version $version'),
         if (status != null)
           Text(status, style: const TextStyle(color: BtfColors.blush)),
         const SizedBox(height: 8),
@@ -160,7 +182,7 @@ class UpdateSettingsTile extends ConsumerWidget {
                         ? state.update
                         : await controller.check();
                     if (update != null && context.mounted) {
-                      await showUpdateDialog(context, update);
+                      await showUpdateDialog(context, target, update);
                     }
                   },
           )
