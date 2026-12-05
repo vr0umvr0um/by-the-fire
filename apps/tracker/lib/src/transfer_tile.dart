@@ -19,7 +19,7 @@ class FileTransfer {
     final files = await FilePicker.pickFiles(
       dialogTitle: 'Fichiers à importer',
       type: FileType.custom,
-      allowedExtensions: const ['json', 'zip'],
+      allowedExtensions: const ['json', 'csv', 'zip'],
     );
     return {for (final f in files) f.name: await f.readAsBytes()};
   }
@@ -156,9 +156,10 @@ class _TransferTileState extends ConsumerState<TransferTile> {
       Text('Import et export', style: Theme.of(context).textTheme.titleLarge),
       const SizedBox(height: 8),
       const Text(
-        'Importe un export de By The Fire Tracker ou de Trakt (les fichiers '
-        'JSON, ou leur zip) : les épisodes et films vus et ta liste. Ce qui '
-        'est déjà là n’est pas compté deux fois.',
+        'Importe un export de WeTrakr (son zip), de Trakt (les fichiers '
+        'JSON, ou leur zip) ou de By The Fire Tracker : les épisodes et '
+        'films vus et ta liste. Ce qui est déjà là n’est pas compté deux '
+        'fois.',
       ),
       const SizedBox(height: 8),
       FilledButton.tonalIcon(

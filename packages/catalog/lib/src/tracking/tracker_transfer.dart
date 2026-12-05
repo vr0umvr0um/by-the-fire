@@ -134,7 +134,7 @@ extension TrackerTransfer on CatalogStore {
   ]);
 
   /// Reads files chosen by the user (names and bytes): a JSON export of
-  /// this app, Trakt JSON files, or a zip of them. Works already in the
+  /// this app, Trakt JSON files, WeTrakr CSV files, or a zip of them. Works already in the
   /// library keep their status and note; watches already known are not
   /// added twice, so importing again changes nothing.
   TrackerImportReport importTracker(
@@ -152,33 +152,44 @@ extension TrackerTransfer on CatalogStore {
           throw TrackerImportException('« $name » n’est pas un zip lisible.');
         }
         for (final f in zip.files) {
-          if (f.isFile && f.name.toLowerCase().endsWith('.json')) {
+          if (!f.isFile) continue;
+          final lower = f.name.toLowerCase();
+          if (lower.endsWith('.json')) {
             docs[f.name] = _json(f.name, f.content);
+          } else if (lower.endsWith('.csv')) {
+            if (_WeTrakr.read(f.content) case final csv?) docs[f.name] = csv;
           }
         }
+      } else if (name.toLowerCase().endsWith('.csv')) {
+        if (_WeTrakr.read(bytes) case final csv?) docs[name] = csv;
       } else {
         docs[name] = _json(name, bytes);
       }
     }
     if (docs.isEmpty) {
-      throw const TrackerImportException('Aucun fichier JSON à lire.');
+      throw const TrackerImportException('Aucun fichier d’export reconnu.');
     }
     // History first: its watches have their own dates, the totals of the
     // « watched » files only fill what it lacks.
     final ordered = docs.entries.toList()
       ..sort((a, b) => _rank(a.value).compareTo(_rank(b.value)));
     final events = <WatchEvent>[];
-    final known = <WatchTarget>{
-      for (final e in allWatchEvents())
-        if (e.watched) e.target,
-    };
+    final known = <WatchTarget>{};
+    final slots = <String>{};
+    for (final e in allWatchEvents()) {
+      if (!e.watched) continue;
+      known.add(e.target);
+      slots.add(_slot(e.target, e.at));
+    }
     for (final d in ordered) {
       report.files++;
       final v = d.value;
       if (v is Map && v['format'] == trackerExportFormat) {
         _readOwn(v, events, report);
       } else if (v is List) {
-        _readTrakt(v, events, known, report);
+        _readTrakt(v, events, known, slots, report);
+      } else if (v is _WeTrakr) {
+        _readWeTrakr(v, events, known, slots, report);
       } else {
         throw TrackerImportException('« ${d.key} » n’est pas un export connu.');
       }
@@ -253,9 +264,12 @@ extension TrackerTransfer on CatalogStore {
     List<Object?> items,
     List<WatchEvent> events,
     Set<WatchTarget> known,
+    Set<String> slots,
     TrackerImportReport report,
   ) {
     void watch(WatchTarget t, DateTime at, String key, String? title) {
+      // Already there from WeTrakr (which reads Trakt too)?
+      if (!slots.add(_slot(t, at))) return;
       events.add(
         WatchEvent(
           // Stable: the same Trakt item imported again is the same event.
@@ -364,6 +378,120 @@ extension TrackerTransfer on CatalogStore {
     }
   }
 
+  /// WeTrakr: `tracklog.csv` (every watch, and the status of series and
+  /// movies) and `notes.csv`. The other files (ratings, lists, profile)
+  /// have no place here.
+  void _readWeTrakr(
+    _WeTrakr csv,
+    List<WatchEvent> events,
+    Set<WatchTarget> known,
+    Set<String> slots,
+    TrackerImportReport report,
+  ) {
+    if (csv.isNotes) {
+      for (final r in csv.rows) {
+        final kind = switch (r['type']) {
+          'movie' => TmdbKind.movie,
+          'show' => TmdbKind.tv,
+          _ => null,
+        };
+        final id = _int(r['tmdb_id']);
+        final text = r['text']?.trim() ?? '';
+        if (kind == null || id == null || text.isEmpty) continue;
+        final entry = libraryEntry(kind, id);
+        if (entry != null && entry.note == null) {
+          putInLibrary(entry.copyWith(note: () => text));
+        }
+      }
+      return;
+    }
+    // Series and movies with a status first, so that their watched
+    // episodes do not decide it.
+    for (final r in csv.rows) {
+      final type = r['type'];
+      if (type != 'show' && type != 'movie') continue;
+      final id = _int(r['tmdb_id']);
+      final title = r['title'] ?? '';
+      if (id == null || title.isEmpty) {
+        report.skipped++;
+        continue;
+      }
+      final status = switch ((type, r['status'])) {
+        ('show', 'watched' || 'watching' || 'waiting') =>
+          LibraryStatus.following,
+        ('show', 'dropped') => LibraryStatus.stopped,
+        (_, 'planning') => LibraryStatus.watchlist,
+        _ => null, // A movie watched is in the journal; given up: nothing.
+      };
+      if (status != null) {
+        _addToLibrary(
+          LibraryEntry(
+            kind: type == 'show' ? TmdbKind.tv : TmdbKind.movie,
+            tmdbId: id,
+            status: status,
+            title: title,
+            year: _int(r['year']),
+            addedAt: _date(r['tracked_at']) ?? DateTime.now(),
+          ),
+          report,
+        );
+      }
+      if (type == 'movie' && r['status'] == 'watched') {
+        _weTrakrWatch(r, WatchTarget.movie(id), title, events, slots, report);
+      }
+    }
+    for (final r in csv.rows) {
+      if (r['type'] != 'episode' || r['status'] != 'watched') continue;
+      final id = _int(r['show_tmdb_id']);
+      final s = _int(r['season_number']);
+      final n = _int(r['episode_number']);
+      if (id == null || s == null || n == null) {
+        report.skipped++;
+        continue;
+      }
+      final show = r['show_title'] ?? '';
+      if (show.isNotEmpty) _follow({'title': show}, id, report);
+      _weTrakrWatch(
+        r,
+        WatchTarget.episode(id, s, n),
+        show.isEmpty ? null : _episodeTitle({'title': show}, s, n),
+        events,
+        slots,
+        report,
+      );
+    }
+  }
+
+  void _weTrakrWatch(
+    Map<String, String> r,
+    WatchTarget t,
+    String? title,
+    List<WatchEvent> events,
+    Set<String> slots,
+    TrackerImportReport report,
+  ) {
+    // Without its date, the day WeTrakr last touched it.
+    final at = _date(r['tracked_at']) ?? _date(r['updated_at']);
+    if (at == null) {
+      report.skipped++;
+      return;
+    }
+    // Already there from Trakt, or a line given twice?
+    if (!slots.add(_slot(t, at))) return;
+    events.add(
+      WatchEvent(
+        // Stable: the same line imported again is the same event (WeTrakr
+        // ids are only unique within a type).
+        id: 'wetrakr:${r['type']}:${r['wetrakr_id']}:${at.toUtc().toIso8601String()}',
+        target: t,
+        watched: true,
+        at: at,
+        device: 'WeTrakr',
+        title: title,
+      ),
+    );
+  }
+
   /// A series watched on Trakt is followed here (unless already in the
   /// library).
   void _follow(Map<Object?, Object?> show, int id, TrackerImportReport r) {
@@ -387,6 +515,78 @@ extension TrackerTransfer on CatalogStore {
     putInLibrary(entry);
     report.libraryAdded++;
   }
+}
+
+/// The same watch, whatever the service it came from: the target and the
+/// minute.
+String _slot(WatchTarget t, DateTime at) =>
+    '${t.key}@${at.toUtc().millisecondsSinceEpoch ~/ 60000}';
+
+/// A CSV file of a WeTrakr export this app reads; the others are ignored.
+class _WeTrakr {
+  _WeTrakr(this.rows, {required this.isNotes});
+
+  final List<Map<String, String>> rows;
+  final bool isNotes;
+
+  static _WeTrakr? read(List<int> bytes) {
+    final table = _parseCsv(utf8.decode(bytes, allowMalformed: true));
+    if (table.isEmpty) return null;
+    final header = table.first;
+    final isLog = header.contains('tracked_at') && header.contains('status');
+    final isNotes = header.contains('text') && header.contains('tmdb_id');
+    if (!isLog && !isNotes) return null;
+    return _WeTrakr([
+      for (final row in table.skip(1))
+        if (row.length > 1 || row.first.isNotEmpty)
+          {
+            for (var i = 0; i < header.length && i < row.length; i++)
+              header[i]: row[i],
+          },
+    ], isNotes: !isLog);
+  }
+}
+
+/// RFC 4180: quoted cells may hold commas, quotes and line breaks.
+List<List<String>> _parseCsv(String text) {
+  if (text.startsWith('\uFEFF')) text = text.substring(1);
+  final rows = <List<String>>[];
+  var row = <String>[];
+  final cell = StringBuffer();
+  var quoted = false;
+  for (var i = 0; i < text.length; i++) {
+    final c = text[i];
+    if (quoted) {
+      if (c == '"') {
+        if (i + 1 < text.length && text[i + 1] == '"') {
+          cell.write('"');
+          i++;
+        } else {
+          quoted = false;
+        }
+      } else {
+        cell.write(c);
+      }
+    } else if (c == '"') {
+      quoted = true;
+    } else if (c == ',') {
+      row.add(cell.toString());
+      cell.clear();
+    } else if (c == '\n' || c == '\r') {
+      if (c == '\r' && i + 1 < text.length && text[i + 1] == '\n') i++;
+      row.add(cell.toString());
+      cell.clear();
+      rows.add(row);
+      row = <String>[];
+    } else {
+      cell.write(c);
+    }
+  }
+  if (cell.isNotEmpty || row.isNotEmpty) {
+    row.add(cell.toString());
+    rows.add(row);
+  }
+  return rows;
 }
 
 /// Reading order: Trakt history, then the rest, then Trakt totals.

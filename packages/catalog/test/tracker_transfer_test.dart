@@ -289,4 +289,106 @@ void main() {
       throwsA(isA<TrackerImportException>()),
     );
   });
+
+  // An invented WeTrakr export: same columns as the real one.
+  const header =
+      'title,year,type,tmdb_id,imdb_id,show_title,season_number,'
+      'episode_number,status,tracked_at,updated_at,source,show_tmdb_id,'
+      'wetrakr_id,tags';
+  String tracklog() => [
+    header,
+    'Breaking Bad,2008,show,1396,tt1,,,,watched,'
+        '2024-05-04T20:00:00.000Z,2026-08-16T14:49:59.543Z,trakt,,10,',
+    'Pilote,,episode,62085,tt2,Breaking Bad,1,1,watched,'
+        '2024-05-01T20:00:00.000Z,2026-08-16T14:49:59.543Z,trakt,1396,10,',
+    '"Birds of Prey (and the Fantabulous, ""Harley"")",2020,movie,495764,'
+        'tt3,,,,watched,2020-02-07T19:00:00.000Z,2026-08-16T14:49:59.543Z,'
+        'trakt,,339812,',
+    'Matrix,1999,movie,603,tt4,,,,watched,,2026-08-16T14:49:59.543Z,'
+        'trakt,,7,',
+    'Dune,2021,movie,438631,tt5,,,,planning,2026-07-26T20:05:54.000Z,'
+        '2026-08-16T14:49:59.543Z,,,8,',
+    'Lupin,,show,96677,tt6,,,,watching,2023-10-05T07:53:00.000Z,'
+        '2026-08-16T14:49:59.543Z,,,9,',
+    'Plus tard,,show,1,tt7,,,,planning,2026-07-26T20:05:54.000Z,'
+        '2026-08-16T14:49:59.543Z,,,11,',
+    'Lâchée,,show,2,tt8,,,,dropped,2026-07-26T20:05:54.000Z,'
+        '2026-08-16T14:49:59.543Z,,,12,',
+    'Soulm8te,2025,movie,3,tt9,,,,dropped,2026-10-23T12:17:50.000Z,'
+        '2026-08-16T14:49:59.543Z,,,13,',
+    '',
+  ].join('\r\n');
+  const notes =
+      'title,year,type,tmdb_id,imdb_id,show_title,season_number,'
+      'episode_number,text,privacy,spoiler,created_at,show_tmdb_id,'
+      'wetrakr_id\r\nLupin,,show,96677,,,,,"À finir, un jour",private,'
+      'false,2026-01-01T00:00:00.000Z,,1\r\n';
+  const profile =
+      'username,email,display_name,joined_at,plan,timezone,country\r\n'
+      'quelqu1,quelqu1@example.com,Q,2020-01-01,free,UTC,FR\r\n';
+
+  test('WeTrakr: its zip gives the watches and the statuses', () {
+    final zip = Archive()
+      ..addFile(ArchiveFile.bytes('tracklog.csv', utf8.encode(tracklog())))
+      ..addFile(ArchiveFile.bytes('notes.csv', utf8.encode(notes)))
+      ..addFile(ArchiveFile.bytes('profile.csv', utf8.encode(profile)));
+    final report = store.importTracker({
+      'wetrakr_export.zip': ZipEncoder().encode(zip),
+    }, device: 'x');
+    expect(report.files, 2); // the profile is not read
+    expect(report.watchesAdded, 3);
+    expect(store.watchedEpisodes(1396), {
+      const WatchTarget.episode(1396, 1, 1),
+    });
+    final first = store.allWatchEvents().first;
+    expect(first.title, 'Birds of Prey (and the Fantabulous, "Harley")');
+    expect(first.device, 'WeTrakr');
+    expect(first.at.toUtc(), DateTime.utc(2020, 2, 7, 19));
+    // Without its date: the day of the export.
+    expect(
+      store.lastWatched(const WatchTarget.movie(603))!.toUtc(),
+      DateTime.utc(2026, 8, 16, 14, 49, 59, 543),
+    );
+    expect(
+      store.lastWatched(const WatchTarget.episode(1396, 1, 1))!.toUtc(),
+      DateTime.utc(2024, 5, 1, 20),
+    );
+    LibraryStatus? status(TmdbKind k, int id) =>
+        store.libraryEntry(k, id)?.status;
+    expect(status(TmdbKind.tv, 1396), LibraryStatus.following);
+    expect(status(TmdbKind.tv, 96677), LibraryStatus.following);
+    expect(status(TmdbKind.tv, 1), LibraryStatus.watchlist);
+    expect(status(TmdbKind.tv, 2), LibraryStatus.stopped);
+    expect(status(TmdbKind.movie, 438631), LibraryStatus.watchlist);
+    expect(status(TmdbKind.movie, 3), isNull);
+    expect(status(TmdbKind.movie, 603), isNull);
+    expect(report.libraryAdded, 5);
+    expect(store.libraryEntry(TmdbKind.tv, 96677)!.note, 'À finir, un jour');
+
+    // Again: nothing new.
+    final again = store.importTracker({
+      'tracklog.csv': utf8.encode(tracklog()),
+    }, device: 'x');
+    expect(again.isEmpty, isTrue);
+  });
+
+  test('WeTrakr after Trakt: the same watches are not doubled', () {
+    store.importTracker({'history.json': _bytes(_history())}, device: 'x');
+    final report = store.importTracker({
+      'tracklog.csv': utf8.encode(tracklog()),
+    }, device: 'x');
+    // S01E01 at the same minute is the Trakt one; Birds of Prey and
+    // Matrix (another date) are new.
+    expect(report.watchesAdded, 2);
+    expect(store.watchCount(const WatchTarget.episode(1396, 1, 1)), 1);
+  });
+
+  test('CSV files of nothing known are refused', () {
+    expect(
+      () => store.importTracker({
+        'profile.csv': utf8.encode(profile),
+      }, device: 'x'),
+      throwsA(isA<TrackerImportException>()),
+    );
+  });
 }
