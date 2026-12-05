@@ -8,15 +8,19 @@ import 'dart:ui' as ui;
 import 'package:btf_ui/btf_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-Future<ui.Image> _image(int side) {
+/// The TV's flame on its night square; the tracker's ring, on nothing.
+Future<ui.Image> _image(int side, {bool tracker = false}) {
   final recorder = ui.PictureRecorder();
-  const FlamePainter(background: true)
-      .paint(ui.Canvas(recorder), ui.Size.square(side.toDouble()));
+  final canvas = ui.Canvas(recorder);
+  final size = ui.Size.square(side.toDouble());
+  tracker
+      ? const TrackerPainter().paint(canvas, size)
+      : const FlamePainter(background: true).paint(canvas, size);
   return recorder.endRecording().toImage(side, side);
 }
 
-Future<Uint8List> _png(int side) async {
-  final image = await _image(side);
+Future<Uint8List> _png(int side, {bool tracker = false}) async {
+  final image = await _image(side, tracker: tracker);
   final data = await image.toByteData(format: ui.ImageByteFormat.png);
   return data!.buffer.asUint8List();
 }
@@ -94,7 +98,7 @@ void main() {
         for (final MapEntry(key: density, value: side) in android.entries) {
           await File(
             '$app/android/app/src/main/res/mipmap-$density/ic_launcher.png',
-          ).writeAsBytes(await _png(side));
+          ).writeAsBytes(await _png(side, tracker: app.endsWith('tracker')));
         }
         final windows = Directory('$app/windows/runner/resources');
         if (windows.existsSync()) {
@@ -103,6 +107,8 @@ void main() {
       }
       await File('build/flame_512.png').create(recursive: true);
       await File('build/flame_512.png').writeAsBytes(await _png(512));
+      await File('build/tracker_512.png')
+          .writeAsBytes(await _png(512, tracker: true));
     });
   });
 }
