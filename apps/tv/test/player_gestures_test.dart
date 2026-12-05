@@ -1,0 +1,104 @@
+import 'package:btf_tv/src/ui/player_gestures.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+void main() {
+  late double volume;
+  late List<Duration> seeks;
+  late List<int> zaps;
+  late int pauses;
+
+  setUp(() {
+    volume = 50;
+    seeks = [];
+    zaps = [];
+    pauses = 0;
+  });
+
+  Widget player({bool live = false}) => MaterialApp(
+    home: Scaffold(
+      body: PlayerGestures(
+        volume: () => volume,
+        setVolume: (v) => volume = v,
+        onSeekBy: live ? null : seeks.add,
+        position: () => const Duration(minutes: 10),
+        duration: () => const Duration(hours: 1),
+        onZap: live ? zaps.add : null,
+        onDoubleTap: () => pauses++,
+        child: const ColoredBox(color: Colors.black),
+      ),
+    ),
+  );
+
+  testWidgets('sliding up on the right raises the volume, shown', (
+    tester,
+  ) async {
+    await tester.pumpWidget(player());
+    final size = tester.getSize(find.byType(PlayerGestures));
+    await tester.dragFrom(
+      Offset(size.width * 0.8, size.height * 0.7),
+      Offset(0, -size.height * 0.2),
+    );
+    await tester.pump();
+    expect(volume, greaterThan(60));
+    expect(find.textContaining('Volume'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1)); // The pill goes.
+    expect(find.textContaining('Volume'), findsNothing);
+  });
+
+  testWidgets('sliding up on the left is the brightness', (tester) async {
+    await tester.pumpWidget(player());
+    final size = tester.getSize(find.byType(PlayerGestures));
+    await tester.dragFrom(
+      Offset(size.width * 0.2, size.height * 0.7),
+      Offset(0, -size.height * 0.2),
+    );
+    await tester.pump();
+    expect(volume, 50); // Not the volume.
+    expect(find.textContaining('Luminosité'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('sliding sideways moves in time, double tap by 10 s', (
+    tester,
+  ) async {
+    await tester.pumpWidget(player());
+    final size = tester.getSize(find.byType(PlayerGestures));
+    await tester.dragFrom(
+      Offset(size.width * 0.3, size.height / 2),
+      Offset(size.width / 3, 0),
+    );
+    await tester.pump();
+    expect(seeks.single.inSeconds, inInclusiveRange(25, 35));
+
+    Future<void> doubleTap(double x) async {
+      final at = Offset(size.width * x, size.height / 2);
+      await tester.tapAt(at);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tapAt(at);
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    await doubleTap(0.9);
+    expect(seeks.last, const Duration(seconds: 10));
+    await doubleTap(0.1);
+    expect(seeks.last, const Duration(seconds: -10));
+    await doubleTap(0.5);
+    expect(pauses, 1);
+  });
+
+  testWidgets('live TV: a quick slide in the middle changes channel', (
+    tester,
+  ) async {
+    await tester.pumpWidget(player(live: true));
+    final size = tester.getSize(find.byType(PlayerGestures));
+    await tester.flingFrom(
+      Offset(size.width / 2, size.height * 0.7),
+      Offset(0, -size.height * 0.3),
+      1500,
+    );
+    await tester.pump(const Duration(seconds: 1));
+    expect(zaps, [1]);
+    expect(volume, 50);
+  });
+}

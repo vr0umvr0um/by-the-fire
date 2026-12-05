@@ -1,0 +1,261 @@
+import 'dart:async';
+
+import 'package:btf_ui/btf_ui.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// Brightness of this window (Android), 0 to 1; null elsewhere or unknown.
+/// Set back to the system's when the player closes.
+class ScreenBrightness {
+  static const _channel = MethodChannel('app.bythefire.tv/device');
+
+  static Future<double?> get() async {
+    try {
+      return await _channel.invokeMethod<double>('getBrightness');
+    } on Object {
+      return null; // Not Android, or an older build of the activity.
+    }
+  }
+
+  /// [value] 0 to 1; null gives the screen back to the system setting.
+  static Future<void> set(double? value) async {
+    try {
+      await _channel.invokeMethod<void>('setBrightness', {'value': value});
+    } on Object {
+      // Not Android: nothing to do.
+    }
+  }
+}
+
+/// Touch gestures of a player on a phone or a tablet:
+/// - slide up or down on the left: brightness; on the right: volume;
+/// - with [onZap] (live TV), a quick slide in the middle changes channel;
+/// - with [onSeekBy] (movies, series), slide sideways to move in time, and
+///   double tap on the left or the right: 10 s back or forward;
+/// - double tap in the middle: [onDoubleTap] (pause).
+/// A small pill shows what changes.
+class PlayerGestures extends StatefulWidget {
+  const PlayerGestures({
+    super.key,
+    required this.volume,
+    required this.setVolume,
+    required this.child,
+    this.onSeekBy,
+    this.position,
+    this.duration,
+    this.onZap,
+    this.onDoubleTap,
+  });
+
+  /// Volume of the player, 0 to 100.
+  final double Function() volume;
+  final void Function(double volume) setVolume;
+  final Widget child;
+  final void Function(Duration delta)? onSeekBy;
+
+  /// For the pill while sliding sideways: where the slide would land.
+  final Duration Function()? position;
+  final Duration Function()? duration;
+
+  /// +1: next channel, -1: previous one.
+  final void Function(int step)? onZap;
+  final VoidCallback? onDoubleTap;
+
+  @override
+  State<PlayerGestures> createState() => _PlayerGesturesState();
+}
+
+enum _Drag { brightness, volume, zap, seek }
+
+class _PlayerGesturesState extends State<PlayerGestures> {
+  _Drag? _drag;
+  double _value = 0;
+  Duration _seek = Duration.zero;
+  bool _brightnessChanged = false;
+  Offset? _doubleTapAt;
+
+  ({IconData icon, String text})? _pill;
+  Timer? _pillTimer;
+
+  @override
+  void dispose() {
+    _pillTimer?.cancel();
+    // The screen gets its own brightness back.
+    if (_brightnessChanged) unawaited(ScreenBrightness.set(null));
+    super.dispose();
+  }
+
+  void _show(IconData icon, String text, {bool stay = false}) {
+    _pillTimer?.cancel();
+    setState(() => _pill = (icon: icon, text: text));
+    if (!stay) {
+      _pillTimer = Timer(const Duration(milliseconds: 900), () {
+        if (mounted) setState(() => _pill = null);
+      });
+    }
+  }
+
+  /// Left third, middle, right third (left and right halves without zap).
+  _Drag _zone(double x, double width) {
+    if (widget.onZap == null) {
+      return x < width / 2 ? _Drag.brightness : _Drag.volume;
+    }
+    if (x < width / 3) return _Drag.brightness;
+    if (x > width * 2 / 3) return _Drag.volume;
+    return _Drag.zap;
+  }
+
+  Future<void> _verticalStart(DragStartDetails d, double width) async {
+    final drag = _zone(d.localPosition.dx, width);
+    _drag = drag;
+    if (drag == _Drag.volume) {
+      _value = widget.volume() / 100;
+    } else if (drag == _Drag.brightness) {
+      _value = 0.5;
+      final now = await ScreenBrightness.get();
+      if (now != null && _drag == _Drag.brightness) _value = now;
+    }
+  }
+
+  void _verticalUpdate(DragUpdateDetails d, double height) {
+    final drag = _drag;
+    if (drag == null || drag == _Drag.zap || drag == _Drag.seek) return;
+    // The whole height of the screen goes from 0 to 100 %.
+    _value = (_value - d.delta.dy / (height * 0.8)).clamp(0.0, 1.0);
+    final percent = (_value * 100).round();
+    if (drag == _Drag.volume) {
+      widget.setVolume(_value * 100);
+      _show(
+        _value == 0 ? Icons.volume_off : Icons.volume_up,
+        'Volume $percent %',
+        stay: true,
+      );
+    } else {
+      _brightnessChanged = true;
+      ScreenBrightness.set(_value.clamp(0.01, 1.0));
+      _show(Icons.brightness_6, 'Luminosité $percent %', stay: true);
+    }
+  }
+
+  void _verticalEnd(DragEndDetails d) {
+    final drag = _drag;
+    _drag = null;
+    if (drag == _Drag.zap) {
+      final v = d.primaryVelocity ?? 0;
+      if (v.abs() > 300) widget.onZap?.call(v < 0 ? 1 : -1);
+      return;
+    }
+    if (_pill != null) _show(_pill!.icon, _pill!.text);
+  }
+
+  void _horizontalUpdate(DragUpdateDetails d, double width) {
+    _drag = _Drag.seek;
+    // The whole width of the screen: a minute and a half.
+    _seek += Duration(milliseconds: (d.delta.dx / width * 90000).round());
+    final seconds = _seek.inSeconds;
+    final target = _target();
+    _show(
+      seconds < 0 ? Icons.fast_rewind : Icons.fast_forward,
+      '${seconds < 0 ? '−' : '+'}${_clock(_seek.abs())}'
+      '${target == null ? '' : '  ·  ${_clock(target)}'}',
+      stay: true,
+    );
+  }
+
+  Duration? _target() {
+    final position = widget.position?.call();
+    final duration = widget.duration?.call();
+    if (position == null || duration == null || duration == Duration.zero) {
+      return null;
+    }
+    final t = position + _seek;
+    if (t < Duration.zero) return Duration.zero;
+    return t > duration ? duration : t;
+  }
+
+  void _horizontalEnd(DragEndDetails _) {
+    if (_seek.inSeconds != 0) widget.onSeekBy?.call(_seek);
+    _seek = Duration.zero;
+    _drag = null;
+    if (_pill != null) _show(_pill!.icon, _pill!.text);
+  }
+
+  void _doubleTap(double width) {
+    final x = _doubleTapAt?.dx;
+    final seek = widget.onSeekBy;
+    if (seek != null && x != null && x < width / 3) {
+      seek(const Duration(seconds: -10));
+      _show(Icons.replay_10, '−10 s');
+    } else if (seek != null && x != null && x > width * 2 / 3) {
+      seek(const Duration(seconds: 10));
+      _show(Icons.forward_10, '+10 s');
+    } else {
+      widget.onDoubleTap?.call();
+    }
+  }
+
+  static String _clock(Duration d) {
+    String two(int n) => n.toString().padLeft(2, '0');
+    final h = d.inHours, m = d.inMinutes % 60, s = d.inSeconds % 60;
+    return h > 0 ? '$h:${two(m)}:${two(s)}' : '${two(m)}:${two(s)}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, box) {
+        final pill = _pill;
+        return GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onVerticalDragStart: (d) => _verticalStart(d, box.maxWidth),
+          onVerticalDragUpdate: (d) => _verticalUpdate(d, box.maxHeight),
+          onVerticalDragEnd: _verticalEnd,
+          onHorizontalDragUpdate: widget.onSeekBy == null
+              ? null
+              : (d) => _horizontalUpdate(d, box.maxWidth),
+          onHorizontalDragEnd: widget.onSeekBy == null ? null : _horizontalEnd,
+          onDoubleTapDown: (d) => _doubleTapAt = d.localPosition,
+          onDoubleTap: widget.onSeekBy == null && widget.onDoubleTap == null
+              ? null
+              : () => _doubleTap(box.maxWidth),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              widget.child,
+              if (pill != null)
+                Align(
+                  alignment: const Alignment(0, -0.6),
+                  child: IgnorePointer(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: BtfColors.night.withValues(alpha: 0.85),
+                        borderRadius: BorderRadius.circular(24),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(pill.icon, color: BtfColors.rose),
+                          const SizedBox(width: 8),
+                          Text(
+                            pill.text,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}

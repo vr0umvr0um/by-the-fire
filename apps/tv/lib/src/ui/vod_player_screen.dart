@@ -12,6 +12,7 @@ import '../data/providers.dart';
 import '../data/watch.dart';
 import '../platform/form_factor.dart';
 import 'fullscreen.dart';
+import 'player_gestures.dart';
 import 'tracks_dialog.dart';
 
 /// A movie or an episode to play.
@@ -388,50 +389,53 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
               behavior: HitTestBehavior.opaque,
               onTap: () =>
                   _overlay ? setState(() => _overlay = false) : _showOverlay(),
-              onDoubleTap: mobile && !desktop ? _togglePlay : null,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Video(
-                    controller: _video,
-                    controls: NoVideoControls,
-                    fill: Colors.black,
-                  ),
-                  if (_status != null)
-                    Center(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 20,
-                          vertical: 12,
+              // Phone and tablet: brightness, volume, time (PlayerGestures).
+              child: _touchGestures(
+                touch: mobile && !desktop,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Video(
+                      controller: _video,
+                      controls: NoVideoControls,
+                      fill: Colors.black,
+                    ),
+                    if (_status != null)
+                      Center(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 20,
+                            vertical: 12,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.black54,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(_status!),
                         ),
-                        decoration: BoxDecoration(
-                          color: Colors.black54,
-                          borderRadius: BorderRadius.circular(12),
+                      ),
+                    AnimatedOpacity(
+                      opacity: _overlay ? 1 : 0,
+                      duration: const Duration(milliseconds: 200),
+                      child: IgnorePointer(
+                        ignoring: !_overlay,
+                        child: _VodOverlay(
+                          player: _player,
+                          entry: _entry,
+                          showButtons: mobile,
+                          hasNext: hasNext,
+                          onClose: () => Navigator.of(context).maybePop(),
+                          onPlayPause: _togglePlay,
+                          onSeekBy: _seekBy,
+                          onTracks: _showTracks,
+                          onNext: () => _open(_index + 1, resume: false),
+                          fullscreen: _fullscreen,
+                          onFullscreen: desktop ? _toggleFullscreen : null,
                         ),
-                        child: Text(_status!),
                       ),
                     ),
-                  AnimatedOpacity(
-                    opacity: _overlay ? 1 : 0,
-                    duration: const Duration(milliseconds: 200),
-                    child: IgnorePointer(
-                      ignoring: !_overlay,
-                      child: _VodOverlay(
-                        player: _player,
-                        entry: _entry,
-                        showButtons: mobile,
-                        hasNext: hasNext,
-                        onClose: () => Navigator.of(context).maybePop(),
-                        onPlayPause: _togglePlay,
-                        onSeekBy: _seekBy,
-                        onTracks: _showTracks,
-                        onNext: () => _open(_index + 1, resume: false),
-                        fullscreen: _fullscreen,
-                        onFullscreen: desktop ? _toggleFullscreen : null,
-                      ),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -439,6 +443,18 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
       ),
     );
   }
+
+  Widget _touchGestures({required bool touch, required Widget child}) => touch
+      ? PlayerGestures(
+          volume: () => _player.state.volume,
+          setVolume: _player.setVolume,
+          onSeekBy: _seekBy,
+          position: () => _position,
+          duration: () => _duration,
+          onDoubleTap: _togglePlay,
+          child: child,
+        )
+      : child;
 }
 
 class _VodOverlay extends StatelessWidget {

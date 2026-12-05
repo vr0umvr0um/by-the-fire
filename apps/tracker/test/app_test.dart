@@ -115,7 +115,7 @@ void main() {
   });
   tearDown(() => store.close());
 
-  Future<void> start(WidgetTester tester) async {
+  Future<void> start(WidgetTester tester, {bool settle = true}) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -131,7 +131,7 @@ void main() {
         child: const ByTheFireTrackerApp(),
       ),
     );
-    await tester.pumpAndSettle();
+    if (settle) await tester.pumpAndSettle();
   }
 
   void follow() {
@@ -610,5 +610,78 @@ void main() {
       ]),
       'Dans tes playlists · FR, MULTI',
     );
+  });
+
+  testWidgets('nothing overflows on a small phone with large text', (
+    tester,
+  ) async {
+    // A small phone (360 × 640 dp), the system text at 160 %.
+    tester.view.physicalSize = const Size(360 * 3, 640 * 3);
+    tester.view.devicePixelRatio = 3;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final overflows = <String>[];
+    var screen = 'À suivre';
+
+    // Fixed steps: a spinner never settles.
+    Future<void> settle() async {
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    follow();
+    store.cacheShow(_airing(), language: 'fr');
+    store.putInLibrary(
+      LibraryEntry(
+        kind: TmdbKind.tv,
+        tmdbId: 100,
+        status: LibraryStatus.following,
+        title: 'Severance',
+        addedAt: DateTime(2026, 12, 2),
+      ),
+    );
+    // Overflows are noted (with the screen), the other errors fail as usual;
+    // the handler is given back before any expect.
+    final onError = FlutterError.onError;
+    FlutterError.onError = (details) {
+      final text = details.exceptionAsString();
+      if (text.contains('overflowed')) {
+        final where = details.informationCollector?.call().take(2) ?? [];
+        overflows.add('[$screen] $text\n${where.join('\n')}');
+      } else {
+        onError?.call(details);
+      }
+    };
+    try {
+      await start(tester, settle: false);
+      await settle();
+      for (final tab in ['Calendrier', 'Bibliothèque', 'Rechercher']) {
+        screen = tab;
+        await tester.tap(find.text(tab).last);
+        await settle();
+      }
+      screen = 'Réglages';
+      await tester.tap(find.text('Réglages').last);
+      await settle();
+      await tester.drag(find.byType(Scrollable).last, const Offset(0, -2000));
+      await settle();
+      screen = 'Fiche série';
+      await tester.tap(find.text('Bibliothèque').last);
+      await settle();
+      await tester.tap(find.text('Breaking Bad').first);
+      await settle();
+      tester.state<NavigatorState>(find.byType(Navigator)).pop();
+      await settle();
+      screen = 'Statistiques';
+      await tester.tap(find.byTooltip('Statistiques'));
+      await settle();
+      // Nothing left running (the facts reading has no key here).
+      await tester.pumpWidget(const SizedBox());
+    } finally {
+      FlutterError.onError = onError;
+    }
+    expect(overflows, isEmpty, reason: overflows.join('\n\n'));
   });
 }

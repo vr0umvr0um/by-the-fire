@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:btf_ui/btf_ui.dart';
@@ -167,6 +168,58 @@ class InfoTag extends StatelessWidget {
           fontWeight: FontWeight.w600,
           color: Colors.white,
         ),
+      ),
+    );
+  }
+}
+
+/// A [header] above a [body] (a toggle, day arrows): the arrows reach it
+/// with « Up » from the body, but the focus coming from beside (« Right »
+/// from the categories, at the height of the header) goes on down into
+/// the body. Without it, the first category would always lead to the
+/// header instead of the content.
+class HeaderAbove extends StatefulWidget {
+  const HeaderAbove({super.key, required this.header, required this.body});
+
+  final Widget header;
+  final Widget body;
+
+  @override
+  State<HeaderAbove> createState() => _HeaderAboveState();
+}
+
+class _HeaderAboveState extends State<HeaderAbove> {
+  /// Whether the focus was already here before it reached the header.
+  bool _inside = false;
+
+  void _headerFocused(bool entered) {
+    final keys =
+        FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
+    if (!entered || _inside || !keys) return;
+    scheduleMicrotask(
+      () => FocusManager.instance.primaryFocus?.focusInDirection(
+        TraversalDirection.down,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      // Known only after the header heard of it (see _headerFocused).
+      onFocusChange: (inside) => scheduleMicrotask(() => _inside = inside),
+      child: Column(
+        children: [
+          Focus(
+            canRequestFocus: false,
+            skipTraversal: true,
+            onFocusChange: _headerFocused,
+            child: widget.header,
+          ),
+          Expanded(child: widget.body),
+        ],
       ),
     );
   }

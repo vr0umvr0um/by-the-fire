@@ -12,6 +12,7 @@ import '../data/guide.dart';
 import '../data/providers.dart';
 import '../platform/form_factor.dart';
 import 'fullscreen.dart';
+import 'player_gestures.dart';
 import 'live_screen.dart';
 import 'tracks_dialog.dart';
 
@@ -335,66 +336,74 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: _toggleOverlay,
-              onVerticalDragEnd: (d) {
-                final v = d.primaryVelocity ?? 0;
-                if (v.abs() > 300) _zap(v < 0 ? 1 : -1);
-              },
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Video(
-                    controller: _video,
-                    controls: NoVideoControls,
-                    fill: Colors.black,
-                  ),
-                  if (_digits.isNotEmpty)
-                    Positioned(
-                      top: 32,
-                      right: 40,
-                      child: Text(
-                        _digits,
-                        style: const TextStyle(
-                          fontSize: 56,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white,
-                          shadows: [Shadow(blurRadius: 8)],
+              // A quick slide up or down changes channel; on a phone, only
+              // in the middle (PlayerGestures: brightness on the left,
+              // volume on the right).
+              onVerticalDragEnd: mobile && !desktop
+                  ? null
+                  : (d) {
+                      final v = d.primaryVelocity ?? 0;
+                      if (v.abs() > 300) _zap(v < 0 ? 1 : -1);
+                    },
+              child: _touchGestures(
+                touch: mobile && !desktop,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Video(
+                      controller: _video,
+                      controls: NoVideoControls,
+                      fill: Colors.black,
+                    ),
+                    if (_digits.isNotEmpty)
+                      Positioned(
+                        top: 32,
+                        right: 40,
+                        child: Text(
+                          _digits,
+                          style: const TextStyle(
+                            fontSize: 56,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                            shadows: [Shadow(blurRadius: 8)],
+                          ),
+                        ),
+                      ),
+                    if (_status != null)
+                      Center(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 20,
+                            vertical: 12,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.black54,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(_status!),
+                        ),
+                      ),
+                    AnimatedOpacity(
+                      opacity: _overlay ? 1 : 0,
+                      duration: const Duration(milliseconds: 200),
+                      child: IgnorePointer(
+                        ignoring: !_overlay,
+                        child: _InfoOverlay(
+                          item: _item,
+                          number: _index + 1,
+                          total: widget.playlist.length,
+                          showButtons: mobile,
+                          onPrevious: () => _zap(-1),
+                          onNext: () => _zap(1),
+                          onTracks: _showTracks,
+                          onClose: () => Navigator.of(context).maybePop(),
+                          fullscreen: _fullscreen,
+                          onFullscreen: desktop ? _toggleFullscreen : null,
                         ),
                       ),
                     ),
-                  if (_status != null)
-                    Center(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 20,
-                          vertical: 12,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.black54,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(_status!),
-                      ),
-                    ),
-                  AnimatedOpacity(
-                    opacity: _overlay ? 1 : 0,
-                    duration: const Duration(milliseconds: 200),
-                    child: IgnorePointer(
-                      ignoring: !_overlay,
-                      child: _InfoOverlay(
-                        item: _item,
-                        number: _index + 1,
-                        total: widget.playlist.length,
-                        showButtons: mobile,
-                        onPrevious: () => _zap(-1),
-                        onNext: () => _zap(1),
-                        onTracks: _showTracks,
-                        onClose: () => Navigator.of(context).maybePop(),
-                        fullscreen: _fullscreen,
-                        onFullscreen: desktop ? _toggleFullscreen : null,
-                      ),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -402,6 +411,15 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
       ),
     );
   }
+
+  Widget _touchGestures({required bool touch, required Widget child}) => touch
+      ? PlayerGestures(
+          volume: () => _player.state.volume,
+          setVolume: _player.setVolume,
+          onZap: _zap,
+          child: child,
+        )
+      : child;
 }
 
 final _zapUp = {
