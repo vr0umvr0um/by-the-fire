@@ -35,6 +35,11 @@ class FakeGoogle {
       ..write(jsonEncode(value));
 
     if (path == '/device/code') {
+      // The one Drive scope Google allows to a sign-in by code.
+      expect(
+        Uri.splitQueryString(utf8.decode(body))['scope'],
+        'https://www.googleapis.com/auth/drive.file',
+      );
       json({
         'device_code': 'dev',
         'user_code': 'ABCD-EFGH',
@@ -65,7 +70,7 @@ class FakeGoogle {
       refusals++;
       json({'error': 'unauthorized'}, 401);
     } else if (path == '/drive/v3/files' && request.method == 'GET') {
-      expect(request.uri.queryParameters['spaces'], 'appDataFolder');
+      expect(request.uri.queryParameters['spaces'], 'drive');
       final name = RegExp("name = '([^']+)'")
           .firstMatch(request.uri.queryParameters['q']!)![1];
       json({
@@ -89,7 +94,8 @@ class FakeGoogle {
     } else if (path == '/upload/drive/v3/files' && request.method == 'POST') {
       final text = latin1.decode(body);
       final metadata = RegExp(r'\{[^}]*\}').firstMatch(text)![0]!;
-      expect(jsonDecode(metadata)['parents'], ['appDataFolder']);
+      // At the root of the Drive, not in the hidden folder.
+      expect(jsonDecode(metadata)['parents'], isNull);
       final start = text.indexOf('\r\n\r\n', text.indexOf('octet-stream')) + 4;
       final end = text.lastIndexOf('\r\n--');
       final id = 'file${_next++}';
@@ -224,7 +230,7 @@ void main() {
         const GoogleClient(id: 'id', secret: 'secret'),
         accountsBase: google.base,
       );
-      final drive = DriveAppData(
+      final drive = DriveSyncFile(
         () => auth.accessToken('refresh'),
         onRefused: auth.forget,
         base: google.base,
@@ -427,7 +433,7 @@ void main() {
       // The access token changed on Google's side: one refusal, then a new
       // token, without signing in again.
       google.validToken = 'access-2';
-      final drive = DriveAppData(
+      final drive = DriveSyncFile(
         () => auth.accessToken('refresh'),
         onRefused: auth.forget,
         base: google.base,

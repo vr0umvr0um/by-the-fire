@@ -30,7 +30,7 @@ class SyncEngine {
   SyncEngine(this.store, this.drive);
 
   final CatalogStore store;
-  final DriveAppData drive;
+  final DriveSyncFile drive;
 
   /// The file in the hidden folder, shared with By The Fire Tracker.
   static const fileName = 'by-the-fire-sync.json.gz';

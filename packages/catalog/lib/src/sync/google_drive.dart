@@ -46,8 +46,10 @@ class DeviceCode {
 }
 
 /// Google sign-in for limited-input devices and access tokens. Only the
-/// app's hidden Drive folder is asked for (`drive.appdata`): the app can
-/// read nothing else of the Drive.
+/// files the app created are asked for (`drive.file`): the app can read
+/// nothing else of the Drive. (`drive.appdata`, the hidden folder, is
+/// refused by Google to this kind of sign-in: « Invalid device flow
+/// scope ».)
 class GoogleAuth {
   GoogleAuth(
     this.client, {
@@ -55,7 +57,7 @@ class GoogleAuth {
     this.accountsBase = 'https://oauth2.googleapis.com',
   }) : _http = http ?? HttpClient();
 
-  static const scope = 'https://www.googleapis.com/auth/drive.appdata';
+  static const scope = 'https://www.googleapis.com/auth/drive.file';
 
   final GoogleClient client;
   final String accountsBase;
@@ -200,11 +202,12 @@ class GoogleAuth {
   void close() => _http.close(force: true);
 }
 
-/// The shared file, in the app's hidden Drive folder (`appDataFolder`):
-/// invisible in the Drive, shared by By The Fire TV and By The Fire
-/// Tracker (same Google Cloud project).
-class DriveAppData {
-  DriveAppData(
+/// The shared file, at the root of the Drive, created by the app: the
+/// only file it can see there. Shared by By The Fire TV and By The Fire
+/// Tracker (same Google Cloud client). Deleted, it is written again from
+/// the devices at their next synchronisation.
+class DriveSyncFile {
+  DriveSyncFile(
     this._token, {
     this.onRefused,
     HttpClient? http,
@@ -223,7 +226,7 @@ class DriveAppData {
   Future<String?> find(String name) async {
     final uri = Uri.parse('$base/drive/v3/files').replace(
       queryParameters: {
-        'spaces': 'appDataFolder',
+        'spaces': 'drive',
         'q': "name = '$name' and trashed = false",
         'fields': 'files(id)',
         'orderBy': 'modifiedTime desc',
@@ -251,7 +254,9 @@ class DriveAppData {
     const boundary = 'btf-sync-boundary';
     final metadata = jsonEncode({
       'name': name,
-      'parents': ['appDataFolder'],
+      'description':
+          'Synchronisation de By The Fire (TV et Suivi). Ne pas renommer ; '
+          'supprimé, il est recréé par les appareils.',
     });
     final body = <int>[
       ...utf8.encode(
