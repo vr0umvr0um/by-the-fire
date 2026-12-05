@@ -1,8 +1,12 @@
+import 'dart:convert';
+
 import 'package:btf_catalog/btf_catalog.dart';
 import 'package:btf_common/btf_common.dart';
 import 'package:btf_tracker/main.dart';
 import 'package:btf_tracker/src/calendar_screen.dart';
 import 'package:btf_tracker/src/notifications.dart';
+import 'package:btf_tracker/src/settings_screen.dart';
+import 'package:btf_tracker/src/transfer_tile.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -49,6 +53,21 @@ TmdbShow _show() => TmdbShow.fromJson({
   },
 });
 
+/// Files given and saved in memory.
+class _Files extends FileTransfer {
+  Map<String, List<int>> toPick = {};
+  final saved = <String, List<int>>{};
+
+  @override
+  Future<Map<String, List<int>>> pick() async => toPick;
+
+  @override
+  Future<bool> save(String name, List<int> bytes, String mimeType) async {
+    saved[name] = bytes;
+    return true;
+  }
+}
+
 String _date(DateTime d) =>
     '${d.year}-${d.month.toString().padLeft(2, '0')}-'
     '${d.day.toString().padLeft(2, '0')}';
@@ -82,8 +101,12 @@ TmdbShow _airing() {
 
 void main() {
   late CatalogStore store;
+  late _Files files;
 
-  setUp(() => store = CatalogStore.inMemory());
+  setUp(() {
+    store = CatalogStore.inMemory();
+    files = _Files();
+  });
   tearDown(() => store.close());
 
   Future<void> start(WidgetTester tester) async {
@@ -93,6 +116,7 @@ void main() {
           catalogStoreProvider.overrideWithValue(store),
           appSecretsProvider.overrideWithValue(_Secrets()),
           preferredLanguagesProvider.overrideWithValue(['fr']),
+          fileTransferProvider.overrideWithValue(files),
         ],
         child: const ByTheFireTrackerApp(),
       ),
@@ -299,10 +323,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Synchronisation'), findsOneWidget);
     expect(find.textContaining('Ta bibliothèque'), findsOneWidget);
-    expect(find.text('Aucune clé.'), findsOneWidget);
-    // Out from under the navigation bar.
-    await tester.drag(find.text('Synchronisation'), const Offset(0, -400));
+    await tester.scrollUntilVisible(
+      find.textContaining('ni approuvé ni certifié'),
+      200,
+      scrollable: find.descendant(
+        of: find.byType(SettingsScreen),
+        matching: find.byType(Scrollable),
+      ),
+    );
     await tester.pumpAndSettle();
+    expect(find.text('Aucune clé.'), findsOneWidget);
     await tester.tap(find.text('Ajouter une clé'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Enregistrer'));
@@ -425,6 +455,71 @@ void main() {
         now,
       ),
       hasLength(notifyMax),
+    );
+  });
+
+  testWidgets('import and export from the settings', (tester) async {
+    follow();
+    await start(tester);
+    await tester.tap(find.text('Réglages').last);
+    await tester.pumpAndSettle();
+    await tester.drag(find.text('Synchronisation'), const Offset(0, -300));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Exporter en JSON'));
+    await tester.pumpAndSettle();
+    expect(find.text('Export JSON enregistré.'), findsOneWidget);
+    final json = files.saved.entries.single;
+    expect(json.key, startsWith('by-the-fire-suivi-'));
+    expect(json.key, endsWith('.json'));
+
+    await tester.tap(find.text('Exporter en CSV'));
+    await tester.pumpAndSettle();
+    expect(files.saved.keys.last, endsWith('-csv.zip'));
+
+    // A Trakt history with one movie.
+    files.toPick = {
+      'history.json': utf8.encode(
+        jsonEncode([
+          {
+            'id': 1,
+            'watched_at': '2024-05-02T21:00:00.000Z',
+            'type': 'movie',
+            'movie': {
+              'title': 'Matrix',
+              'ids': {'tmdb': 603},
+            },
+          },
+        ]),
+      ),
+    };
+    await tester.tap(find.text('Importer…'));
+    await tester.pumpAndSettle();
+    expect(find.text('Importé : 1 visionnage.'), findsOneWidget);
+    expect(store.watchCount(const WatchTarget.movie(603)), 1);
+
+    // Our own export again: already there.
+    files.toPick = {'export.json': json.value};
+    await tester.tap(find.text('Importer…'));
+    await tester.pumpAndSettle();
+    expect(find.text('Rien de nouveau : tout était déjà là.'), findsOneWidget);
+
+    files.toPick = {'x.json': utf8.encode('[1]')};
+    await tester.tap(find.text('Importer…'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Rien d’importé : 1 élément'), findsOneWidget);
+  });
+
+  test('import summaries', () {
+    expect(
+      importSummary(
+        TrackerImportReport()
+          ..watchesAdded = 3
+          ..libraryAdded = 1
+          ..skipped = 2,
+      ),
+      'Importé : 3 visionnages et 1 œuvre dans la bibliothèque. '
+      '2 éléments sans identifiant TMDB laissés de côté.',
     );
   });
 }
