@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'data.dart';
+import 'playlist.dart';
 import 'poster.dart';
 import 'work_screen.dart';
 
@@ -123,7 +124,12 @@ class _UpNextTile extends ConsumerWidget {
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       leading: Poster(item.entry.poster, width: 44),
-      title: Text(item.entry.title),
+      title: Row(
+        children: [
+          Expanded(child: Text(item.entry.title)),
+          PlaylistMark(kind: TmdbKind.tv, id: item.entry.tmdbId),
+        ],
+      ),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 import 'src/data/providers.dart';
 import 'src/platform/form_factor.dart';
 import 'src/ui/home_screen.dart';
+import 'src/ui/watch_link.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -80,6 +81,8 @@ class ByTheFireTvApp extends StatelessWidget {
         child: child,
       ),
       home: const HomeScreen(),
+      // « Regarder » in the tracker app (Android link).
+      onGenerateRoute: watchLinkRoute,
     );
   }
 }

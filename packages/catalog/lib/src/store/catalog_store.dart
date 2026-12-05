@@ -25,7 +25,7 @@ class CatalogStore {
   /// categories come first until the user orders the list by hand.
   List<String> preferredLanguages = const [];
 
-  static const schemaVersion = 10;
+  static const schemaVersion = 11;
 
   static const _busyTimeoutMs = 10000;
 
@@ -79,6 +79,7 @@ class CatalogStore {
       if (version < 8) _createV8();
       if (version < 9) _createV9();
       if (version < 10) _createV10();
+      if (version < 11) _createV11();
       db.execute('PRAGMA user_version = $schemaVersion');
       db.execute('COMMIT');
     } catch (_) {
@@ -370,6 +371,21 @@ class CatalogStore {
         genres TEXT NOT NULL DEFAULT '[]',
         fetched_at INTEGER NOT NULL,
         PRIMARY KEY (kind, tmdb_id)
+      );
+    ''');
+  }
+
+  /// « Disponible dans ta playlist » of the sources this device does not
+  /// have, as the synchronisation brought it (see PlaylistAvailability).
+  void _createV11() {
+    db.execute('''
+      CREATE TABLE IF NOT EXISTS availability (
+        source_uid TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        tmdb_id INTEGER NOT NULL,
+        name TEXT NOT NULL,
+        languages TEXT NOT NULL DEFAULT '[]',
+        PRIMARY KEY (source_uid, kind, tmdb_id)
       );
     ''');
   }

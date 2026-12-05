@@ -9,7 +9,6 @@ import 'category_browser.dart';
 import 'edit_actions.dart';
 import 'focus_tile.dart';
 import 'guide_grid.dart';
-import 'language_label.dart';
 import 'player_screen.dart';
 
 /// Live TV: categories on the left, channels on the right (TV and desktop),

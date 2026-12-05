@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'data.dart';
+import 'playlist.dart';
 import 'poster.dart';
 import 'work_screen.dart';
 
@@ -194,6 +195,7 @@ class _EntryTile extends StatelessWidget {
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
     ),
+    trailing: PlaylistMark(kind: entry.kind, id: entry.tmdbId),
     onTap: () => _open(context, entry.kind, entry.tmdbId, entry.title),
   );
 }

@@ -6,6 +6,7 @@ import 'package:btf_tv/main.dart';
 import 'package:btf_tv/src/data/providers.dart';
 import 'package:btf_tv/src/platform/form_factor.dart';
 import 'package:btf_tv/src/ui/player_screen.dart';
+import 'package:btf_tv/src/ui/watch_link.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -274,6 +275,52 @@ void main() {
       expect(find.text('Dans mes favoris'), findsOneWidget);
       final source = store.sources().single;
       expect(store.favoriteWorkIds(source.id, ContentKind.movie), hasLength(1));
+    });
+
+    testWidgets('« Regarder » from the tracker opens the work', (tester) async {
+      final store = (await tester.runAsync(
+        () => _storeWithChannels(3, extra: movies),
+      ))!;
+      addTearDown(store.close);
+      final source = store.sources().single;
+      store.setManualMatch(
+        {
+          for (final i in store.items(source.id, ContentKind.movie))
+            if (i.title == 'Inception') i.groupKey,
+        },
+        const TmdbCandidate(
+          id: 27205,
+          title: 'Inception',
+          originalTitle: 'Inception',
+        ),
+      );
+      await tester.pumpWidget(_app(store, FormFactor.desktop));
+      await tester.pump();
+      final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+      // As Android gives it: the path and the query of the link.
+      navigator.pushNamed('/watch?kind=movie&tmdb=27205');
+      await tester.pumpAndSettle();
+      expect(find.text('2 versions'), findsOneWidget);
+      navigator.pop();
+      await tester.pumpAndSettle();
+
+      navigator.pushNamed('/watch?kind=movie&tmdb=238');
+      await tester.pumpAndSettle();
+      expect(find.textContaining('n’est pas dans « Test »'), findsOneWidget);
+      await tester.tap(find.text('Retour'));
+      await tester.pumpAndSettle();
+      expect(find.text('Retour'), findsNothing);
+    });
+
+    test('links of the tracker', () {
+      final link = WatchLink.parse('/watch?kind=tv&tmdb=1396&s=2&e=3')!;
+      expect(
+        (link.kind, link.tmdbId, link.season, link.episode),
+        (TmdbKind.tv, 1396, 2, 3),
+      );
+      expect(WatchLink.parse('/watch?kind=book&tmdb=1'), isNull);
+      expect(WatchLink.parse('/other?kind=tv&tmdb=1'), isNull);
+      expect(WatchLink.parse(null), isNull);
     });
 
     testWidgets('« Ajouter à ma liste », then « Suivie »', (tester) async {

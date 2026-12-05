@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'data.dart';
+import 'playlist.dart';
 import 'poster.dart';
 
 /// A series or a movie: its place in the library, its note, and for a
@@ -207,6 +208,14 @@ class _Series extends ConsumerWidget {
               : '${progress.watched}/${progress.total} épisodes vus'
                     '${show!.ended ? ' · série finie' : ''}',
         ),
+        PlaylistBar(
+          kind: TmdbKind.tv,
+          id: id,
+          episode: switch (progress?.next) {
+            final next? when next.airedBy(now) => next,
+            _ => null,
+          },
+        ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Wrap(
@@ -394,6 +403,7 @@ class _Movie extends ConsumerWidget {
               ? 'Vu le ${formatDay(last)}${times > 1 ? ' · $times fois' : ''}'
               : null,
         ),
+        PlaylistBar(kind: TmdbKind.movie, id: id),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Wrap(

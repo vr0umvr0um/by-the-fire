@@ -7,7 +7,6 @@ import '../data/providers.dart';
 import '../data/watch.dart';
 import 'edit_actions.dart';
 import 'focus_tile.dart';
-import 'language_label.dart';
 import 'live_screen.dart';
 import 'tmdb_correction.dart';
 import 'vod_player_screen.dart';
@@ -16,10 +15,13 @@ import 'works_screen.dart';
 /// Detail of a movie or a series: every version (language, quality), and
 /// for a series its seasons and episodes.
 class WorkScreen extends ConsumerStatefulWidget {
-  const WorkScreen({super.key, required this.item});
+  const WorkScreen({super.key, required this.item, this.initialSeason});
 
   /// Any version of the work.
   final CatalogItem item;
+
+  /// For a series: the season to show first (« Regarder » in the tracker).
+  final int? initialSeason;
 
   @override
   ConsumerState<WorkScreen> createState() => _WorkScreenState();
@@ -28,7 +30,7 @@ class WorkScreen extends ConsumerStatefulWidget {
 class _WorkScreenState extends ConsumerState<WorkScreen> {
   /// Selected version of an Xtream series.
   int _version = 0;
-  int? _season;
+  late int? _season = widget.initialSeason;
 
   CatalogItem get _item => widget.item;
 
@@ -693,12 +695,13 @@ class _XtreamSeries extends ConsumerWidget {
               null,
               (a, b) => a == null || b.updatedAt.isAfter(a.updatedAt) ? b : a,
             );
-        final shown =
-            season ??
-            seasons.firstWhere(
-              (s) => d.seasons[s]!.any((e) => e.id == lastWatched?.externalId),
-              orElse: () => seasons.first,
-            );
+        final shown = season != null && d.seasons.containsKey(season)
+            ? season!
+            : seasons.firstWhere(
+                (s) =>
+                    d.seasons[s]!.any((e) => e.id == lastWatched?.externalId),
+                orElse: () => seasons.first,
+              );
         // Titles and summaries in the user's language, from TMDB, when the
         // provider has them only in English.
         final tmdbId = current.tmdb?.id;
