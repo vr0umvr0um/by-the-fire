@@ -162,8 +162,11 @@ class GoogleAuth {
   ) async {
     final (status, json) = await _postRaw(path, form);
     if (status != 200) {
+      // Google's own words say what to fix (client type, consent screen).
+      final why = json['error_description'];
       throw GoogleException(
-        'Google refuse la connexion (${json['error'] ?? status}).',
+        'Google refuse la connexion (${json['error'] ?? status}'
+        '${why is String && why.isNotEmpty ? ' : $why' : ''}).',
       );
     }
     return json;

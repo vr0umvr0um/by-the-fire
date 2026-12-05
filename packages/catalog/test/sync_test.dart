@@ -382,6 +382,38 @@ void main() {
       expect(a.pendingSources().single.uid, uid);
     });
 
+    test('a refusal says why, in Google’s words', () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      server.listen((r) async {
+        r.response
+          ..statusCode = 400
+          ..headers.contentType = ContentType.json
+          ..write(
+            jsonEncode({
+              'error': 'invalid_scope',
+              'error_description': 'Invalid client type.',
+            }),
+          );
+        await r.response.close();
+      });
+      final auth = GoogleAuth(
+        const GoogleClient(id: 'id', secret: 'secret'),
+        accountsBase: 'http://127.0.0.1:${server.port}',
+      );
+      addTearDown(auth.close);
+      await expectLater(
+        auth.start(),
+        throwsA(
+          isA<GoogleException>().having(
+            (e) => e.message,
+            'message',
+            'Google refuse la connexion (invalid_scope : Invalid client type.).',
+          ),
+        ),
+      );
+    });
+
     test('sign in with a code, then tokens renew themselves', () async {
       final auth = GoogleAuth(
         const GoogleClient(id: 'id', secret: 'secret'),

@@ -1,4 +1,5 @@
-// Writes the app icons from the flame drawn in the apps (FlamePainter).
+// Writes the app icons from the ring drawn in the apps (TrackerPainter):
+// the same icon, without background, for both apps on Android and Windows.
 // Run from packages/ui after changing the drawing:
 //   flutter test tool/make_icons_test.dart
 import 'dart:io';
@@ -8,19 +9,16 @@ import 'dart:ui' as ui;
 import 'package:btf_ui/btf_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// The TV's flame on its night square; the tracker's ring, on nothing.
-Future<ui.Image> _image(int side, {bool tracker = false}) {
+/// The flame in its ring, on nothing (the icon chosen for both apps).
+Future<ui.Image> _image(int side) {
   final recorder = ui.PictureRecorder();
   final canvas = ui.Canvas(recorder);
-  final size = ui.Size.square(side.toDouble());
-  tracker
-      ? const TrackerPainter().paint(canvas, size)
-      : const FlamePainter(background: true).paint(canvas, size);
+  const TrackerPainter().paint(canvas, ui.Size.square(side.toDouble()));
   return recorder.endRecording().toImage(side, side);
 }
 
-Future<Uint8List> _png(int side, {bool tracker = false}) async {
-  final image = await _image(side, tracker: tracker);
+Future<Uint8List> _png(int side) async {
+  final image = await _image(side);
   final data = await image.toByteData(format: ui.ImageByteFormat.png);
   return data!.buffer.asUint8List();
 }
@@ -98,17 +96,15 @@ void main() {
         for (final MapEntry(key: density, value: side) in android.entries) {
           await File(
             '$app/android/app/src/main/res/mipmap-$density/ic_launcher.png',
-          ).writeAsBytes(await _png(side, tracker: app.endsWith('tracker')));
+          ).writeAsBytes(await _png(side));
         }
         final windows = Directory('$app/windows/runner/resources');
         if (windows.existsSync()) {
           await File('${windows.path}/app_icon.ico').writeAsBytes(ico);
         }
       }
-      await File('build/flame_512.png').create(recursive: true);
-      await File('build/flame_512.png').writeAsBytes(await _png(512));
-      await File('build/tracker_512.png')
-          .writeAsBytes(await _png(512, tracker: true));
+      await File('build/icon_512.png').create(recursive: true);
+      await File('build/icon_512.png').writeAsBytes(await _png(512));
     });
   });
 }
