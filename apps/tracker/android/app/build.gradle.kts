@@ -18,7 +18,8 @@ if (keystorePropertiesFile.exists()) {
 
 android {
     namespace = "app.bythefire.tracker"
-    compileSdk = flutter.compileSdkVersion
+    // flutter_local_notifications 23 compiles against Android 37.
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
