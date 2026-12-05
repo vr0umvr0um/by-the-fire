@@ -7,6 +7,15 @@ import 'tmdb_show.dart';
 
 enum TmdbKind { movie, tv }
 
+/// What the statistics need of a work.
+class TmdbFacts {
+  const TmdbFacts({this.runtime, this.genres = const []});
+
+  /// Minutes (of an episode, for a series).
+  final int? runtime;
+  final List<String> genres;
+}
+
 /// A search result or a detail, reduced to what the catalog keeps.
 class TmdbCandidate {
   const TmdbCandidate({
@@ -208,6 +217,32 @@ class TmdbClient {
       return TmdbCandidate.fromJson(kind, json);
     } on TmdbException catch (e) {
       if (e.statusCode == 404) return null;
+      rethrow;
+    }
+  }
+
+  /// Running time (of an episode, for a series) and genres; null when
+  /// TMDB does not know the work.
+  Future<TmdbFacts?> facts(TmdbKind kind, int id, {String? language}) async {
+    try {
+      final j = await _get('/${kind.name}/$id', {
+        'language': language ?? this.language,
+      });
+      final runtimes = j['episode_run_time'];
+      final runtime = kind == TmdbKind.movie
+          ? asInt(j['runtime'])
+          : runtimes is List && runtimes.isNotEmpty
+          ? asInt(runtimes.first)
+          : null;
+      return TmdbFacts(
+        runtime: runtime == null || runtime <= 0 ? null : runtime,
+        genres: [
+          for (final g in (j['genres'] as List? ?? const []))
+            if (g is Map) ?asString(g['name']),
+        ],
+      );
+    } on TmdbException catch (e) {
+      if (e.statusCode == 404) return const TmdbFacts();
       rethrow;
     }
   }

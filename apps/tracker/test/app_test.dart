@@ -6,6 +6,7 @@ import 'package:btf_tracker/main.dart';
 import 'package:btf_tracker/src/calendar_screen.dart';
 import 'package:btf_tracker/src/notifications.dart';
 import 'package:btf_tracker/src/settings_screen.dart';
+import 'package:btf_tracker/src/stats_screen.dart';
 import 'package:btf_tracker/src/transfer_tile.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -521,5 +522,41 @@ void main() {
       'Importé : 3 visionnages et 1 œuvre dans la bibliothèque. '
       '2 éléments sans identifiant TMDB laissés de côté.',
     );
+  });
+
+  testWidgets('statistics: empty, then counts and series', (tester) async {
+    await start(tester);
+    await tester.tap(find.byTooltip('Statistiques'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Rien de vu'), findsOneWidget);
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await tester.pumpAndSettle();
+
+    follow();
+    final show = _show();
+    store.markEpisodes(show, show.episodes.take(4), device: 'TV');
+    store.logWatch(const WatchTarget.movie(603), device: 'TV');
+    store.cacheFacts(
+      TmdbKind.movie,
+      603,
+      const TmdbFacts(runtime: 136, genres: ['Action']),
+    );
+    await tester.tap(find.byTooltip('Statistiques'));
+    await tester.pumpAndSettle();
+    expect(find.text('épisodes'), findsOneWidget);
+    expect(find.text('4'), findsOneWidget);
+    expect(find.text('films'), findsOneWidget);
+    // 4 episodes without a running time (40 min) and Matrix.
+    expect(find.text('${(4 * episodeGuess + 136) ~/ 60} h'), findsOneWidget);
+    expect(find.text('Heures par mois'), findsOneWidget);
+    expect(find.text('Action'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('4 épisodes'), 100);
+    expect(find.text('Breaking Bad'), findsOneWidget);
+  });
+
+  test('durations', () {
+    expect(formatDuration(45), '45 min');
+    expect(formatDuration(150), '2 h');
+    expect(formatDuration(123456), '2 057 h');
   });
 }

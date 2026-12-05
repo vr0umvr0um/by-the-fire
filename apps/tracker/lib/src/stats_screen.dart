@@ -1,0 +1,379 @@
+import 'dart:math';
+
+import 'package:btf_catalog/btf_catalog.dart';
+import 'package:btf_common/btf_common.dart';
+import 'package:btf_ui/btf_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'data.dart';
+
+/// Bumped when running times or genres arrive from TMDB.
+final factsRevisionProvider = NotifierProvider<CatalogRevision, int>(
+  CatalogRevision.new,
+);
+
+final statsProvider = Provider.autoDispose<TrackerStats>((ref) {
+  ref.watch(userDataRevisionProvider);
+  ref.watch(factsRevisionProvider);
+  return ref.watch(catalogStoreProvider).trackerStats();
+});
+
+/// Reading the running times and genres TMDB was never asked about:
+/// (done, total), null when there is nothing to read.
+final factsFetchProvider = NotifierProvider<FactsFetch, (int, int)?>(
+  FactsFetch.new,
+);
+
+class FactsFetch extends Notifier<(int, int)?> {
+  bool _running = false;
+
+  @override
+  (int, int)? build() => null;
+
+  /// Reads what is missing, four at a time; stops quietly offline or
+  /// without a key.
+  Future<void> run() async {
+    if (_running) return;
+    final store = ref.read(catalogStoreProvider);
+    final missing = store.missingFacts();
+    if (missing.isEmpty) return;
+    final key = await ref.read(tmdbKeyProvider.future);
+    if (key == null) return;
+    _running = true;
+    final client = TmdbClient(
+      key,
+      language: ref.read(tmdbLanguageProvider),
+      retries: 2,
+    );
+    var done = 0;
+    state = (0, missing.length);
+    try {
+      final queue = missing.toList();
+      Future<void> worker() async {
+        while (queue.isNotEmpty) {
+          final (kind, id) = queue.removeLast();
+          final facts = await client.facts(kind, id);
+          if (facts != null) store.cacheFacts(kind, id, facts);
+          done++;
+          if (!ref.mounted) return;
+          state = (done, missing.length);
+          if (done % 25 == 0) ref.read(factsRevisionProvider.notifier).bump();
+        }
+      }
+
+      await Future.wait([for (var i = 0; i < 4; i++) worker()]);
+    } on Object {
+      // Offline or refused: the estimates stay, the rest is read next time.
+    } finally {
+      client.close();
+      _running = false;
+      if (ref.mounted) {
+        state = null;
+        ref.read(factsRevisionProvider.notifier).bump();
+      }
+    }
+  }
+}
+
+/// « 1 234 h » or « 45 min ».
+String formatDuration(int minutes) {
+  if (minutes < 60) return '$minutes min';
+  return '${_thousands(minutes ~/ 60)} h';
+}
+
+String _thousands(int n) {
+  final s = n.toString();
+  final out = StringBuffer();
+  for (var i = 0; i < s.length; i++) {
+    if (i > 0 && (s.length - i) % 3 == 0) out.write(' ');
+    out.write(s[i]);
+  }
+  return out.toString();
+}
+
+const _monthsShort = [
+  'janv.',
+  'févr.',
+  'mars',
+  'avr.',
+  'mai',
+  'juin',
+  'juil.',
+  'août',
+  'sept.',
+  'oct.',
+  'nov.',
+  'déc.',
+];
+
+const _monthsLong = [
+  'janvier',
+  'février',
+  'mars',
+  'avril',
+  'mai',
+  'juin',
+  'juillet',
+  'août',
+  'septembre',
+  'octobre',
+  'novembre',
+  'décembre',
+];
+
+/// The statistics: totals, the last twelve months, genres, series.
+class StatsScreen extends ConsumerStatefulWidget {
+  const StatsScreen({super.key});
+
+  @override
+  ConsumerState<StatsScreen> createState() => _StatsScreenState();
+}
+
+class _StatsScreenState extends ConsumerState<StatsScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => ref.read(factsFetchProvider.notifier).run(),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = ref.watch(statsProvider);
+    final fetch = ref.watch(factsFetchProvider);
+    final text = Theme.of(context).textTheme;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Statistiques')),
+      body: s.isEmpty
+          ? const Center(
+              child: Padding(
+                padding: EdgeInsets.all(32),
+                child: Text(
+                  'Rien de vu pour l’instant : coche des épisodes ou des '
+                  'films, ou importe ton historique dans les Réglages.',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            )
+          : ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+              children: [
+                if (fetch case (final done, final total))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Durées et genres depuis TMDB : $done/$total'),
+                        const SizedBox(height: 4),
+                        LinearProgressIndicator(
+                          value: total == 0 ? null : done / total,
+                        ),
+                      ],
+                    ),
+                  ),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: [
+                    _Tile(
+                      formatDuration(s.minutes),
+                      s.knownShare < 0.95 ? 'regardées (environ)' : 'regardées',
+                    ),
+                    _Tile(_thousands(s.episodes), 'épisodes'),
+                    _Tile(_thousands(s.movies), 'films'),
+                    _Tile('${s.seriesFinished}', 'séries terminées'),
+                  ],
+                ),
+                const SizedBox(height: 28),
+                Text('Heures par mois', style: text.titleMedium),
+                const SizedBox(height: 4),
+                const Text(
+                  'Les douze derniers mois. Touche une barre pour le détail.',
+                  style: TextStyle(fontSize: 12, color: BtfColors.blush),
+                ),
+                const SizedBox(height: 12),
+                _MonthChart(s.months),
+                if (s.genres.isNotEmpty) ...[
+                  const SizedBox(height: 28),
+                  Text('Par genre', style: text.titleMedium),
+                  const SizedBox(height: 12),
+                  _GenreBars(s.genres.take(8).toList()),
+                ],
+                if (s.topSeries.isNotEmpty) ...[
+                  const SizedBox(height: 28),
+                  Text('Séries les plus regardées', style: text.titleMedium),
+                  const SizedBox(height: 4),
+                  for (final (title, n) in s.topSeries)
+                    ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(title),
+                      trailing: Text('$n épisodes'),
+                    ),
+                ],
+                const SizedBox(height: 16),
+                Text(
+                  '${s.seriesStarted} séries commencées, '
+                  '${s.seriesFollowing} en cours. Revisionnages compris. '
+                  'Sans durée TMDB, un épisode compte $episodeGuess min et '
+                  'un film $movieGuess min.',
+                  style: const TextStyle(fontSize: 12, color: BtfColors.blush),
+                ),
+              ],
+            ),
+    );
+  }
+}
+
+class _Tile extends StatelessWidget {
+  const _Tile(this.value, this.label);
+
+  final String value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 160,
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(
+      color: BtfColors.dusk,
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          value,
+          style: Theme.of(context).textTheme.headlineSmall
+              ?.copyWith(fontWeight: FontWeight.w600),
+        ),
+        Text(label),
+      ],
+    ),
+  );
+}
+
+/// One series, one hue: bars from a single baseline, thin, rounded at the
+/// top; the detail of a month in its tooltip.
+class _MonthChart extends StatelessWidget {
+  const _MonthChart(this.months);
+
+  final List<MonthStats> months;
+
+  @override
+  Widget build(BuildContext context) {
+    final most = months.map((m) => m.minutes).fold(0, max);
+    const height = 140.0;
+    return Column(
+      children: [
+        SizedBox(
+          height: height,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              for (final m in months)
+                Expanded(
+                  child: Tooltip(
+                    triggerMode: TooltipTriggerMode.tap,
+                    message:
+                        '${_monthsLong[m.month.month - 1]} ${m.month.year} : '
+                        '${formatDuration(m.minutes)}\n'
+                        '${m.episodes} épisodes, ${m.movies} films',
+                    child: Container(
+                      // The hit target is the whole column, not the bar.
+                      color: Colors.transparent,
+                      alignment: Alignment.bottomCenter,
+                      child: Container(
+                        width: 18,
+                        height: most == 0
+                            ? 0
+                            : max(
+                                m.minutes / most * height,
+                                m.minutes > 0 ? 2 : 0,
+                              ),
+                        decoration: const BoxDecoration(
+                          color: BtfColors.violet,
+                          borderRadius: BorderRadius.vertical(
+                            top: Radius.circular(4),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const Divider(height: 1, color: BtfColors.dusk),
+        const SizedBox(height: 4),
+        Row(
+          children: [
+            for (final (i, m) in months.indexed)
+              Expanded(
+                child: Text(
+                  i.isEven ? _monthsShort[m.month.month - 1] : '',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 11, color: BtfColors.blush),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// Magnitude by genre: horizontal bars, the value written beside.
+class _GenreBars extends StatelessWidget {
+  const _GenreBars(this.genres);
+
+  final List<(String, int)> genres;
+
+  @override
+  Widget build(BuildContext context) {
+    final most = genres.first.$2;
+    return Column(
+      children: [
+        for (final (name, minutes) in genres)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 5),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 110,
+                  child: Text(name, overflow: TextOverflow.ellipsis),
+                ),
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, c) => Align(
+                      alignment: Alignment.centerLeft,
+                      child: Container(
+                        height: 12,
+                        width: max(c.maxWidth * minutes / most, 2),
+                        decoration: const BoxDecoration(
+                          color: BtfColors.violet,
+                          borderRadius: BorderRadius.horizontal(
+                            right: Radius.circular(4),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                SizedBox(
+                  width: 64,
+                  child: Text(
+                    formatDuration(minutes),
+                    textAlign: TextAlign.right,
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
