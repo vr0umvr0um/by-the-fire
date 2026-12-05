@@ -132,25 +132,37 @@ class _Rail extends StatelessWidget {
                 child: FocusTile(
                   selected: i == selected,
                   onTap: () => onSelect(i),
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        i == selected ? chosen : icon,
-                        color: i == selected ? Colors.white : BtfColors.blush,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        label,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: i == selected
-                              ? FontWeight.w600
-                              : FontWeight.normal,
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 8,
+                    horizontal: 4,
+                  ),
+                  // Every entry the width of the menu: same squares, the
+                  // longest label (« Réglages ») inside its border too.
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          i == selected ? chosen : icon,
+                          color: i == selected ? Colors.white : BtfColors.blush,
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: 4),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            label,
+                            maxLines: 1,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: i == selected
+                                  ? FontWeight.w600
+                                  : FontWeight.normal,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),

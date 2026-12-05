@@ -6,6 +6,7 @@ import 'package:btf_tv/main.dart';
 import 'package:btf_tv/src/data/providers.dart';
 import 'package:btf_tv/src/platform/form_factor.dart';
 import 'package:btf_tv/src/data/source_transfer.dart';
+import 'package:btf_tv/src/ui/focus_tile.dart';
 import 'package:btf_tv/src/ui/player_screen.dart';
 import 'package:btf_tv/src/ui/source_transfer_screens.dart';
 import 'package:btf_tv/src/ui/watch_link.dart';
@@ -160,6 +161,24 @@ void main() {
     expect(find.text('Ajouter « Playlist du salon » ici'), findsOneWidget);
     expect(find.text('http://example.com:8080'), findsOneWidget);
     expect(find.text('Xtream Codes'), findsNothing); // The kind is known.
+  });
+
+  testWidgets('the side menu squares are all the same, labels inside', (
+    tester,
+  ) async {
+    final store = (await tester.runAsync(() => _storeWithChannels(2)))!;
+    addTearDown(store.close);
+    await tester.pumpWidget(_app(store, FormFactor.tv));
+    await tester.pump();
+    Rect tile(String label) => tester.getRect(
+      find.ancestor(of: find.text(label), matching: find.byType(FocusTile)),
+    );
+    final settings = tile('Réglages');
+    expect(tile('Direct').width, settings.width);
+    expect(tile('Films').width, settings.width);
+    final text = tester.getRect(find.text('Réglages'));
+    expect(text.left - settings.left, greaterThanOrEqualTo(4));
+    expect(settings.right - text.right, greaterThanOrEqualTo(4));
   });
 
   testWidgets('the arrows leave a text field of the source form', (
