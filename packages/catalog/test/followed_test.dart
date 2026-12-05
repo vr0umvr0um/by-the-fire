@@ -164,4 +164,67 @@ void main() {
     expect(works.single.next!.code, 'S01E02');
     expect(works.single.newEpisode, isFalse); // Not in the playlist.
   });
+
+  test('« disponible dans ta playlist » travels to the tracker', () async {
+    await import([
+      movie('Inception (2010)'),
+      '#EXTINF:-1 group-title="EN | MOVIES",Inception (2010)\n'
+          'http://x/movie/1/en.mkv',
+      episode('Breaking Bad S01E01'),
+      movie('Matrix (1999)'),
+    ]);
+    match(ContentKind.movie, {'Inception': 27205, 'Matrix': 603});
+    match(ContentKind.episode, {'Breaking Bad': 1396});
+    store.putInLibrary(entry(TmdbKind.movie, 27205, 'Inception', 1));
+    store.putInLibrary(
+      entry(TmdbKind.tv, 1396, 'Breaking Bad', 2, LibraryStatus.following),
+    );
+    store.putInLibrary(entry(TmdbKind.movie, 238, 'Le Parrain', 3));
+
+    // Only the library's works: not Matrix, not Le Parrain (absent).
+    final own = store.libraryAvailability(source);
+    expect(own.keys.toSet(), {(TmdbKind.movie, 27205), (TmdbKind.tv, 1396)});
+    expect(own[(TmdbKind.movie, 27205)], ['en', 'fr']);
+
+    // The phone has no source: it keeps the index as received.
+    final phone = CatalogStore.inMemory();
+    addTearDown(phone.close);
+    final elements = store.syncElements().values;
+    final index = {
+      for (final e in elements.entries)
+        if (e.key.startsWith('available:')) e.key: e.value,
+    };
+    expect(index, hasLength(2));
+    phone.applySync(elements);
+    final there = phone.availability();
+    expect(there[(TmdbKind.movie, 27205)]!.single.source, 'T');
+    expect(there[(TmdbKind.movie, 27205)]!.single.languages, ['en', 'fr']);
+    expect(there[(TmdbKind.tv, 1396)], isNotNull);
+    expect(there[(TmdbKind.movie, 238)], isNull);
+    // And passes it on unchanged.
+    expect({
+      for (final e in phone.syncElements().values.entries)
+        if (e.key.startsWith('available:')) e.key: e.value,
+    }, index);
+
+    // Gone from the playlist: the deletion reaches the phone.
+    phone.applySync({index.keys.first: null});
+    expect(phone.availability(), hasLength(1));
+
+    // « Regarder » finds the work in the source.
+    expect(
+      store.itemForTmdb(source, TmdbKind.movie, 27205)!.title,
+      'Inception',
+    );
+    expect(
+      store.itemForTmdb(source, TmdbKind.tv, 1396)!.kind,
+      ContentKind.episode,
+    );
+    expect(store.itemForTmdb(source, TmdbKind.tv, 27205), isNull);
+    expect(store.itemForTmdb(source, TmdbKind.movie, 238), isNull);
+
+    // On the TV itself, its own index wins over what comes back.
+    expect(store.applySync({index.keys.first: null}), 0);
+    expect(store.availability(), hasLength(2));
+  });
 }

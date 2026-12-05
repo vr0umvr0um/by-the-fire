@@ -5,6 +5,7 @@ import 'package:btf_common/btf_common.dart';
 import 'package:btf_tracker/main.dart';
 import 'package:btf_tracker/src/calendar_screen.dart';
 import 'package:btf_tracker/src/notifications.dart';
+import 'package:btf_tracker/src/playlist.dart';
 import 'package:btf_tracker/src/settings_screen.dart';
 import 'package:btf_tracker/src/stats_screen.dart';
 import 'package:btf_tracker/src/transfer_tile.dart';
@@ -103,8 +104,12 @@ TmdbShow _airing() {
 void main() {
   late CatalogStore store;
   late _Files files;
+  late List<Uri> opened;
+  var canOpen = true;
 
   setUp(() {
+    opened = [];
+    canOpen = true;
     store = CatalogStore.inMemory();
     files = _Files();
   });
@@ -118,6 +123,10 @@ void main() {
           appSecretsProvider.overrideWithValue(_Secrets()),
           preferredLanguagesProvider.overrideWithValue(['fr']),
           fileTransferProvider.overrideWithValue(files),
+          linkOpenerProvider.overrideWithValue((uri) async {
+            opened.add(uri);
+            return canOpen;
+          }),
         ],
         child: const ByTheFireTrackerApp(),
       ),
@@ -558,5 +567,48 @@ void main() {
     expect(formatDuration(45), '45 min');
     expect(formatDuration(150), '2 h');
     expect(formatDuration(123456), '2 057 h');
+  });
+
+  testWidgets('« Dans ta playlist » and « Regarder »', (tester) async {
+    follow();
+    // The index the TV shared by the synchronisation.
+    store.applySync({
+      'available:["src1","tv",1396]': '{"langs":["en","fr"],"name":"Maison"}',
+    });
+    await start(tester);
+    expect(
+      find.byTooltip('Dans ta playlist « Maison » · EN, FR'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Breaking Bad'));
+    await tester.pumpAndSettle();
+    expect(find.text('Dans ta playlist « Maison » · EN, FR'), findsOneWidget);
+    await tester.tap(find.text('Regarder S01E01'));
+    await tester.pumpAndSettle();
+    expect(
+      opened.single.toString(),
+      'bythefire://open/watch?kind=tv&tmdb=1396&s=1&e=1',
+    );
+
+    canOpen = false;
+    await tester.tap(find.text('Regarder S01E01'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('n’est pas installée'), findsOneWidget);
+  });
+
+  test('links and lines of the playlist', () {
+    expect(
+      watchUri(TmdbKind.movie, 603).toString(),
+      'bythefire://open/watch?kind=movie&tmdb=603',
+    );
+    expect(availabilityLine(null), isNull);
+    expect(
+      availabilityLine(const [
+        PlaylistVersion('A', ['fr']),
+        PlaylistVersion('B', ['fr', 'mul']),
+      ]),
+      'Dans tes playlists · FR, MULTI',
+    );
   });
 }

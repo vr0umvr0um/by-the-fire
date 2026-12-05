@@ -8,7 +8,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/providers.dart';
 import 'focus_tile.dart';
-import 'language_label.dart';
 import 'live_screen.dart';
 import 'player_screen.dart';
 import 'work_screen.dart';

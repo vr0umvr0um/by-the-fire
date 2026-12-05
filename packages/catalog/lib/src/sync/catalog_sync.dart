@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../model.dart';
 import '../store/catalog_store.dart';
+import '../tracking/availability.dart';
 import 'sync_merge.dart';
 
 /// A source of another device that is not on this one yet: its catalog,
@@ -151,6 +152,27 @@ extension CatalogSync on CatalogStore {
           'added': r['added_at'],
           'note': r['note'],
         },
+      );
+    }
+    // « Disponible dans ta playlist »: computed for this device's sources,
+    // passed on as received for the others.
+    for (final r in db.select('SELECT id, uid, name FROM sources')) {
+      for (final MapEntry(key: (kind, id), :value) in libraryAvailability(
+        r['id'] as int,
+      ).entries) {
+        put(
+          'available',
+          [r['uid'], kind.name, id],
+          {'name': r['name'], 'langs': value},
+        );
+      }
+    }
+    for (final r in db.select('SELECT * FROM availability')) {
+      if (uids.containsValue(r['source_uid'])) continue;
+      put(
+        'available',
+        [r['source_uid'], r['kind'], r['tmdb_id']],
+        {'name': r['name'], 'langs': jsonDecode(r['languages'] as String)},
       );
     }
     for (final r in db.select('SELECT * FROM settings')) {
@@ -378,6 +400,22 @@ extension CatalogSync on CatalogStore {
               v['added'],
               v['note'],
             ],
+          );
+        }
+      case 'available':
+        // A source of this device: its own index wins.
+        if (source(name[0]) != null) return false;
+        if (v == null) {
+          db.execute(
+            'DELETE FROM availability WHERE source_uid = ? AND kind = ? '
+            'AND tmdb_id = ?',
+            name,
+          );
+        } else {
+          db.execute(
+            'INSERT OR REPLACE INTO availability (source_uid, kind, '
+            'tmdb_id, name, languages) VALUES (?, ?, ?, ?, ?)',
+            [...name, v['name'], jsonEncode(v['langs'] ?? const [])],
           );
         }
       case 'setting':
