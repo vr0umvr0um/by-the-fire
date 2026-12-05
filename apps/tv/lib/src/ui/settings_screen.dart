@@ -9,6 +9,7 @@ import '../update/update_ui.dart';
 import 'add_source_screen.dart';
 import 'focus_tile.dart';
 import 'playlist_editor_screen.dart';
+import 'source_transfer_screens.dart';
 import 'tmdb_settings.dart';
 import 'watch_journal_screen.dart';
 
@@ -235,6 +236,17 @@ class _SourceCard extends ConsumerWidget {
                       .refresh(source.id);
                 },
               ),
+              // Step 9: to the TV or the PC, by its QR code.
+              if (ref.watch(formFactorProvider).isMobile)
+                IconButton(
+                  tooltip: 'Envoyer à un autre appareil',
+                  icon: const Icon(Icons.qr_code_scanner),
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => SendSourceScreen(source: source),
+                    ),
+                  ),
+                ),
               IconButton(
                 tooltip: 'Modifier',
                 icon: const Icon(Icons.edit_outlined),
