@@ -21,8 +21,9 @@ class SettingsScreen extends StatelessWidget {
       SyncSettingsTile(
         description:
             'Ta bibliothèque, tes épisodes vus et tes notes sur ton '
-            'téléphone et dans By The Fire TV, par un dossier caché de ton '
-            'Google Drive.',
+            'téléphone et dans By The Fire TV, par un fichier '
+            '« by-the-fire-sync.json.gz » dans ton Google Drive. L’app ne '
+            'voit que ce fichier.',
       ),
       Divider(height: 40),
       _NotifyTile(),

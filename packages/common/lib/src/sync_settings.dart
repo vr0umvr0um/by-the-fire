@@ -13,9 +13,9 @@ class SyncSettingsTile extends ConsumerWidget {
     super.key,
     this.description =
         'Tes favoris, ta progression, ton journal, tes groupes et tes '
-        'modifications de playlist sur tous tes appareils, par un dossier '
-        'caché de ton Google Drive. Tes identifiants ne sont jamais '
-        'envoyés.',
+        'modifications de playlist sur tous tes appareils, par un fichier '
+        '« by-the-fire-sync.json.gz » dans ton Google Drive (l’app ne voit '
+        'que ce fichier). Tes identifiants ne sont jamais envoyés.',
   });
 
   /// What travels, in this app's words.

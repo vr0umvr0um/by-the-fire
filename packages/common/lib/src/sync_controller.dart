@@ -158,7 +158,7 @@ class SyncController extends Notifier<SyncStatus> {
     _soon?.cancel();
     state = state.copyWith(running: true, error: () => null);
     final store = ref.read(catalogStoreProvider);
-    final drive = DriveAppData(
+    final drive = DriveSyncFile(
       () => _google.accessToken(refresh),
       onRefused: _google.forget,
     );
