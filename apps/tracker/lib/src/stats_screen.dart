@@ -58,7 +58,7 @@ class FactsFetch extends Notifier<(int, int)?> {
           done++;
           if (!ref.mounted) return;
           state = (done, missing.length);
-          if (done % 25 == 0) ref.read(factsRevisionProvider.notifier).bump();
+          if (done % 25 == 0) _bump();
         }
       }
 
@@ -70,9 +70,15 @@ class FactsFetch extends Notifier<(int, int)?> {
       _running = false;
       if (ref.mounted) {
         state = null;
-        ref.read(factsRevisionProvider.notifier).bump();
+        _bump();
       }
     }
+  }
+
+  /// New facts for the statistics, new posters for the library.
+  void _bump() {
+    ref.read(factsRevisionProvider.notifier).bump();
+    ref.read(userDataRevisionProvider.notifier).bump();
   }
 }
 

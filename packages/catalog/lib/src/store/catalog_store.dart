@@ -25,7 +25,7 @@ class CatalogStore {
   /// categories come first until the user orders the list by hand.
   List<String> preferredLanguages = const [];
 
-  static const schemaVersion = 11;
+  static const schemaVersion = 12;
 
   static const _busyTimeoutMs = 10000;
 
@@ -80,6 +80,7 @@ class CatalogStore {
       if (version < 9) _createV9();
       if (version < 10) _createV10();
       if (version < 11) _createV11();
+      if (version < 12) _createV12();
       db.execute('PRAGMA user_version = $schemaVersion');
       db.execute('COMMIT');
     } catch (_) {
@@ -388,6 +389,16 @@ class CatalogStore {
         PRIMARY KEY (source_uid, kind, tmdb_id)
       );
     ''');
+  }
+
+  /// The poster of a work, read with its facts: imported works (Trakt,
+  /// WeTrakr) and movies only in the journal had none. The facts kept
+  /// so far are read again, once, to get it.
+  void _createV12() {
+    final columns = db.select('PRAGMA table_info(tmdb_facts)');
+    if (columns.any((c) => c['name'] == 'poster')) return;
+    db.execute('ALTER TABLE tmdb_facts ADD COLUMN poster TEXT');
+    db.execute('DELETE FROM tmdb_facts');
   }
 
   /// SQL giving a random identity (32 hexadecimal digits).

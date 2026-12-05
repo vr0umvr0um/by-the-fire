@@ -162,6 +162,44 @@ void main() {
     expect(find.text('Xtream Codes'), findsNothing); // The kind is known.
   });
 
+  testWidgets('the arrows leave a text field of the source form', (
+    tester,
+  ) async {
+    final store = CatalogStore.inMemory();
+    addTearDown(store.close);
+    await tester.pumpWidget(_app(store, FormFactor.tv));
+    await tester.tap(find.text('Ajouter une source'));
+    await tester.pumpAndSettle();
+    EditableText field(String label) => tester.widget<EditableText>(
+      find.descendant(
+        of: find.widgetWithText(TextField, label),
+        matching: find.byType(EditableText),
+      ),
+    );
+    await tester.tap(find.widgetWithText(TextField, 'Nom (facultatif)'));
+    await tester.pump();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Nom (facultatif)'),
+      'Salon',
+    );
+    expect(field('Nom (facultatif)').focusNode.hasFocus, isTrue);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    const server = 'Serveur (ou lien M3U Xtream complet)';
+    expect(field(server).focusNode.hasFocus, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    expect(field('Identifiant').focusNode.hasFocus, isTrue);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pumpAndSettle();
+    expect(field('Nom (facultatif)').focusNode.hasFocus, isTrue);
+    expect(find.text('Salon'), findsOneWidget); // Nothing typed was lost.
+  });
+
   testWidgets('resting on a category with the arrows opens it', (tester) async {
     final store = (await tester.runAsync(
       () => _storeWithChannels(

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:btf_catalog/btf_catalog.dart';
 import 'package:btf_common/btf_common.dart';
 import 'package:btf_ui/btf_ui.dart';
@@ -6,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'data.dart';
 import 'notifications.dart';
+import 'stats_screen.dart';
 import 'transfer_tile.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -84,6 +87,8 @@ class _TmdbKeyTileState extends ConsumerState<_TmdbKeyTile> {
       await client.check();
       await ref.read(appSecretsProvider).saveTmdbKey(key);
       ref.invalidate(tmdbKeyProvider);
+      // The posters and running times missing so far, now.
+      unawaited(ref.read(factsFetchProvider.notifier).run());
     } on TmdbException catch (e) {
       error = e.isAuthError ? 'Clé refusée par TMDB.' : 'TMDB injoignable.';
     } finally {

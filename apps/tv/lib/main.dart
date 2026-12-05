@@ -78,7 +78,25 @@ class ByTheFireTvApp extends StatelessWidget {
             _navigator.currentState?.maybePop();
           }
         },
-        child: child,
+        // Up and down leave a text field for the field or button above or
+        // below: with a remote there is no other way out. Placed here, they
+        // come before Flutter's text shortcuts (which would keep the focus
+        // in a one-line field); left and right still move the cursor.
+        child: Shortcuts(
+          shortcuts: const {
+            SingleActivator(LogicalKeyboardKey.arrowUp): DirectionalFocusIntent(
+              TraversalDirection.up,
+              ignoreTextFields: false,
+            ),
+            SingleActivator(
+              LogicalKeyboardKey.arrowDown,
+            ): DirectionalFocusIntent(
+              TraversalDirection.down,
+              ignoreTextFields: false,
+            ),
+          },
+          child: child!,
+        ),
       ),
       home: const HomeScreen(),
       // « Regarder » in the tracker app (Android link).
