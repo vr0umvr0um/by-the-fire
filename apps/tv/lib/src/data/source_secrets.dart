@@ -1,28 +1,26 @@
 import 'dart:convert';
 
 import 'package:btf_catalog/btf_catalog.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:btf_common/btf_common.dart';
 
 /// Where the app keeps what must stay secret: Xtream logins and M3U links
 /// (an M3U link from an Xtream provider contains the password).
 ///
 /// Android: Keystore-backed storage. Windows: Credential Manager.
 /// Never written to the catalog database.
-class SourceSecrets {
-  SourceSecrets([FlutterSecureStorage? storage])
-    : _storage = storage ?? const FlutterSecureStorage();
-
-  final FlutterSecureStorage _storage;
+/// Also holds, through [AppSecrets], the TMDB key and the Google access.
+class SourceSecrets extends AppSecrets {
+  SourceSecrets([super.storage]);
 
   static String _key(int sourceId) => 'source.$sourceId';
 
   Future<void> saveXtream(int sourceId, XtreamCredentials credentials) =>
-      _storage.write(
+      storage.write(
         key: _key(sourceId),
         value: jsonEncode({'type': 'xtream', ...credentials.toJson()}),
       );
 
-  Future<void> saveM3u(int sourceId, String location) => _storage.write(
+  Future<void> saveM3u(int sourceId, String location) => storage.write(
     key: _key(sourceId),
     value: jsonEncode({'type': 'm3u', 'location': location}),
   );
@@ -43,8 +41,8 @@ class SourceSecrets {
   }
 
   Future<void> delete(int sourceId) async {
-    await _storage.delete(key: _key(sourceId));
-    await _storage.delete(key: _guideKey(sourceId));
+    await storage.delete(key: _key(sourceId));
+    await storage.delete(key: _guideKey(sourceId));
   }
 
   static String _guideKey(int sourceId) => 'guide.$sourceId';
@@ -52,7 +50,7 @@ class SourceSecrets {
   /// Where the full guide (XMLTV) of a source comes from. Kept here: a
   /// guide URL often holds the password.
   Future<GuideSettings> guide(int sourceId) async {
-    final raw = await _storage.read(key: _guideKey(sourceId));
+    final raw = await storage.read(key: _guideKey(sourceId));
     if (raw == null) return const GuideSettings();
     final json = (jsonDecode(raw) as Map).cast<String, Object?>();
     return GuideSettings(
@@ -61,33 +59,13 @@ class SourceSecrets {
     );
   }
 
-  Future<void> saveGuide(int sourceId, GuideSettings settings) =>
-      _storage.write(
-        key: _guideKey(sourceId),
-        value: jsonEncode({'url': settings.url, 'full': settings.full}),
-      );
-
-  static const _tmdbKey = 'tmdb.key';
-
-  /// TMDB API key or read access token saved in the settings.
-  Future<String?> tmdbKey() => _storage.read(key: _tmdbKey);
-
-  Future<void> saveTmdbKey(String? key) => key == null || key.isEmpty
-      ? _storage.delete(key: _tmdbKey)
-      : _storage.write(key: _tmdbKey, value: key);
-
-  static const _googleKey = 'google.refresh';
-
-  /// Google access for the synchronisation (step 7): never leaves the
-  /// device's secure storage.
-  Future<String?> googleRefreshToken() => _storage.read(key: _googleKey);
-
-  Future<void> saveGoogleRefreshToken(String? token) => token == null
-      ? _storage.delete(key: _googleKey)
-      : _storage.write(key: _googleKey, value: token);
+  Future<void> saveGuide(int sourceId, GuideSettings settings) => storage.write(
+    key: _guideKey(sourceId),
+    value: jsonEncode({'url': settings.url, 'full': settings.full}),
+  );
 
   Future<Map<String, Object?>?> _read(int sourceId) async {
-    final raw = await _storage.read(key: _key(sourceId));
+    final raw = await storage.read(key: _key(sourceId));
     return raw == null ? null : (jsonDecode(raw) as Map).cast();
   }
 }

@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:btf_catalog/btf_catalog.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'providers.dart';
+import 'app_providers.dart';
 
 /// The app's Google Cloud client, given at build time (GitHub secrets).
 /// Without it (local builds) the synchronisation is not offered.
@@ -94,7 +94,7 @@ class SyncController extends Notifier<SyncStatus> {
   GoogleAuth get _google => _auth ??= GoogleAuth(googleClient);
 
   Future<void> _restore() async {
-    _refresh = await ref.read(sourceSecretsProvider).googleRefreshToken();
+    _refresh = await ref.read(appSecretsProvider).googleRefreshToken();
     if (_refresh == null) return;
     state = state.copyWith(connected: true);
     _periodic = Timer.periodic(every, (_) => sync());
@@ -118,7 +118,7 @@ class SyncController extends Notifier<SyncStatus> {
       final token = await _google.finish(code, cancelled: cancel.future);
       if (token == null) return; // Cancelled.
       _refresh = token;
-      await ref.read(sourceSecretsProvider).saveGoogleRefreshToken(token);
+      await ref.read(appSecretsProvider).saveGoogleRefreshToken(token);
       state = state.copyWith(connected: true, code: () => null);
       _periodic?.cancel();
       _periodic = Timer.periodic(every, (_) => sync());
@@ -143,7 +143,7 @@ class SyncController extends Notifier<SyncStatus> {
     _periodic?.cancel();
     _refresh = null;
     _google.forget();
-    await ref.read(sourceSecretsProvider).saveGoogleRefreshToken(null);
+    await ref.read(appSecretsProvider).saveGoogleRefreshToken(null);
     ref.read(catalogStoreProvider).clearSyncBase();
     state = SyncStatus(available: true, pending: 0, last: null);
   }

@@ -12,6 +12,10 @@ dependencies:
     sdk: flutter
   material_ui: ^1.1.0
   btf_ui: any
+  btf_catalog: any
+  btf_common: any
+  flutter_riverpod: ^3.5.0
+  path_provider: ^2.1.6
 
 dev_dependencies:
   flutter_test:

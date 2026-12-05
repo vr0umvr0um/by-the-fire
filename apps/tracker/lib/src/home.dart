@@ -1,0 +1,77 @@
+import 'package:btf_common/btf_common.dart';
+import 'package:btf_ui/btf_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'library_screen.dart';
+import 'search_screen.dart';
+import 'settings_screen.dart';
+import 'up_next_screen.dart';
+
+/// The four places of the tracker, at the bottom of the screen.
+class TrackerHome extends ConsumerStatefulWidget {
+  const TrackerHome({super.key});
+
+  @override
+  ConsumerState<TrackerHome> createState() => _TrackerHomeState();
+}
+
+class _TrackerHomeState extends ConsumerState<TrackerHome> {
+  int _tab = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    // Starts the synchronisation (when connected).
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => ref.read(syncControllerProvider),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const titles = ['À suivre', 'Bibliothèque', 'Rechercher', 'Réglages'];
+    return Scaffold(
+      appBar: AppBar(
+        title: Row(
+          children: [
+            const FlameLogo(size: 28),
+            const SizedBox(width: 10),
+            Text(titles[_tab]),
+          ],
+        ),
+      ),
+      body: IndexedStack(
+        index: _tab,
+        children: const [
+          UpNextScreen(),
+          LibraryScreen(),
+          SearchScreen(),
+          SettingsScreen(),
+        ],
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _tab,
+        onDestinationSelected: (i) => setState(() => _tab = i),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.play_circle_outline),
+            selectedIcon: Icon(Icons.play_circle),
+            label: 'À suivre',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.video_library_outlined),
+            selectedIcon: Icon(Icons.video_library),
+            label: 'Bibliothèque',
+          ),
+          NavigationDestination(icon: Icon(Icons.search), label: 'Rechercher'),
+          NavigationDestination(
+            icon: Icon(Icons.settings_outlined),
+            selectedIcon: Icon(Icons.settings),
+            label: 'Réglages',
+          ),
+        ],
+      ),
+    );
+  }
+}

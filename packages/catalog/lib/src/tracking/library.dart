@@ -1,0 +1,298 @@
+import 'dart:convert';
+
+import '../store/catalog_store.dart';
+import '../tmdb/tmdb_client.dart';
+import '../tmdb/tmdb_show.dart';
+import 'watch_journal.dart';
+
+/// Where a work stands in the library.
+enum LibraryStatus {
+  /// « À voir »: a series or a movie to start one day.
+  watchlist,
+
+  /// A series being watched: its next episode is in « À suivre ».
+  following,
+
+  /// A series given up: kept, but out of « À suivre ».
+  stopped,
+}
+
+/// A work of the tracker's library, chosen from TMDB (whatever the
+/// playlists hold). Shared by every device.
+class LibraryEntry {
+  const LibraryEntry({
+    required this.kind,
+    required this.tmdbId,
+    required this.status,
+    required this.title,
+    required this.addedAt,
+    this.originalTitle,
+    this.year,
+    this.poster,
+    this.note,
+  });
+
+  final TmdbKind kind;
+  final int tmdbId;
+  final LibraryStatus status;
+  final String title;
+  final String? originalTitle;
+  final int? year;
+
+  /// TMDB poster path (`/abc.jpg`).
+  final String? poster;
+  final DateTime addedAt;
+
+  /// The user's own words about it.
+  final String? note;
+
+  String? get posterUrl =>
+      poster == null ? null : 'https://image.tmdb.org/t/p/w342$poster';
+
+  LibraryEntry copyWith({LibraryStatus? status, String? Function()? note}) =>
+      LibraryEntry(
+        kind: kind,
+        tmdbId: tmdbId,
+        status: status ?? this.status,
+        title: title,
+        originalTitle: originalTitle,
+        year: year,
+        poster: poster,
+        addedAt: addedAt,
+        note: note == null ? this.note : note(),
+      );
+}
+
+/// A movie the journal says was watched.
+class SeenMovie {
+  const SeenMovie({
+    required this.tmdbId,
+    required this.title,
+    required this.at,
+    required this.times,
+  });
+
+  final int tmdbId;
+  final String? title;
+
+  /// Last time it was watched.
+  final DateTime at;
+  final int times;
+}
+
+/// Where the user is in a series.
+class ShowProgress {
+  const ShowProgress({
+    required this.watched,
+    required this.aired,
+    required this.total,
+    required this.next,
+    required this.ended,
+  });
+
+  /// Episodes watched (specials left out).
+  final int watched;
+
+  /// Episodes already shown somewhere.
+  final int aired;
+
+  /// Episodes known, announced ones included.
+  final int total;
+
+  /// The episode after the last one watched, aired or not; null when none
+  /// is known yet.
+  final ShowEpisode? next;
+
+  /// The series will have no more episodes.
+  final bool ended;
+
+  /// The next episode can be watched now.
+  bool nextAvailable(DateTime now) => next?.airedBy(now) ?? false;
+
+  /// Everything was watched and no more is coming.
+  bool get finished => ended && next == null && watched > 0;
+}
+
+/// The tracker's library (step 8): « À voir », series followed, notes; and
+/// the TMDB descriptions of series kept for offline use.
+extension TrackerLibrary on CatalogStore {
+  List<LibraryEntry> library({TmdbKind? kind, LibraryStatus? status}) => [
+    for (final r in db.select(
+      'SELECT * FROM library WHERE (?1 IS NULL OR kind = ?1) '
+      'AND (?2 IS NULL OR status = ?2) ORDER BY added_at DESC',
+      [kind?.name, status?.name],
+    ))
+      _entry(r),
+  ];
+
+  LibraryEntry? libraryEntry(TmdbKind kind, int tmdbId) {
+    final rows = db.select(
+      'SELECT * FROM library WHERE kind = ? AND tmdb_id = ?',
+      [kind.name, tmdbId],
+    );
+    return rows.isEmpty ? null : _entry(rows.first);
+  }
+
+  /// Adds [entry], or replaces the one of the same work.
+  void putInLibrary(LibraryEntry entry) => db.execute(
+    'INSERT OR REPLACE INTO library (kind, tmdb_id, status, title, '
+    'original_title, year, poster, added_at, note) '
+    'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [
+      entry.kind.name,
+      entry.tmdbId,
+      entry.status.name,
+      entry.title,
+      entry.originalTitle,
+      entry.year,
+      entry.poster,
+      entry.addedAt.millisecondsSinceEpoch,
+      _blankToNull(entry.note),
+    ],
+  );
+
+  void removeFromLibrary(TmdbKind kind, int tmdbId) => db.execute(
+    'DELETE FROM library WHERE kind = ? AND tmdb_id = ?',
+    [kind.name, tmdbId],
+  );
+
+  /// Movies watched, most recent first.
+  List<SeenMovie> seenMovies() {
+    final last = <int, ({bool watched, DateTime at, String? title})>{};
+    final times = <int, int>{};
+    for (final r in db.select(
+      "SELECT tmdb_id, watched, at, title FROM watch_events "
+      "WHERE target LIKE 'movie:%' ORDER BY at, id",
+    )) {
+      final id = r['tmdb_id'] as int;
+      final watched = r['watched'] == 1;
+      if (watched) times[id] = (times[id] ?? 0) + 1;
+      last[id] = (
+        watched: watched,
+        at: DateTime.fromMillisecondsSinceEpoch(r['at'] as int),
+        title: (r['title'] as String?) ?? last[id]?.title,
+      );
+    }
+    return [
+      for (final MapEntry(:key, :value) in last.entries)
+        if (value.watched)
+          SeenMovie(
+            tmdbId: key,
+            title: value.title,
+            at: value.at,
+            times: times[key] ?? 1,
+          ),
+    ]..sort((a, b) => b.at.compareTo(a.at));
+  }
+
+  /// The series' description kept from TMDB, and when it was read.
+  ({TmdbShow show, DateTime fetchedAt})? cachedShow(int tmdbId) {
+    final rows = db.select(
+      'SELECT json, fetched_at FROM tmdb_shows WHERE tmdb_id = ?',
+      [tmdbId],
+    );
+    if (rows.isEmpty) return null;
+    return (
+      show: TmdbShow.fromJson(
+        (jsonDecode(rows.first['json'] as String) as Map).cast(),
+      ),
+      fetchedAt: DateTime.fromMillisecondsSinceEpoch(
+        rows.first['fetched_at'] as int,
+      ),
+    );
+  }
+
+  void cacheShow(TmdbShow show, {required String language, DateTime? at}) =>
+      db.execute(
+        'INSERT OR REPLACE INTO tmdb_shows (tmdb_id, language, json, '
+        'fetched_at) VALUES (?, ?, ?, ?)',
+        [
+          show.id,
+          language,
+          jsonEncode(show.toJson()),
+          (at ?? DateTime.now()).millisecondsSinceEpoch,
+        ],
+      );
+
+  /// Episodes of [showId] the journal says were watched.
+  Set<WatchTarget> watchedEpisodes(int showId) => {
+    for (final MapEntry(:key, :value) in watchStates(showId).entries)
+      if (value && key.isEpisode) key,
+  };
+
+  ShowProgress showProgress(TmdbShow show) {
+    final watched = watchedEpisodes(show.id);
+    final now = DateTime.now();
+    final episodes = show.episodes;
+    bool seen(ShowEpisode e) =>
+        watched.contains(WatchTarget.episode(show.id, e.season, e.number));
+    // The next one is after the furthest watched: an episode skipped
+    // before it is not brought back.
+    final last = episodes.lastIndexWhere(seen);
+    ShowEpisode? next;
+    for (var i = last + 1; i < episodes.length; i++) {
+      if (!seen(episodes[i])) {
+        next = episodes[i];
+        break;
+      }
+    }
+    return ShowProgress(
+      watched: episodes.where(seen).length,
+      aired: episodes.where((e) => e.airedBy(now)).length,
+      total: episodes.length,
+      next: next,
+      ended: show.ended,
+    );
+  }
+
+  /// Marks [episodes] of [show] watched (or not) in the journal, in one go.
+  void markEpisodes(
+    TmdbShow show,
+    Iterable<ShowEpisode> episodes, {
+    required String device,
+    bool watched = true,
+    DateTime? at,
+  }) {
+    final when = at ?? DateTime.now();
+    mergeWatchEvents([
+      for (final e in episodes)
+        newWatchEvent(
+          WatchTarget.episode(show.id, e.season, e.number),
+          device: device,
+          watched: watched,
+          title: '${show.title} · ${e.code}',
+          at: when,
+        ),
+    ]);
+  }
+
+  /// The episodes up to [last] (included) not yet watched: « tout
+  /// jusqu'ici ».
+  List<ShowEpisode> unwatchedUpTo(TmdbShow show, ShowEpisode last) {
+    final watched = watchedEpisodes(show.id);
+    final out = <ShowEpisode>[];
+    for (final e in show.episodes) {
+      if (!watched.contains(WatchTarget.episode(show.id, e.season, e.number))) {
+        out.add(e);
+      }
+      if (e.season == last.season && e.number == last.number) break;
+    }
+    return out;
+  }
+
+  LibraryEntry _entry(Map<String, Object?> r) => LibraryEntry(
+    kind: TmdbKind.values.byName(r['kind'] as String),
+    tmdbId: r['tmdb_id'] as int,
+    status:
+        LibraryStatus.values.asNameMap()[r['status']] ??
+        LibraryStatus.watchlist,
+    title: r['title'] as String,
+    originalTitle: r['original_title'] as String?,
+    year: r['year'] as int?,
+    poster: r['poster'] as String?,
+    addedAt: DateTime.fromMillisecondsSinceEpoch(r['added_at'] as int),
+    note: r['note'] as String?,
+  );
+}
+
+String? _blankToNull(String? s) => s == null || s.trim().isEmpty ? null : s;

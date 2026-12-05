@@ -1,8 +1,8 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:isolate';
 
 import 'package:btf_catalog/btf_catalog.dart';
+import 'package:btf_common/btf_common.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../platform/form_factor.dart';
@@ -11,53 +11,14 @@ import 'import_runner.dart';
 import 'source_secrets.dart';
 import 'tmdb_runner.dart';
 
+export 'package:btf_common/btf_common.dart';
+
 /// Set in `main` once the device is known.
 final formFactorProvider = Provider<FormFactor>(
   (ref) => throw UnimplementedError('formFactorProvider not overridden'),
 );
 
-/// Path of the catalog database, set in `main`. Null in tests: the catalog
-/// is then in memory and every query runs on the UI isolate.
-final dbPathProvider = Provider<String?>((ref) => null);
-
-/// UI-side connection to the catalog (reads, small writes). Imports use
-/// their own connection in a background isolate.
-final catalogStoreProvider = Provider<CatalogStore>((ref) {
-  final path = ref.watch(dbPathProvider);
-  final store = path == null
-      ? CatalogStore.inMemory()
-      : CatalogStore.open(path);
-  store.preferredLanguages = ref.read(preferredLanguagesProvider);
-  ref.onDispose(store.close);
-  return store;
-});
-
 final sourceSecretsProvider = Provider<SourceSecrets>((ref) => SourceSecrets());
-
-/// Bumped each time imported data changes: lists watching it reload.
-final catalogRevisionProvider = NotifierProvider<CatalogRevision, int>(
-  CatalogRevision.new,
-);
-
-class CatalogRevision extends Notifier<int> {
-  @override
-  int build() => 0;
-
-  void bump() => state++;
-}
-
-/// Bumped when favorites or playback progress change (cheaper than a
-/// catalog reload).
-final userDataRevisionProvider = NotifierProvider<CatalogRevision, int>(
-  CatalogRevision.new,
-);
-
-/// Languages shown first (versions, search). From the device language,
-/// French otherwise.
-final preferredLanguagesProvider = Provider<List<String>>((ref) {
-  final device = Platform.localeName.split(RegExp('[_-]')).first.toLowerCase();
-  return {if (device.length == 2) device, 'fr'}.toList();
-});
 
 /// Kind of the "Séries" tab: Xtream lists series, M3U lists episodes.
 ContentKind seriesKindOf(CatalogSource source) =>

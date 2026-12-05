@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../util/lenient.dart';
+import 'tmdb_show.dart';
 
 enum TmdbKind { movie, tv }
 
@@ -229,6 +230,36 @@ class TmdbClient {
       };
     } on TmdbException catch (e) {
       if (e.statusCode == 404) return const {};
+      rethrow;
+    }
+  }
+
+  /// A series with every season and its episodes (air dates included),
+  /// in [language] (else the client's). Null when TMDB does not know it.
+  Future<TmdbShow?> show(int id, {String? language}) async {
+    final lang = language ?? this.language;
+    try {
+      final json = {
+        ...await _get('/tv/$id', {'language': lang}),
+      };
+      final numbers = [
+        for (final s in (json['seasons'] as List? ?? const []))
+          if (s case {'season_number': final int n}) n,
+      ];
+      // TMDB appends at most 20 parts to one answer.
+      for (var i = 0; i < numbers.length; i += 20) {
+        final part = numbers.skip(i).take(20);
+        final seasons = await _get('/tv/$id', {
+          'language': lang,
+          'append_to_response': [for (final n in part) 'season/$n'].join(','),
+        });
+        for (final n in part) {
+          json['season/$n'] = seasons['season/$n'];
+        }
+      }
+      return TmdbShow.fromJson(json);
+    } on TmdbException catch (e) {
+      if (e.statusCode == 404) return null;
       rethrow;
     }
   }

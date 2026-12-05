@@ -245,13 +245,6 @@ class ChannelRow extends ConsumerWidget {
   }
 }
 
-/// `18:05`, local time.
-String formatClock(DateTime t) {
-  final l = t.toLocal();
-  return '${l.hour.toString().padLeft(2, '0')}:'
-      '${l.minute.toString().padLeft(2, '0')}';
-}
-
 /// Language and quality tags of an entry.
 Iterable<Widget> itemTags(CatalogItem item) sync* {
   for (final l in item.audio) {

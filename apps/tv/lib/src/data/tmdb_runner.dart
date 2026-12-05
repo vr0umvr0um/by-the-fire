@@ -3,10 +3,6 @@ import 'dart:isolate';
 
 import 'package:btf_catalog/btf_catalog.dart';
 
-/// Key built into release builds (GitHub secret `TMDB_API_KEY`), if any.
-/// A key saved in the settings takes precedence.
-const builtInTmdbKey = String.fromEnvironment('TMDB_API_KEY');
-
 sealed class TmdbEvent {
   const TmdbEvent();
 }

@@ -25,7 +25,7 @@ class CatalogStore {
   /// categories come first until the user orders the list by hand.
   List<String> preferredLanguages = const [];
 
-  static const schemaVersion = 7;
+  static const schemaVersion = 8;
 
   static const _busyTimeoutMs = 10000;
 
@@ -76,6 +76,7 @@ class CatalogStore {
       if (version < 5) _createV5();
       if (version < 6) _createV6();
       if (version < 7) _createV7();
+      if (version < 8) _createV8();
       db.execute('PRAGMA user_version = $schemaVersion');
       db.execute('COMMIT');
     } catch (_) {
@@ -309,6 +310,32 @@ class CatalogStore {
         key TEXT PRIMARY KEY,
         value TEXT,
         at INTEGER NOT NULL
+      );
+    ''');
+  }
+
+  /// The tracker's library (step 8): works followed or to watch, chosen
+  /// from TMDB whatever the playlists; and the TMDB descriptions of series
+  /// (seasons, episodes, air dates), kept to work offline.
+  void _createV8() {
+    db.execute('''
+      CREATE TABLE IF NOT EXISTS library (
+        kind TEXT NOT NULL,
+        tmdb_id INTEGER NOT NULL,
+        status TEXT NOT NULL,
+        title TEXT NOT NULL,
+        original_title TEXT,
+        year INTEGER,
+        poster TEXT,
+        added_at INTEGER NOT NULL,
+        note TEXT,
+        PRIMARY KEY (kind, tmdb_id)
+      );
+      CREATE TABLE IF NOT EXISTS tmdb_shows (
+        tmdb_id INTEGER PRIMARY KEY,
+        language TEXT NOT NULL,
+        json TEXT NOT NULL,
+        fetched_at INTEGER NOT NULL
       );
     ''');
   }

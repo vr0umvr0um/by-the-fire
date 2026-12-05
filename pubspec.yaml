@@ -9,3 +9,4 @@ workspace:
   - apps/tracker
   - packages/ui
   - packages/catalog
+  - packages/common
