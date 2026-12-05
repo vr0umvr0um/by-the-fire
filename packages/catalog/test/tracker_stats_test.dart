@@ -101,6 +101,52 @@ void main() {
     expect(s.topSeries, [('Mini', 3)]);
   });
 
+  test('imported works get their poster from the facts', () {
+    // As a WeTrakr import leaves them: no poster.
+    store.putInLibrary(
+      LibraryEntry(
+        kind: TmdbKind.movie,
+        tmdbId: 680,
+        status: LibraryStatus.watchlist,
+        title: 'Pulp Fiction',
+        addedAt: DateTime(2026),
+      ),
+    );
+    store.putInLibrary(
+      LibraryEntry(
+        kind: TmdbKind.tv,
+        tmdbId: 1,
+        status: LibraryStatus.following,
+        title: 'Mini',
+        poster: '/own.jpg',
+        addedAt: DateTime(2026),
+      ),
+    );
+    // A movie only in the journal.
+    watch(const WatchTarget.movie(603), DateTime(2026, 12, 1));
+    expect(store.missingFacts().toSet(), {
+      (TmdbKind.movie, 680),
+      (TmdbKind.tv, 1),
+      (TmdbKind.movie, 603),
+    });
+    expect(store.posterOf(TmdbKind.movie, 603), isNull);
+
+    store.cacheFacts(TmdbKind.movie, 680, const TmdbFacts(poster: '/pulp.jpg'));
+    store.cacheFacts(TmdbKind.tv, 1, const TmdbFacts(poster: '/tmdb.jpg'));
+    store.cacheFacts(
+      TmdbKind.movie,
+      603,
+      const TmdbFacts(poster: '/matrix.jpg'),
+    );
+    expect(store.missingFacts(), isEmpty);
+    expect(store.libraryEntry(TmdbKind.movie, 680)!.poster, '/pulp.jpg');
+    // A poster already there stays.
+    expect(store.libraryEntry(TmdbKind.tv, 1)!.poster, '/own.jpg');
+    expect(store.posterOf(TmdbKind.tv, 1), '/own.jpg');
+    expect(store.posterOf(TmdbKind.movie, 603), '/matrix.jpg');
+    expect(store.cachedFacts(TmdbKind.movie, 603)!.poster, '/matrix.jpg');
+  });
+
   test('no journal, no statistics', () {
     final s = store.trackerStats();
     expect(s.isEmpty, isTrue);
@@ -118,6 +164,7 @@ void main() {
               'genres': [
                 {'id': 28, 'name': 'Action'},
               ],
+              'poster_path': '/matrix.jpg',
             }
           : path.endsWith('/tv/1')
           ? {
@@ -141,8 +188,10 @@ void main() {
     final movie = (await client.facts(TmdbKind.movie, 603))!;
     expect(movie.runtime, 136);
     expect(movie.genres, ['Action']);
+    expect(movie.poster, '/matrix.jpg');
     final tv = (await client.facts(TmdbKind.tv, 1))!;
     expect(tv.runtime, 45);
+    expect(tv.poster, isNull);
     expect(tv.genres, ['Drame']);
     final unknown = (await client.facts(TmdbKind.movie, 9))!;
     expect(unknown.runtime, isNull);

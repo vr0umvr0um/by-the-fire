@@ -25,11 +25,13 @@ class _TrackerHomeState extends ConsumerState<TrackerHome> {
   @override
   void initState() {
     super.initState();
-    // Starts the synchronisation (when connected) and the release
-    // notifications (Android).
+    // Starts the synchronisation (when connected), the release
+    // notifications (Android), and reads from TMDB the posters and running
+    // times of works that came without (imports, other devices).
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(syncControllerProvider);
       ref.read(notificationSchedulerProvider);
+      ref.read(factsFetchProvider.notifier).run();
     });
   }
 

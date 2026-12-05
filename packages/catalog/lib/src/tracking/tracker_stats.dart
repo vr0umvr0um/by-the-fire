@@ -59,7 +59,8 @@ extension TrackerStatistics on CatalogStore {
   /// What TMDB said of a work, kept; null when never asked.
   TmdbFacts? cachedFacts(TmdbKind kind, int id) {
     final rows = db.select(
-      'SELECT runtime, genres FROM tmdb_facts WHERE kind = ? AND tmdb_id = ?',
+      'SELECT runtime, genres, poster FROM tmdb_facts '
+      'WHERE kind = ? AND tmdb_id = ?',
       [kind.name, id],
     );
     if (rows.isEmpty) return null;
@@ -67,29 +68,58 @@ extension TrackerStatistics on CatalogStore {
       runtime: rows.first['runtime'] as int?,
       genres: (jsonDecode(rows.first['genres'] as String) as List)
           .cast<String>(),
+      poster: rows.first['poster'] as String?,
     );
   }
 
-  void cacheFacts(TmdbKind kind, int id, TmdbFacts facts, {DateTime? at}) =>
+  /// Keeps [facts]; their poster also goes to the library entry of the
+  /// work when it has none (and so to the other devices).
+  void cacheFacts(TmdbKind kind, int id, TmdbFacts facts, {DateTime? at}) {
+    db.execute(
+      'INSERT OR REPLACE INTO tmdb_facts (kind, tmdb_id, runtime, genres, '
+      'poster, fetched_at) VALUES (?, ?, ?, ?, ?, ?)',
+      [
+        kind.name,
+        id,
+        facts.runtime,
+        jsonEncode(facts.genres),
+        facts.poster,
+        (at ?? DateTime.now()).millisecondsSinceEpoch,
+      ],
+    );
+    if (facts.poster != null) {
       db.execute(
-        'INSERT OR REPLACE INTO tmdb_facts (kind, tmdb_id, runtime, genres, '
-        'fetched_at) VALUES (?, ?, ?, ?, ?)',
-        [
-          kind.name,
-          id,
-          facts.runtime,
-          jsonEncode(facts.genres),
-          (at ?? DateTime.now()).millisecondsSinceEpoch,
-        ],
+        'UPDATE library SET poster = ? '
+        'WHERE kind = ? AND tmdb_id = ? AND poster IS NULL',
+        [facts.poster, kind.name, id],
       );
+    }
+  }
 
-  /// The works watched that TMDB was never asked about.
+  /// The poster of a work: its library entry's, else the one read with its
+  /// facts (a movie only in the journal); null when unknown.
+  String? posterOf(TmdbKind kind, int id) {
+    final rows = db.select(
+      'SELECT poster FROM library WHERE kind = ?1 AND tmdb_id = ?2 '
+      'AND poster IS NOT NULL '
+      'UNION ALL SELECT poster FROM tmdb_facts WHERE kind = ?1 '
+      'AND tmdb_id = ?2 AND poster IS NOT NULL LIMIT 1',
+      [kind.name, id],
+    );
+    return rows.isEmpty ? null : rows.first['poster'] as String?;
+  }
+
+  /// The works watched or in the library that TMDB was never asked about.
   List<(TmdbKind, int)> missingFacts() {
     final known = {
       for (final r in db.select('SELECT kind, tmdb_id FROM tmdb_facts'))
         (TmdbKind.values.byName(r['kind'] as String), r['tmdb_id'] as int),
     };
     final out = <(TmdbKind, int)>{};
+    for (final e in library()) {
+      final w = (e.kind, e.tmdbId);
+      if (!known.contains(w)) out.add(w);
+    }
     for (final e in _views()) {
       final w = (
         e.target.isEpisode ? TmdbKind.tv : TmdbKind.movie,

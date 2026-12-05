@@ -7,13 +7,16 @@ import 'tmdb_show.dart';
 
 enum TmdbKind { movie, tv }
 
-/// What the statistics need of a work.
+/// What the statistics need of a work, and its poster.
 class TmdbFacts {
-  const TmdbFacts({this.runtime, this.genres = const []});
+  const TmdbFacts({this.runtime, this.genres = const [], this.poster});
 
   /// Minutes (of an episode, for a series).
   final int? runtime;
   final List<String> genres;
+
+  /// TMDB poster path (`/abc.jpg`).
+  final String? poster;
 }
 
 /// A search result or a detail, reduced to what the catalog keeps.
@@ -240,6 +243,7 @@ class TmdbClient {
           for (final g in (j['genres'] as List? ?? const []))
             if (g is Map) ?asString(g['name']),
         ],
+        poster: asString(j['poster_path']),
       );
     } on TmdbException catch (e) {
       if (e.statusCode == 404) return const TmdbFacts();

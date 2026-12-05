@@ -92,14 +92,9 @@ class LibraryScreen extends ConsumerWidget {
                       for (final m in seen)
                         ListTile(
                           leading: Poster(
-                            library
-                                .where(
-                                  (e) =>
-                                      e.kind == TmdbKind.movie &&
-                                      e.tmdbId == m.tmdbId,
-                                )
-                                .firstOrNull
-                                ?.poster,
+                            ref
+                                .read(catalogStoreProvider)
+                                .posterOf(TmdbKind.movie, m.tmdbId),
                             width: 40,
                           ),
                           title: Text(m.title ?? 'Film ${m.tmdbId}'),
