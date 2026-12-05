@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'data.dart';
+import 'notifications.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -20,8 +21,27 @@ class SettingsScreen extends StatelessWidget {
             'Google Drive.',
       ),
       Divider(height: 40),
+      _NotifyTile(),
+      Divider(height: 40),
       _TmdbKeyTile(),
     ],
+  );
+}
+
+/// The release notifications (this device only).
+class _NotifyTile extends ConsumerWidget {
+  const _NotifyTile();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => SwitchListTile(
+    contentPadding: EdgeInsets.zero,
+    title: const Text('Notifications de sortie'),
+    subtitle: const Text(
+      'Un rappel à 9 h le jour où sort un épisode d’une série que tu '
+      'regardes. Sur ce téléphone seulement.',
+    ),
+    value: ref.watch(notifyEnabledProvider),
+    onChanged: (on) => ref.read(notifyEnabledProvider.notifier).set(on),
   );
 }
 

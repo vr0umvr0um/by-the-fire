@@ -3,12 +3,14 @@ import 'package:btf_ui/btf_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'calendar_screen.dart';
 import 'library_screen.dart';
+import 'notifications.dart';
 import 'search_screen.dart';
 import 'settings_screen.dart';
 import 'up_next_screen.dart';
 
-/// The four places of the tracker, at the bottom of the screen.
+/// The five places of the tracker, at the bottom of the screen.
 class TrackerHome extends ConsumerStatefulWidget {
   const TrackerHome({super.key});
 
@@ -22,15 +24,23 @@ class _TrackerHomeState extends ConsumerState<TrackerHome> {
   @override
   void initState() {
     super.initState();
-    // Starts the synchronisation (when connected).
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => ref.read(syncControllerProvider),
-    );
+    // Starts the synchronisation (when connected) and the release
+    // notifications (Android).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(syncControllerProvider);
+      ref.read(notificationSchedulerProvider);
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    const titles = ['À suivre', 'Bibliothèque', 'Rechercher', 'Réglages'];
+    const titles = [
+      'À suivre',
+      'Calendrier',
+      'Bibliothèque',
+      'Rechercher',
+      'Réglages',
+    ];
     return Scaffold(
       appBar: AppBar(
         title: Row(
@@ -45,6 +55,7 @@ class _TrackerHomeState extends ConsumerState<TrackerHome> {
         index: _tab,
         children: const [
           UpNextScreen(),
+          CalendarScreen(),
           LibraryScreen(),
           SearchScreen(),
           SettingsScreen(),
@@ -58,6 +69,11 @@ class _TrackerHomeState extends ConsumerState<TrackerHome> {
             icon: Icon(Icons.play_circle_outline),
             selectedIcon: Icon(Icons.play_circle),
             label: 'À suivre',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.calendar_month_outlined),
+            selectedIcon: Icon(Icons.calendar_month),
+            label: 'Calendrier',
           ),
           NavigationDestination(
             icon: Icon(Icons.video_library_outlined),

@@ -113,6 +113,23 @@ class ShowProgress {
   bool get finished => ended && next == null && watched > 0;
 }
 
+/// An episode of a followed series on a given day: the calendar.
+class CalendarEpisode {
+  const CalendarEpisode(
+    this.entry,
+    this.show,
+    this.episode, {
+    this.watched = false,
+  });
+
+  final LibraryEntry entry;
+  final TmdbShow show;
+  final ShowEpisode episode;
+  final bool watched;
+
+  DateTime get day => episode.airDate!;
+}
+
 /// The tracker's library (step 8): « À voir », series followed, notes; and
 /// the TMDB descriptions of series kept for offline use.
 extension TrackerLibrary on CatalogStore {
@@ -278,6 +295,40 @@ extension TrackerLibrary on CatalogStore {
       if (e.season == last.season && e.number == last.number) break;
     }
     return out;
+  }
+
+  /// Episodes of the series followed airing from [from] to [to] (days,
+  /// both included), by date, from the kept TMDB descriptions.
+  List<CalendarEpisode> calendar(DateTime from, DateTime to) {
+    final first = DateTime(from.year, from.month, from.day);
+    final last = DateTime(to.year, to.month, to.day);
+    final out = <CalendarEpisode>[];
+    for (final entry in library(
+      kind: TmdbKind.tv,
+      status: LibraryStatus.following,
+    )) {
+      final show = cachedShow(entry.tmdbId)?.show;
+      if (show == null) continue;
+      final watched = watchedEpisodes(show.id);
+      for (final e in show.episodes) {
+        final d = e.airDate;
+        if (d == null || d.isBefore(first) || d.isAfter(last)) continue;
+        out.add(
+          CalendarEpisode(
+            entry,
+            show,
+            e,
+            watched: watched.contains(
+              WatchTarget.episode(show.id, e.season, e.number),
+            ),
+          ),
+        );
+      }
+    }
+    return out..sort((a, b) {
+      final d = a.day.compareTo(b.day);
+      return d != 0 ? d : a.entry.title.compareTo(b.entry.title);
+    });
   }
 
   LibraryEntry _entry(Map<String, Object?> r) => LibraryEntry(

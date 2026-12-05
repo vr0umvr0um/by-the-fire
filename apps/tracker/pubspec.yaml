@@ -16,6 +16,8 @@ dependencies:
   btf_common: any
   flutter_riverpod: ^3.5.0
   path_provider: ^2.1.6
+  flutter_local_notifications: ^23.0.4
+  timezone: ^0.11.2
 
 dev_dependencies:
   flutter_test:
