@@ -1,0 +1,150 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:btf_catalog/btf_catalog.dart';
+import 'package:test/test.dart';
+
+/// An ended series of three episodes: 50 minutes, except the last.
+TmdbShow _show() => TmdbShow.fromJson({
+  'id': 1,
+  'name': 'Mini',
+  'first_air_date': '2025-01-01',
+  'status': 'Ended',
+  'seasons': [
+    {'season_number': 1},
+  ],
+  'season/1': {
+    'season_number': 1,
+    'episodes': [
+      for (final n in [1, 2, 3])
+        {
+          'episode_number': n,
+          'air_date': '2025-01-0$n',
+          if (n < 3) 'runtime': 50,
+        },
+    ],
+  },
+});
+
+void main() {
+  late CatalogStore store;
+
+  setUp(() => store = CatalogStore.inMemory());
+  tearDown(() => store.close());
+
+  void watch(WatchTarget t, DateTime at, {bool watched = true}) =>
+      store.logWatch(
+        t,
+        device: 'TV',
+        at: at,
+        watched: watched,
+        title: t.isEpisode ? 'Mini · S01E0${t.episode}' : null,
+      );
+
+  test('statistics: counts, time, months, genres, series', () {
+    final now = DateTime(2026, 12, 5);
+    store.cacheShow(_show(), language: 'fr');
+    store.putInLibrary(
+      LibraryEntry(
+        kind: TmdbKind.tv,
+        tmdbId: 1,
+        status: LibraryStatus.following,
+        title: 'Mini',
+        addedAt: DateTime(2026),
+      ),
+    );
+    for (final n in [1, 2, 3]) {
+      watch(WatchTarget.episode(1, 1, n), DateTime(2026, 11, n));
+    }
+    // A movie watched twice, a third time taken back.
+    watch(const WatchTarget.movie(603), DateTime(2026, 12, 1));
+    watch(const WatchTarget.movie(603), DateTime(2026, 12, 2));
+    watch(const WatchTarget.movie(603), DateTime(2026, 12, 3));
+    watch(const WatchTarget.movie(603), DateTime(2026, 12, 4), watched: false);
+    // Another movie long ago, TMDB never asked.
+    watch(const WatchTarget.movie(238), DateTime(2001, 1, 1));
+
+    expect(store.missingFacts().toSet(), {
+      (TmdbKind.tv, 1),
+      (TmdbKind.movie, 603),
+      (TmdbKind.movie, 238),
+    });
+    store.cacheFacts(
+      TmdbKind.movie,
+      603,
+      const TmdbFacts(runtime: 136, genres: ['Action', 'Science-Fiction']),
+    );
+    store.cacheFacts(
+      TmdbKind.tv,
+      1,
+      const TmdbFacts(runtime: 45, genres: ['Drame']),
+    );
+    expect(store.missingFacts(), [(TmdbKind.movie, 238)]);
+
+    final s = store.trackerStats(now: now);
+    expect(s.episodes, 3);
+    expect(s.movies, 3);
+    // Episodes: 50 + 50 + 45 (the series' time); movies 136 × 2 + 105.
+    expect(s.minutes, 50 + 50 + 45 + 136 * 2 + movieGuess);
+    expect(s.knownMinutes, 50 + 50 + 45 + 136 * 2);
+    expect(s.months, hasLength(12));
+    expect(s.months.first.month, DateTime(2026, 1));
+    expect(s.months.last.month, DateTime(2026, 12));
+    expect(s.months[10].episodes, 3);
+    expect(s.months[10].minutes, 145);
+    expect(s.months[11].movies, 2);
+    expect(s.genres.first, ('Action', 272));
+    expect(s.genres.last, ('Drame', 145));
+    expect(s.seriesStarted, 1);
+    expect(s.seriesFollowing, 1);
+    expect(s.seriesFinished, 1);
+    expect(s.topSeries, [('Mini', 3)]);
+  });
+
+  test('no journal, no statistics', () {
+    final s = store.trackerStats();
+    expect(s.isEmpty, isTrue);
+    expect(s.knownShare, 1);
+  });
+
+  test('the client reads running times and genres', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    server.listen((request) async {
+      final path = request.uri.path;
+      final body = path.endsWith('/movie/603')
+          ? {
+              'runtime': 136,
+              'genres': [
+                {'id': 28, 'name': 'Action'},
+              ],
+            }
+          : path.endsWith('/tv/1')
+          ? {
+              'episode_run_time': [45, 50],
+              'genres': [
+                {'id': 18, 'name': 'Drame'},
+              ],
+            }
+          : null;
+      request.response.statusCode = body == null ? 404 : 200;
+      request.response
+        ..headers.contentType = ContentType.json
+        ..write(jsonEncode(body ?? {'status_code': 34}));
+      await request.response.close();
+    });
+    final client = TmdbClient(
+      '0123456789abcdef0123456789abcdef',
+      baseUrl: Uri.parse('http://127.0.0.1:${server.port}/3'),
+    );
+    addTearDown(client.close);
+    final movie = (await client.facts(TmdbKind.movie, 603))!;
+    expect(movie.runtime, 136);
+    expect(movie.genres, ['Action']);
+    final tv = (await client.facts(TmdbKind.tv, 1))!;
+    expect(tv.runtime, 45);
+    expect(tv.genres, ['Drame']);
+    final unknown = (await client.facts(TmdbKind.movie, 9))!;
+    expect(unknown.runtime, isNull);
+  });
+}

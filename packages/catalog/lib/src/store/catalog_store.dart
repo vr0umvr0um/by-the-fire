@@ -25,7 +25,7 @@ class CatalogStore {
   /// categories come first until the user orders the list by hand.
   List<String> preferredLanguages = const [];
 
-  static const schemaVersion = 9;
+  static const schemaVersion = 10;
 
   static const _busyTimeoutMs = 10000;
 
@@ -78,6 +78,7 @@ class CatalogStore {
       if (version < 7) _createV7();
       if (version < 8) _createV8();
       if (version < 9) _createV9();
+      if (version < 10) _createV10();
       db.execute('PRAGMA user_version = $schemaVersion');
       db.execute('COMMIT');
     } catch (_) {
@@ -354,6 +355,21 @@ class CatalogStore {
         since INTEGER NOT NULL,
         arrived INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY (source_id, kind, tmdb_id)
+      );
+    ''');
+  }
+
+  /// Running time and genres of works from TMDB, for the statistics.
+  /// Kept on this device only.
+  void _createV10() {
+    db.execute('''
+      CREATE TABLE IF NOT EXISTS tmdb_facts (
+        kind TEXT NOT NULL,
+        tmdb_id INTEGER NOT NULL,
+        runtime INTEGER,
+        genres TEXT NOT NULL DEFAULT '[]',
+        fetched_at INTEGER NOT NULL,
+        PRIMARY KEY (kind, tmdb_id)
       );
     ''');
   }

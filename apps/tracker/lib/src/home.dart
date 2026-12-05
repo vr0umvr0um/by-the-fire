@@ -8,6 +8,7 @@ import 'library_screen.dart';
 import 'notifications.dart';
 import 'search_screen.dart';
 import 'settings_screen.dart';
+import 'stats_screen.dart';
 import 'up_next_screen.dart';
 
 /// The five places of the tracker, at the bottom of the screen.
@@ -50,6 +51,15 @@ class _TrackerHomeState extends ConsumerState<TrackerHome> {
             Text(titles[_tab]),
           ],
         ),
+        actions: [
+          IconButton(
+            tooltip: 'Statistiques',
+            icon: const Icon(Icons.insights),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const StatsScreen()),
+            ),
+          ),
+        ],
       ),
       body: IndexedStack(
         index: _tab,
