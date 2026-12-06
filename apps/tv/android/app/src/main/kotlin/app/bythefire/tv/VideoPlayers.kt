@@ -33,6 +33,7 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.video.VideoFrameMetadataListener
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
@@ -195,6 +196,21 @@ class VideoPlayers(private val activity: Activity, messenger: BinaryMessenger) :
         private var url: String? = null
         private var triedHls = false
 
+        // Images a second, from the images' own times when the stream does
+        // not say it (live TS streams): the gaps between the first ones.
+        // Written on the player's thread, read on the main one.
+        @Volatile private var lastFrameUs = -1L
+        private val gaps = ArrayList<Long>()
+        private val frames = VideoFrameMetadataListener { presentationTimeUs, _, _, _ ->
+            if (fps > 0f) return@VideoFrameMetadataListener
+            val last = lastFrameUs
+            lastFrameUs = presentationTimeUs
+            if (last < 0) return@VideoFrameMetadataListener
+            val gap = presentationTimeUs - last
+            if (gap in 5_000..100_000) synchronized(gaps) { gaps += gap }
+            if (synchronized(gaps) { gaps.size } >= 40) main.post { estimateFps() }
+        }
+
         private val ticker = object : Runnable {
             override fun run() {
                 if (released) return
@@ -246,6 +262,7 @@ class VideoPlayers(private val activity: Activity, messenger: BinaryMessenger) :
                 .build()
             player.addListener(this)
             player.addAnalyticsListener(this)
+            player.setVideoFrameMetadataListener(frames)
             main.post(ticker)
         }
 
@@ -253,6 +270,8 @@ class VideoPlayers(private val activity: Activity, messenger: BinaryMessenger) :
             this.url = url
             triedHls = false
             fps = 0f
+            lastFrameUs = -1
+            synchronized(gaps) { gaps.clear() }
             dropped = 0
             lastPosition = -1
         }
@@ -263,8 +282,24 @@ class VideoPlayers(private val activity: Activity, messenger: BinaryMessenger) :
             main.removeCallbacks(ticker)
             player.removeListener(this)
             player.removeAnalyticsListener(this)
+            player.clearVideoFrameMetadataListener(frames)
             if (shown === this) player.clearVideoSurfaceView(surface)
             player.release()
+        }
+
+        /** The usual rate nearest to the median gap between images. */
+        private fun estimateFps() {
+            if (fps > 0f || released) return
+            val median = synchronized(gaps) {
+                if (gaps.size < 40) return
+                gaps.sorted()[gaps.size / 2].also { gaps.clear() }
+            }
+            val measured = 1_000_000.0 / median
+            val usual = listOf(23.976, 24.0, 25.0, 29.97, 30.0, 50.0, 59.94, 60.0)
+            val nearest = usual.minByOrNull { kotlin.math.abs(it - measured) } ?: return
+            if (kotlin.math.abs(nearest - measured) > nearest * 0.02) return
+            fps = nearest.toFloat()
+            send(this, "fps", mapOf("fps" to nearest))
         }
 
         /** [id]: "auto", "no", or a track as [sendTracks] names it. */
