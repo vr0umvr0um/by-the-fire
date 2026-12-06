@@ -1,7 +1,7 @@
 name: btf_tracker
 description: "By The Fire Tracker — TV shows and movies tracker for Android."
 publish_to: 'none'
-version: 0.5.0+8
+version: 0.6.0+9
 resolution: workspace
 
 environment:

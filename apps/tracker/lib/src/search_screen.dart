@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'data.dart';
+import 'for_you_screen.dart';
 import 'person_screen.dart';
 import 'poster.dart';
 import 'work_screen.dart';
@@ -18,6 +19,29 @@ enum SearchMode {
   const SearchMode(this.label, this.icon);
   final String label;
   final IconData icon;
+}
+
+/// The works of [hits] from [year] and of [genre] (a TMDB id); people
+/// only when neither is asked.
+List<TmdbSearchHit> filterHits(
+  List<TmdbSearchHit> hits, {
+  int? year,
+  int? genre,
+}) => [
+  for (final h in hits)
+    if (h.work case final w?
+        when (year == null || w.year == year) &&
+            (genre == null || w.genreIds.contains(genre)))
+      h
+    else if (h.work == null && year == null && genre == null)
+      h,
+];
+
+/// A year typed in the filter, or null when it is not one.
+int? parseYear(String text, {DateTime? now}) {
+  final year = int.tryParse(text.trim());
+  final last = (now ?? DateTime.now()).year + 5;
+  return year != null && year >= 1870 && year <= last ? year : null;
 }
 
 /// Any series, movie or person, from TMDB: to follow, to watch later, or
@@ -36,6 +60,13 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   bool _searching = false;
   String? _error;
   int _generation = 0;
+  int? _year;
+
+  /// A TMDB genre of [_kind].
+  int? _genre;
+
+  bool get _filtering =>
+      _mode != SearchMode.people && (_year != null || _genre != null);
 
   @override
   void dispose() {
@@ -45,7 +76,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   Future<void> _search() async {
     final query = _query.text.trim();
-    if (query.isEmpty) return;
+    // Without a title, the filters alone: the most popular of them.
+    final discover = query.isEmpty && _kind != null && _filtering;
+    if (query.isEmpty && !discover) return;
     final generation = ++_generation;
     setState(() {
       _searching = true;
@@ -54,18 +87,31 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     String? error;
     List<TmdbSearchHit>? results;
     try {
+      final (year, genre) = (_year, _genre);
       results = await withTmdbFrom(
         ref,
         (c) async => switch (_mode) {
-          SearchMode.all => await c.searchAll(query),
+          SearchMode.all => filterHits(await c.searchAll(query), year: year),
           SearchMode.people => [
             for (final p in await c.searchPeople(query))
               TmdbSearchHit(person: p),
           ],
-          SearchMode.tv || SearchMode.movie => [
-            for (final w in await c.search(_kind!, query))
-              TmdbSearchHit(kind: _kind, work: w),
-          ],
+          SearchMode.tv || SearchMode.movie => filterHits(
+            [
+              for (final w
+                  in discover
+                      ? await c.discover(
+                          _kind!,
+                          genres: {?genre},
+                          fromYear: year,
+                          toYear: year,
+                        )
+                      : await c.search(_kind!, query, year: year))
+                TmdbSearchHit(kind: _kind, work: w),
+            ],
+            year: year,
+            genre: genre,
+          ),
         },
       );
       if (results == null) {
@@ -88,12 +134,48 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     _ => null,
   };
 
+  Future<void> _pickYear() async {
+    final year = await showDialog<int>(
+      context: context,
+      builder: (_) => _YearDialog(_year),
+    );
+    if (year == null || !mounted) return;
+    setState(() => _year = year);
+    _search();
+  }
+
+  Future<void> _pickGenre(List<TmdbGenre> genres) async {
+    final genre = await showModalBottomSheet<int>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => ListView(
+        shrinkWrap: true,
+        children: [
+          for (final g in genres)
+            ListTile(
+              title: Text(g.name),
+              selected: g.id == _genre,
+              onTap: () => Navigator.of(context).pop(g.id),
+            ),
+        ],
+      ),
+    );
+    if (genre == null || !mounted) return;
+    setState(() => _genre = genre);
+    _search();
+  }
+
   @override
   Widget build(BuildContext context) {
     final library = {
       for (final e in ref.watch(libraryProvider)) (e.kind, e.tmdbId): e,
     };
     final results = _results;
+    final kind = _kind;
+    final genres = kind == null
+        ? const <TmdbGenre>[]
+        : ref.watch(genresProvider(kind)).value ?? const <TmdbGenre>[];
+    final genreName = genres.where((g) => g.id == _genre).firstOrNull?.name;
     return Column(
       children: [
         Padding(
@@ -140,7 +222,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                     label: Text(mode.label),
                     selected: _mode == mode,
                     onSelected: (_) {
-                      setState(() => _mode = mode);
+                      setState(() {
+                        // Series and films do not share their genres.
+                        if (mode != _mode) _genre = null;
+                        _mode = mode;
+                      });
                       _search();
                     },
                   ),
@@ -148,6 +234,44 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             ],
           ),
         ),
+        if (_mode != SearchMode.people)
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              children: [
+                InputChip(
+                  avatar: const Icon(Icons.event, size: 18),
+                  label: Text(_year == null ? 'Année' : 'Année $_year'),
+                  selected: _year != null,
+                  showCheckmark: false,
+                  onPressed: _pickYear,
+                  onDeleted: _year == null
+                      ? null
+                      : () {
+                          setState(() => _year = null);
+                          _search();
+                        },
+                ),
+                if (genres.isNotEmpty) ...[
+                  const SizedBox(width: 6),
+                  InputChip(
+                    avatar: const Icon(Icons.theater_comedy_outlined, size: 18),
+                    label: Text(genreName ?? 'Genre'),
+                    selected: _genre != null,
+                    showCheckmark: false,
+                    onPressed: () => _pickGenre(genres),
+                    onDeleted: _genre == null
+                        ? null
+                        : () {
+                            setState(() => _genre = null);
+                            _search();
+                          },
+                  ),
+                ],
+              ],
+            ),
+          ),
         if (_error != null)
           Padding(
             padding: const EdgeInsets.all(16),
@@ -179,6 +303,48 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       ],
     );
   }
+}
+
+/// Asks for a year of release.
+class _YearDialog extends StatefulWidget {
+  const _YearDialog(this.year);
+
+  final int? year;
+
+  @override
+  State<_YearDialog> createState() => _YearDialogState();
+}
+
+class _YearDialogState extends State<_YearDialog> {
+  late final _field = TextEditingController(text: widget.year?.toString());
+
+  @override
+  void dispose() {
+    _field.dispose();
+    super.dispose();
+  }
+
+  void _submit() => Navigator.of(context).pop(parseYear(_field.text));
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Année de sortie'),
+    content: TextField(
+      controller: _field,
+      autofocus: true,
+      keyboardType: TextInputType.number,
+      maxLength: 4,
+      decoration: const InputDecoration(hintText: 'Par exemple 2008'),
+      onSubmitted: (_) => _submit(),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Annuler'),
+      ),
+      FilledButton(onPressed: _submit, child: const Text('OK')),
+    ],
+  );
 }
 
 class _WorkTile extends StatelessWidget {
