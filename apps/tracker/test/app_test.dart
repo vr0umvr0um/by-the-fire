@@ -345,9 +345,7 @@ void main() {
     expect(box.onChanged, isNull);
   });
 
-  testWidgets('status, note and removal from the series screen', (
-    tester,
-  ) async {
+  testWidgets('status and removal from the series screen', (tester) async {
     follow();
     await start(tester);
     await tester.tap(find.text('Breaking Bad'));
@@ -359,13 +357,8 @@ void main() {
       LibraryStatus.stopped,
     );
 
-    await tester.tap(find.text('Ajouter une note'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'Reprendre à Noël');
-    await tester.tap(find.text('Enregistrer'));
-    await tester.pumpAndSettle();
-    expect(store.libraryEntry(TmdbKind.tv, 1396)!.note, 'Reprendre à Noël');
-    expect(find.text('Reprendre à Noël'), findsOneWidget);
+    // No personal note any more.
+    expect(find.text('Ajouter une note'), findsNothing);
 
     await tester.tap(find.text('Retirer'));
     await tester.pumpAndSettle();

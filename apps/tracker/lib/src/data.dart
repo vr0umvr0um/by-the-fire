@@ -178,11 +178,6 @@ class Tracker {
     _changed();
   }
 
-  void setNote(LibraryEntry entry, String? note) {
-    _store.putInLibrary(entry.copyWith(note: () => note));
-    _changed();
-  }
-
   /// Pull to refresh: reads the series followed again from TMDB (new
   /// episodes, dates) and synchronises with the other devices.
   Future<void> refresh() async {

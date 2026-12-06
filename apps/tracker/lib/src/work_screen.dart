@@ -298,67 +298,6 @@ class _RatingDialog extends StatelessWidget {
   );
 }
 
-/// The user's note on a work of the library.
-class _NoteTile extends ConsumerWidget {
-  const _NoteTile(this.entry);
-
-  final LibraryEntry entry;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => ListTile(
-    leading: const Icon(Icons.edit_note),
-    title: Text(entry.note ?? 'Ajouter une note'),
-    onTap: () async {
-      final note = await showDialog<String>(
-        context: context,
-        builder: (context) => _NoteDialog(entry.note),
-      );
-      if (note != null) ref.read(trackerProvider).setNote(entry, note);
-    },
-  );
-}
-
-class _NoteDialog extends StatefulWidget {
-  const _NoteDialog(this.note);
-
-  final String? note;
-
-  @override
-  State<_NoteDialog> createState() => _NoteDialogState();
-}
-
-class _NoteDialogState extends State<_NoteDialog> {
-  late final _text = TextEditingController(text: widget.note);
-
-  @override
-  void dispose() {
-    _text.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Note'),
-    content: TextField(
-      controller: _text,
-      autofocus: true,
-      maxLines: 4,
-      minLines: 2,
-      decoration: const InputDecoration(hintText: 'Ce que tu en penses…'),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.of(context).pop(),
-        child: const Text('Annuler'),
-      ),
-      FilledButton(
-        onPressed: () => Navigator.of(context).pop(_text.text.trim()),
-        child: const Text('Enregistrer'),
-      ),
-    ],
-  );
-}
-
 class _Series extends ConsumerWidget {
   const _Series({required this.id, this.entry, this.candidate});
 
@@ -484,7 +423,6 @@ class _Series extends ConsumerWidget {
           ),
         ),
         _RatingTile(kind: TmdbKind.tv, id: id),
-        if (entry != null) _NoteTile(entry!),
         if (show == null)
           Padding(
             padding: const EdgeInsets.all(16),
@@ -933,7 +871,6 @@ class _Movie extends ConsumerWidget {
           ),
         ),
         _RatingTile(kind: TmdbKind.movie, id: id),
-        if (entry != null) _NoteTile(entry!),
         _Related(kind: TmdbKind.movie, id: id),
       ],
     );
