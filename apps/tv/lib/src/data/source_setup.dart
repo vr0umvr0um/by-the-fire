@@ -57,7 +57,9 @@ String unreachableReason(Object error) {
     }
     return 'erreur réseau${code == null ? '' : ' $code'}';
   }
-  if (error is HttpException) return 'la connexion a été coupée';
+  if (error is HttpException) {
+    return 'la connexion a été coupée (antivirus ou pare-feu ?)';
+  }
   return error.runtimeType.toString();
 }
 
