@@ -111,7 +111,18 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   final _player = Player(
     configuration: const PlayerConfiguration(bufferSize: 32 * 1024 * 1024),
   );
-  late final _video = VideoController(_player);
+  late final _video = VideoController(
+    _player,
+    configuration: videoConfiguration(
+      compatible:
+          ref.read(catalogStoreProvider).setting(compatibleVideoKey) == 'true',
+    ),
+  );
+
+  /// The player itself, and the first button of its bar: Left or Right
+  /// goes into the bar (Up and Down change channel), Back out of it.
+  final _rootFocus = FocusNode(debugLabel: 'Direct');
+  final _barFocus = FocusNode(debugLabel: 'Favori');
   final _subscriptions = <StreamSubscription<Object?>>[];
 
   late int _index = widget.index;
@@ -184,6 +195,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     _sleep.cancel();
     if (_fullscreen) setFullscreen(false);
     _player.dispose();
+    _rootFocus.dispose();
+    _barFocus.dispose();
     super.dispose();
   }
 
@@ -260,7 +273,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     setState(() => _overlay = true);
     if (!keep) {
       _overlayTimer = Timer(const Duration(seconds: 4), () {
-        if (mounted) setState(() => _overlay = false);
+        if (!mounted) return;
+        setState(() => _overlay = false);
+        if (!_rootFocus.hasPrimaryFocus) _rootFocus.requestFocus();
       });
     }
   }
@@ -342,6 +357,28 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
     final key = event.logicalKey;
+    // A button of the bar has the focus: the arrows go from one to the
+    // other and OK presses it; Back leaves the bar.
+    if (!_rootFocus.hasPrimaryFocus) {
+      _showOverlay();
+      if (event is KeyDownEvent &&
+          (key == LogicalKeyboardKey.goBack ||
+              key == LogicalKeyboardKey.escape ||
+              key == LogicalKeyboardKey.browserBack ||
+              key == LogicalKeyboardKey.backspace)) {
+        _rootFocus.requestFocus();
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    }
+    if (event is KeyDownEvent &&
+        (key == LogicalKeyboardKey.arrowLeft ||
+            key == LogicalKeyboardKey.arrowRight)) {
+      // Into the bar: favorite, tracks, previous channel.
+      _showOverlay();
+      _barFocus.requestFocus();
+      return KeyEventResult.handled;
+    }
     if (_sleepWarning &&
         event is KeyDownEvent &&
         (_ok.contains(key) || key == LogicalKeyboardKey.escape)) {
@@ -416,6 +453,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     return Scaffold(
       backgroundColor: Colors.black,
       body: Focus(
+        focusNode: _rootFocus,
         autofocus: true,
         onKeyEvent: _onKey,
         child: MouseRegion(
@@ -477,28 +515,36 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                       duration: const Duration(milliseconds: 200),
                       child: IgnorePointer(
                         ignoring: !_overlay,
-                        child: _InfoOverlay(
-                          item: _item,
-                          number: _index + 1,
-                          total: widget.playlist.length,
-                          showButtons: mobile,
-                          onPrevious: () => _zap(-1),
-                          onNext: () => _zap(1),
-                          onTracks: _showTracks,
-                          favorite:
-                              _item != null &&
-                              ref
-                                  .read(catalogStoreProvider)
-                                  .isFavorite(
-                                    _item!.sourceId,
-                                    ContentKind.live,
-                                    _item!.externalId,
-                                  ),
-                          onFavorite: _toggleFavorite,
-                          onBack: _previousIndex == null ? null : _back,
-                          onClose: () => Navigator.of(context).maybePop(),
-                          fullscreen: _fullscreen,
-                          onFullscreen: desktop ? _toggleFullscreen : null,
+                        // Hidden, its buttons cannot take the focus.
+                        child: ExcludeFocus(
+                          excluding: !_overlay,
+                          child: RemoteButtons(
+                            child: _InfoOverlay(
+                              barFocus: _barFocus,
+                              remoteHint: !mobile,
+                              item: _item,
+                              number: _index + 1,
+                              total: widget.playlist.length,
+                              showButtons: mobile,
+                              onPrevious: () => _zap(-1),
+                              onNext: () => _zap(1),
+                              onTracks: _showTracks,
+                              favorite:
+                                  _item != null &&
+                                  ref
+                                      .read(catalogStoreProvider)
+                                      .isFavorite(
+                                        _item!.sourceId,
+                                        ContentKind.live,
+                                        _item!.externalId,
+                                      ),
+                              onFavorite: _toggleFavorite,
+                              onBack: _previousIndex == null ? null : _back,
+                              onClose: () => Navigator.of(context).maybePop(),
+                              fullscreen: _fullscreen,
+                              onFullscreen: desktop ? _toggleFullscreen : null,
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -571,7 +617,15 @@ final _digitKeys = {
 };
 
 class _InfoOverlay extends StatelessWidget {
+  /// The first button of the bar, where Left and Right lead.
+  final FocusNode barFocus;
+
+  /// Says how to reach the buttons with a remote.
+  final bool remoteHint;
+
   const _InfoOverlay({
+    required this.barFocus,
+    this.remoteHint = false,
     required this.item,
     required this.number,
     required this.total,
@@ -660,6 +714,14 @@ class _InfoOverlay extends StatelessWidget {
                         Row(children: [...itemTags(item)]),
                         _NowNext(item: item),
                       ],
+                      if (remoteHint)
+                        const Text(
+                          '← → : boutons · Retour : quitter les boutons',
+                          style: TextStyle(
+                            color: BtfColors.blush,
+                            fontSize: 12,
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -680,6 +742,7 @@ class _InfoOverlay extends StatelessWidget {
                     onPressed: onBack,
                   ),
                 IconButton(
+                  focusNode: barFocus,
                   tooltip: favorite
                       ? 'Retirer des favoris (touche rouge ou S)'
                       : 'Ajouter aux favoris (touche rouge ou S)',

@@ -1,7 +1,10 @@
 import 'dart:async';
 
+import 'dart:io';
+
 import 'package:btf_ui/btf_ui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:media_kit_video/media_kit_video.dart';
 
 /// Stops the playback after a while (falling asleep in front of a
 /// series): a warning a minute before, then [onSleep].
@@ -137,4 +140,44 @@ String playbackErrorMessage(String? error, {required bool live}) {
     return 'Format vidéo non pris en charge par cet appareil. $retry';
   }
   return live ? 'Flux indisponible. $retry' : 'Lecture impossible. $retry';
+}
+
+/// The setting that brings back the former way of showing the video, for
+/// a device or a stream the direct one does not suit.
+const compatibleVideoKey = 'tv.video.compatible';
+
+/// How the video reaches the screen. On Android, the decoder draws
+/// straight into the picture (no copy of each image through the GPU): a
+/// small TV box keeps the image in step with the sound. Subtitles are
+/// drawn by the app, so they still show.
+VideoControllerConfiguration videoConfiguration({bool compatible = false}) =>
+    Platform.isAndroid && !compatible
+    ? const VideoControllerConfiguration(
+        vo: 'mediacodec_embed',
+        hwdec: 'mediacodec',
+      )
+    : const VideoControllerConfiguration();
+
+/// The buttons of a player bar: a rose ring when the remote is on them.
+class RemoteButtons extends StatelessWidget {
+  const RemoteButtons({super.key, required this.child});
+
+  final Widget child;
+
+  static final _style = ButtonStyle(
+    side: WidgetStateProperty.resolveWith(
+      (states) => states.contains(WidgetState.focused)
+          ? const BorderSide(color: BtfColors.rose, width: 3)
+          : null,
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => Theme(
+    data: Theme.of(context).copyWith(
+      iconButtonTheme: IconButtonThemeData(style: _style),
+      textButtonTheme: TextButtonThemeData(style: _style),
+    ),
+    child: child,
+  );
 }

@@ -16,6 +16,7 @@ import 'add_source_screen.dart';
 import '../platform/form_factor.dart';
 import 'focus_tile.dart';
 import 'keyboard_help.dart';
+import 'player_extras.dart' show compatibleVideoKey;
 import 'player_screen.dart' show resumeChannelKey;
 import 'playlist_editor_screen.dart';
 import 'source_transfer_screens.dart';
@@ -138,6 +139,21 @@ class SettingsScreen extends ConsumerWidget {
             ref.read(userDataRevisionProvider.notifier).bump();
           },
         ),
+        // A way back if the direct video output does not suit a stream or a
+        // device (black picture with sound).
+        if (ref.watch(formFactorProvider) != FormFactor.desktop)
+          SwitchListTile(
+            title: const Text('Affichage vidéo compatible'),
+            subtitle: const Text(
+              'À n’activer que si une vidéo reste noire alors que le son '
+              'passe. Plus lent : l’image peut prendre du retard sur le son.',
+            ),
+            value: store.setting(compatibleVideoKey) == 'true',
+            onChanged: (on) {
+              store.setSetting(compatibleVideoKey, on ? 'true' : null);
+              ref.read(userDataRevisionProvider.notifier).bump();
+            },
+          ),
         const SizedBox(height: 32),
         LocalBackupTile(device: ref.watch(deviceNameProvider)),
         const SizedBox(height: 32),
