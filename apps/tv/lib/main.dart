@@ -71,9 +71,6 @@ class ByTheFireTvApp extends StatelessWidget {
         const SingleActivator(LogicalKeyboardKey.escape): const BackIntent(),
         const SingleActivator(LogicalKeyboardKey.browserBack):
             const BackIntent(),
-        // The remote's Back, answered at once by the app rather than after
-        // a round trip through Android (which felt slow on a TV box).
-        const SingleActivator(LogicalKeyboardKey.goBack): const BackIntent(),
         // F1: the keys of the app.
         const SingleActivator(LogicalKeyboardKey.f1): const HelpIntent(),
       },
@@ -112,15 +109,10 @@ class ByTheFireTvApp extends StatelessWidget {
               ignoreTextFields: false,
             ),
           },
-          // Back held down repeats: each repeat would close one more
-          // screen, then leave the app. One press, one screen.
           child: Focus(
             canRequestFocus: false,
             skipTraversal: true,
-            onKeyEvent: (_, event) =>
-                event is KeyRepeatEvent && _backKeys.contains(event.logicalKey)
-                ? KeyEventResult.handled
-                : KeyEventResult.ignored,
+            onKeyEvent: (_, event) => _onBackKey(event),
             child: ReminderWatcher(navigator: _navigator, child: child!),
           ),
         ),
@@ -138,8 +130,35 @@ final _backKeys = {
   LogicalKeyboardKey.goBack,
 };
 
-/// Back closes the screen or dialog in front. On the first screen it lets
-/// the key through: Android then leaves the app as usual.
+/// The remote's Back, answered at once by the app rather than after a
+/// round trip through Android (which felt slow on a TV box). The app owns
+/// the whole press: let through, its release would reach Android once the
+/// screen is closed, and Android, seeing the first screen, would leave the
+/// app. On the first screen the app leaves itself.
+///
+/// Held down, Back repeats: each repeat would close one more screen. One
+/// press, one screen (Escape too).
+///
+/// Reached only by the keys no screen took (the players answer Back
+/// themselves).
+KeyEventResult _onBackKey(KeyEvent event) {
+  final key = event.logicalKey;
+  if (!_backKeys.contains(key)) return KeyEventResult.ignored;
+  if (event is KeyRepeatEvent) return KeyEventResult.handled;
+  if (key != LogicalKeyboardKey.goBack) return KeyEventResult.ignored;
+  if (event is KeyDownEvent) {
+    final navigator = _navigator.currentState;
+    if (navigator != null && navigator.canPop()) {
+      navigator.maybePop();
+    } else {
+      SystemNavigator.pop();
+    }
+  }
+  return KeyEventResult.handled;
+}
+
+/// Escape and the browser's Back close the screen or dialog in front; on
+/// the first screen they do nothing.
 class _BackAction extends Action<BackIntent> {
   @override
   bool isEnabled(BackIntent intent) =>
