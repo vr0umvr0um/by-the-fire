@@ -17,6 +17,8 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -35,6 +37,14 @@ class MainActivity : FlutterActivity() {
                     "saveDownload" -> result.success(
                         saveDownload(call.argument<String>("name")!!, call.argument<ByteArray>("bytes")!!),
                     )
+                    "matchFrameRate" -> {
+                        matchFrameRate(call.argument<Double>("fps") ?: 0.0)
+                        result.success(null)
+                    }
+                    "leavePlayback" -> {
+                        leavePlayback()
+                        result.success(null)
+                    }
                     else -> result.notImplemented()
                 }
             }
@@ -62,6 +72,47 @@ class MainActivity : FlutterActivity() {
         attributes.screenBrightness = value?.toFloat()
             ?: android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
         window.attributes = attributes
+    }
+
+    @Suppress("DEPRECATION")
+    private fun currentDisplay(): android.view.Display =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) display!! else windowManager.defaultDisplay
+
+    /**
+     * The screen's refresh rate follows the video: a mode of the same size
+     * whose rate is a whole multiple of [fps] (50 Hz for 25 or 50 images a
+     * second, 23.976 Hz for a film), the exact one first, then the highest.
+     * None, or [fps] 0: the system's own mode. The TV may go dark a second
+     * while it changes.
+     */
+    private fun matchFrameRate(fps: Double) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+        val display = currentDisplay()
+        val current = display.mode
+        val modeId = if (fps <= 0) 0 else display.supportedModes
+            .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
+            .map { it to it.refreshRate / fps }
+            .filter { (_, ratio) -> ratio.roundToInt() >= 1 && abs(ratio - ratio.roundToInt()) < 0.01 }
+            .sortedWith(
+                compareBy<Pair<android.view.Display.Mode, Double>> { (_, ratio) ->
+                    (abs(ratio - ratio.roundToInt()) * 1000).roundToInt()
+                }.thenByDescending { (mode, _) -> mode.refreshRate },
+            )
+            .firstOrNull()?.first?.modeId ?: 0
+        val attributes = window.attributes
+        if (attributes.preferredDisplayModeId == modeId) return
+        attributes.preferredDisplayModeId = modeId
+        window.attributes = attributes
+    }
+
+    /**
+     * Out of the player, a slow rate (24 or 25 Hz) would make the menus
+     * stutter: the system's mode comes back. 50 Hz stays, which spares the
+     * TV going dark at each channel.
+     */
+    private fun leavePlayback() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+        if (currentDisplay().mode.refreshRate < 40f) matchFrameRate(0.0)
     }
 
     /**

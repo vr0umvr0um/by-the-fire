@@ -16,6 +16,7 @@ import 'add_source_screen.dart';
 import '../platform/form_factor.dart';
 import 'focus_tile.dart';
 import 'keyboard_help.dart';
+import '../platform/display_rate.dart';
 import 'player_extras.dart' show compatibleVideoKey;
 import 'player_screen.dart' show resumeChannelKey;
 import 'playlist_editor_screen.dart';
@@ -151,6 +152,21 @@ class SettingsScreen extends ConsumerWidget {
             value: store.setting(compatibleVideoKey) == 'true',
             onChanged: (on) {
               store.setSetting(compatibleVideoKey, on ? 'true' : null);
+              ref.read(userDataRevisionProvider.notifier).bump();
+            },
+          ),
+        // Default on; off for a TV that goes dark too long at each change.
+        if (ref.watch(formFactorProvider).isTv)
+          SwitchListTile(
+            title: const Text('Adapter la fréquence de l’écran à la vidéo'),
+            subtitle: const Text(
+              'Mouvements fluides : la TV passe en 50 Hz pour les chaînes '
+              'françaises, en 24 Hz pour les films. L’écran peut devenir noir '
+              'une seconde au changement.',
+            ),
+            value: store.setting(matchRateKey) != 'false',
+            onChanged: (on) {
+              store.setSetting(matchRateKey, on ? null : 'false');
               ref.read(userDataRevisionProvider.notifier).bump();
             },
           ),

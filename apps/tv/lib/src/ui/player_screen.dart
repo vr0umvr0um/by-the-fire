@@ -10,6 +10,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 
 import '../data/guide.dart';
 import '../data/providers.dart';
+import '../platform/display_rate.dart';
 import '../platform/form_factor.dart';
 import 'fullscreen.dart';
 import 'player_extras.dart';
@@ -111,6 +112,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   final _player = Player(
     configuration: const PlayerConfiguration(bufferSize: 32 * 1024 * 1024),
   );
+  DisplayRate? _rate;
   late final _video = VideoController(
     _player,
     configuration: videoConfiguration(
@@ -162,6 +164,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   @override
   void initState() {
     super.initState();
+    // On a TV, the screen's refresh rate follows the video (Réglages).
+    _rate = DisplayRate.follow(
+      _player,
+      enabled:
+          ref.read(formFactorProvider).isTv &&
+          ref.read(catalogStoreProvider).setting(matchRateKey) != 'false',
+    );
     _subscriptions
       ..add(
         _player.stream.error.listen((error) {
@@ -194,6 +203,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     _digitsTimer?.cancel();
     _sleep.cancel();
     if (_fullscreen) setFullscreen(false);
+    _rate?.leave();
     _player.dispose();
     _rootFocus.dispose();
     _barFocus.dispose();
