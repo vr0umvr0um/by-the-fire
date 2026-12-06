@@ -1,0 +1,88 @@
+import 'package:btf_catalog/btf_catalog.dart';
+import 'package:btf_tv/src/data/providers.dart';
+import 'package:btf_tv/src/data/source_secrets.dart';
+import 'package:btf_tv/src/data/source_setup.dart';
+import 'package:btf_tv/src/data/source_transfer.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+/// A vault whose writes fail [failures] times.
+class _FlakyVault extends FlutterSecureStorage {
+  _FlakyVault(this.failures);
+
+  int failures;
+  final values = <String, String>{};
+
+  @override
+  Future<void> write({
+    required String key,
+    required String? value,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    if (failures > 0) {
+      failures--;
+      throw const FormatException('Damaged vault file');
+    }
+    if (value == null) {
+      values.remove(key);
+    } else {
+      values[key] = value;
+    }
+  }
+
+  @override
+  Future<String?> read({
+    required String key,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async => values[key];
+}
+
+void main() {
+  test('a pasted address loses its invisible characters', () {
+    expect(
+      cleanAddress(' ​http://example.com:8080﻿\n'),
+      'http://example.com:8080',
+    );
+  });
+
+  ProviderContainer container(_FlakyVault vault, CatalogStore store) {
+    final c = ProviderContainer(
+      overrides: [
+        catalogStoreProvider.overrideWithValue(store),
+        sourceSecretsProvider.overrideWithValue(SourceSecrets(vault)),
+      ],
+    );
+    addTearDown(c.dispose);
+    return c;
+  }
+
+  const draft = SourceDraft(kind: SourceKind.m3u, m3u: '/tmp/list.m3u');
+
+  test('a vault that fails for good: no source without its link', () async {
+    final store = CatalogStore.inMemory();
+    addTearDown(store.close);
+    final setup = container(_FlakyVault(99), store).read(sourceSetupProvider);
+    await expectLater(
+      setup.save(draft),
+      throwsA(
+        isA<SourceSetupException>().having(
+          (e) => e.message,
+          'message',
+          startsWith('Impossible d’enregistrer les identifiants'),
+        ),
+      ),
+    );
+    expect(store.sources(), isEmpty);
+  });
+}

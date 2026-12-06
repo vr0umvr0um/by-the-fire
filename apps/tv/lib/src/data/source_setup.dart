@@ -16,6 +16,12 @@ class SourceSetupException implements Exception {
   String toString() => message;
 }
 
+/// An address as pasted: without the spaces around it nor the invisible
+/// characters a web page or a message slips in (zero-width spaces, word
+/// joiners, byte-order marks).
+String cleanAddress(String text) =>
+    text.replaceAll(RegExp('[​-‍⁠﻿]'), '').trim();
+
 final sourceSetupProvider = Provider<SourceSetup>(SourceSetup.new);
 
 /// Checks a source, keeps its secrets in the device's vault, then starts
@@ -56,16 +62,32 @@ class SourceSetup {
       return existing.id;
     }
 
+    int? added;
+    int keepNew(SourceKind kind, String name, String url) {
+      final id = keep(kind, name, url);
+      if (existing == null) added = id;
+      return id;
+    }
+
+    final GuideSettings guide;
+
     try {
       if (draft.kind == SourceKind.xtream) {
-        if (draft.server.trim().isEmpty) {
+        final server = cleanAddress(draft.server).replaceAll(RegExp(r'\s'), '');
+        if (server.isEmpty) {
           throw const SourceSetupException('Adresse du serveur requise.');
         }
-        final credentials = XtreamCredentials(
-          server: draft.server,
-          username: draft.username.trim(),
-          password: draft.password,
-        );
+        final XtreamCredentials credentials;
+        try {
+          credentials = XtreamCredentials(
+            server: server,
+            username: cleanAddress(draft.username),
+            password: draft.password,
+          );
+        } on FormatException {
+          // "http://mon serveur:80a" and the like: Uri refuses it.
+          throw const SourceSetupException('Adresse invalide. Vérifie-la.');
+        }
         if (credentials.username.isEmpty || credentials.password.isEmpty) {
           throw const SourceSetupException(
             'Identifiant et mot de passe requis.',
@@ -87,37 +109,38 @@ class SourceSetup {
         } finally {
           client.close();
         }
-        id = keep(
+        id = keepNew(
           SourceKind.xtream,
           nameOr(credentials.server.host),
           credentials.server.toString(),
         );
-        await secrets.saveXtream(id, credentials);
+        await _vault(() => secrets.saveXtream(id, credentials));
       } else {
-        final location = draft.m3u.trim();
+        final location = cleanAddress(draft.m3u);
         if (location.isEmpty) {
           throw const SourceSetupException('Adresse ou fichier M3U requis.');
         }
         final uri = Uri.tryParse(location);
         final remote = uri != null && uri.hasScheme && uri.host.isNotEmpty;
-        id = keep(
+        id = keepNew(
           SourceKind.m3u,
           nameOr(remote ? uri.host : location.split(RegExp(r'[/\\]')).last),
           // The link may hold a password: only the host goes to the catalog.
           remote ? '${uri.scheme}://${uri.host}' : 'fichier local',
         );
-        await secrets.saveM3u(id, location);
+        await _vault(() => secrets.saveM3u(id, location));
       }
-    } on FormatException {
-      // "http://mon serveur" and the like: Uri refuses it.
-      throw const SourceSetupException('Adresse invalide. Vérifie-la.');
+      final guideUrl = cleanAddress(draft.guideUrl ?? '');
+      guide = GuideSettings(
+        url: guideUrl.isEmpty ? null : guideUrl,
+        full: draft.kind == SourceKind.xtream && draft.guideFull,
+      );
+      await _vault(() => secrets.saveGuide(id, guide));
+    } on SourceSetupException {
+      // Never a source without its logins: the form stays, to try again.
+      if (added case final id?) store.removeSource(id);
+      rethrow;
     }
-    final guideUrl = draft.guideUrl?.trim();
-    final guide = GuideSettings(
-      url: guideUrl == null || guideUrl.isEmpty ? null : guideUrl,
-      full: draft.kind == SourceKind.xtream && draft.guideFull,
-    );
-    await secrets.saveGuide(id, guide);
     ref.invalidate(xtreamCredentialsProvider(id));
     ref.read(catalogRevisionProvider.notifier).bump();
     ref.read(activeSourceProvider.notifier).select(id);
@@ -127,6 +150,23 @@ class SourceSetup {
     }
     ref.read(importControllerProvider.notifier).refresh(id);
     return id;
+  }
+
+  /// Writes in the device's vault, twice if need be: on Windows a damaged
+  /// vault file is thrown away by the first try, and the second works.
+  static Future<void> _vault(Future<void> Function() write) async {
+    try {
+      await write();
+    } on Object {
+      try {
+        await write();
+      } on Object {
+        throw const SourceSetupException(
+          'Impossible d’enregistrer les identifiants sur cet appareil. '
+          'Réessaie.',
+        );
+      }
+    }
   }
 
   /// A source of this device as the phone sends it.
