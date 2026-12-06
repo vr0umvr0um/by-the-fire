@@ -25,7 +25,7 @@ class CatalogStore {
   /// categories come first until the user orders the list by hand.
   List<String> preferredLanguages = const [];
 
-  static const schemaVersion = 15;
+  static const schemaVersion = 16;
 
   static const _busyTimeoutMs = 10000;
 
@@ -84,6 +84,7 @@ class CatalogStore {
       if (version < 13) _createV13();
       if (version < 14) _createV14();
       if (version < 15) _createV15();
+      if (version < 16) _createV16();
       db.execute('PRAGMA user_version = $schemaVersion');
       db.execute('COMMIT');
     } catch (_) {
@@ -335,7 +336,6 @@ class CatalogStore {
         year INTEGER,
         poster TEXT,
         added_at INTEGER NOT NULL,
-        note TEXT,
         PRIMARY KEY (kind, tmdb_id)
       );
       CREATE TABLE IF NOT EXISTS tmdb_shows (
@@ -433,6 +433,14 @@ class CatalogStore {
     if (!has) {
       db.execute('ALTER TABLE epg_programmes ADD COLUMN category TEXT');
     }
+  }
+
+  /// No more personal text on the works of the library.
+  void _createV16() {
+    final has = db
+        .select('PRAGMA table_info(library)')
+        .any((r) => r['name'] == 'note');
+    if (has) db.execute('ALTER TABLE library DROP COLUMN note');
   }
 
   /// SQL giving a random identity (32 hexadecimal digits).

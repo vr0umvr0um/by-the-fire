@@ -237,4 +237,26 @@ void main() {
     db.close();
     await dir.delete(recursive: true);
   });
+
+  test('the personal text of the library is dropped', () async {
+    final dir = await Directory.systemTemp.createTemp('btf');
+    final path = '${dir.path}/catalog.db';
+    var db = CatalogStore.open(path);
+    db.db.execute(
+      'ALTER TABLE library ADD COLUMN note TEXT; PRAGMA user_version = 15;',
+    );
+    db.db.execute(
+      "INSERT INTO library (kind, tmdb_id, status, title, added_at, note) "
+      "VALUES ('tv', 1396, 'following', 'Breaking Bad', 0, 'À finir')",
+    );
+    db.close();
+    db = CatalogStore.open(path);
+    expect(
+      db.db.select('PRAGMA table_info(library)').map((r) => r['name']),
+      isNot(contains('note')),
+    );
+    expect(db.libraryEntry(TmdbKind.tv, 1396)!.title, 'Breaking Bad');
+    db.close();
+    await dir.delete(recursive: true);
+  });
 }

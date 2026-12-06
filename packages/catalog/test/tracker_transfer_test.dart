@@ -105,7 +105,6 @@ void main() {
         year: 2008,
         poster: '/bb.jpg',
         addedAt: DateTime.utc(2026, 12, 1),
-        note: 'Avec "Walter", enfin',
       ),
     );
     s.putInLibrary(
@@ -149,7 +148,6 @@ void main() {
     expect(report.skipped, 0);
     final bb = other.libraryEntry(TmdbKind.tv, 1396)!;
     expect(bb.status, LibraryStatus.following);
-    expect(bb.note, 'Avec "Walter", enfin');
     expect(bb.poster, '/bb.jpg');
     expect(bb.addedAt.toUtc(), DateTime.utc(2026, 12, 1));
     // « Not watched » came along: the last word is the same.
@@ -192,16 +190,28 @@ void main() {
 
   test('CSV exports, quoted, with a BOM', () {
     fill(store);
+    store.putInLibrary(
+      LibraryEntry(
+        kind: TmdbKind.movie,
+        tmdbId: 1,
+        status: LibraryStatus.watchlist,
+        title: 'Avec "Walter", enfin',
+        addedAt: DateTime.utc(2026, 12, 3),
+      ),
+    );
     final lib = store.exportLibraryCsv();
     expect(lib, startsWith('﻿type,tmdb,statut,'));
     expect(
       lib,
       contains(
-        'série,1396,je regarde,Breaking Bad,Breaking Bad,2008,2026-12-01,'
-        '"Avec ""Walter"", enfin"\r\n',
+        'série,1396,je regarde,Breaking Bad,Breaking Bad,2008,2026-12-01\r\n',
       ),
     );
-    expect(lib, contains('film,603,à voir,Matrix,,,2026-12-02,\r\n'));
+    expect(lib, contains('film,603,à voir,Matrix,,,2026-12-02\r\n'));
+    expect(
+      lib,
+      contains('film,1,à voir,"Avec ""Walter"", enfin",,,2026-12-03\r\n'),
+    );
     final journal = store.exportJournalCsv().split('\r\n');
     expect(journal, hasLength(4)); // header, two events, end
     expect(
@@ -335,7 +345,7 @@ void main() {
     final report = store.importTracker({
       'wetrakr_export.zip': ZipEncoder().encode(zip),
     }, device: 'x');
-    expect(report.files, 2); // the profile is not read
+    expect(report.files, 1); // neither the notes nor the profile are read
     expect(report.watchesAdded, 3);
     expect(store.watchedEpisodes(1396), {
       const WatchTarget.episode(1396, 1, 1),
@@ -363,7 +373,6 @@ void main() {
     expect(status(TmdbKind.movie, 3), isNull);
     expect(status(TmdbKind.movie, 603), isNull);
     expect(report.libraryAdded, 5);
-    expect(store.libraryEntry(TmdbKind.tv, 96677)!.note, 'À finir, un jour');
 
     // Again: nothing new.
     final again = store.importTracker({
