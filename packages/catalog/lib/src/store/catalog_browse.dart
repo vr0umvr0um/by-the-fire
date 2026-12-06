@@ -106,6 +106,7 @@ class CatalogItem {
     this.hidden = false,
     this.providerEpgId,
     this.edited = false,
+    this.archiveDays,
   });
 
   factory CatalogItem.fromRow(Row r) => CatalogItem(
@@ -152,6 +153,7 @@ class CatalogItem {
     hidden: (r['hidden'] as int? ?? 0) != 0,
     edited: (r['edited'] as int? ?? 0) != 0,
     providerEpgId: r['provider_epg_id'] as String?,
+    archiveDays: r['archive_days'] as int?,
   );
 
   final int id;
@@ -208,6 +210,15 @@ class CatalogItem {
   /// Guide channel id given by the provider.
   final String? providerEpgId;
 
+  /// Days of replay the provider keeps for a live channel; null without.
+  final int? archiveDays;
+
+  /// Whether [programmeStart] can still be replayed at [now].
+  bool canReplay(DateTime programmeStart, DateTime now) =>
+      archiveDays != null &&
+      programmeStart.isBefore(now) &&
+      now.difference(programmeStart) < Duration(days: archiveDays!);
+
   /// Key of the channel's programmes in the guide.
   String get epgKey => epgId != null && epgId!.isNotEmpty
       ? epgId!.toLowerCase()
@@ -238,6 +249,7 @@ class CatalogItem {
     originalName: originalName,
     hidden: hidden,
     providerEpgId: providerEpgId,
+    archiveDays: archiveDays,
   );
 
   static Set<String> split(String s) =>
@@ -269,7 +281,7 @@ const itemSelect =
     i.year, i.logo, i.container, i.url,
     COALESCE(ie.epg_id, i.epg_id) AS epg_id, i.epg_id AS provider_epg_id,
     i.group_key, i.season,
-    i.episode, i.rating,
+    i.episode, i.rating, i.archive_days,
     m.tmdb_id AS match_tmdb_id, m.title AS match_title,
     m.original_title AS match_original_title, m.year AS match_year,
     m.original_language AS match_original_language,

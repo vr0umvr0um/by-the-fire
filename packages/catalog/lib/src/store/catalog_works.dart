@@ -71,6 +71,28 @@ extension CatalogWorks on CatalogStore {
       r['id'] as int,
   ];
 
+  /// Works the provider added last (« Nouveautés »), newest first; one id
+  /// per work, like [workIds]. Empty when the provider gives no dates.
+  List<int> newWorkIds(int sourceId, ContentKind kind, {int limit = 120}) => [
+    for (final r in db.select(
+      // A bare column with MAX(): SQLite takes it from the newest row.
+      'SELECT i.id, MAX(i.added_at) AS a FROM items i '
+      'LEFT JOIN tmdb_matches m ON m.group_key = i.group_key $editJoins'
+      'WHERE i.source_id = ? AND i.kind = ? AND i.added_at IS NOT NULL '
+      'AND $visibleItem '
+      'GROUP BY COALESCE(m.tmdb_id, i.group_key) ORDER BY a DESC LIMIT ?',
+      [sourceId, kind.name, limit],
+    ))
+      r['id'] as int,
+  ];
+
+  /// Whether the provider dates the entries of [kind] (Xtream does).
+  bool hasAddedDates(int sourceId, ContentKind kind) => db.select(
+    'SELECT 1 FROM items WHERE source_id = ? AND kind = ? '
+    'AND added_at IS NOT NULL LIMIT 1',
+    [sourceId, kind.name],
+  ).isNotEmpty;
+
   /// Favorite works, most recently added first.
   List<int> favoriteWorkIds(int sourceId, ContentKind kind) => [
     for (final r in db.select(

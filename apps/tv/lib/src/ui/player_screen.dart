@@ -17,6 +17,15 @@ import 'player_gestures.dart';
 import 'live_screen.dart';
 import 'tracks_dialog.dart';
 
+/// Bumped when a channel is watched: « Récentes » follows, without a
+/// synchronisation (the list stays on the device).
+final recentChannelsRevisionProvider = NotifierProvider<CatalogRevision, int>(
+  CatalogRevision.new,
+);
+
+/// Setting: the app opens on the last channel watched.
+const resumeChannelKey = 'tv.live.resume';
+
 /// The channels the player zaps through.
 abstract class LivePlaylist {
   LivePlaylist._();
@@ -182,6 +191,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     final item = widget.playlist[index];
     if (item == null) return;
     if (!retry) {
+      ref
+          .read(catalogStoreProvider)
+          .recordChannel(item.sourceId, item.externalId);
+      ref.read(recentChannelsRevisionProvider.notifier).bump();
       if (index != _index) _previousIndex = _index;
       _retries = 0;
       _lastError = null;

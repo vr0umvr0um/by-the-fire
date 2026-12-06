@@ -2,6 +2,7 @@ import 'package:btf_catalog/btf_catalog.dart';
 import 'package:btf_ui/btf_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../data/providers.dart';
 import '../data/watch.dart';
@@ -155,7 +156,13 @@ class _WorkScreenState extends ConsumerState<WorkScreen> {
     }
 
     final mobile = ref.watch(formFactorProvider).isMobile;
+    final sheet = switch (lead.tmdb) {
+      final t? => ref.watch(tmdbSheetProvider((_listKind(lead), t.id))).value,
+      null => null,
+    };
     final header = _Header(
+      trailer: sheet?.trailerUrl,
+      cast: sheet?.cast ?? const [],
       item: lead,
       original: info.original,
       genre: info.genre,
@@ -284,6 +291,8 @@ class _Header extends StatelessWidget {
     required this.compact,
     this.inList,
     this.onList,
+    this.trailer,
+    this.cast = const [],
     this.original,
     this.genre,
     this.rating,
@@ -295,6 +304,11 @@ class _Header extends StatelessWidget {
   /// In « Suivie »; null when TMDB does not know the work.
   final bool? inList;
   final VoidCallback? onList;
+
+  /// YouTube page of the trailer (TMDB), opened in the YouTube app or the
+  /// browser.
+  final Uri? trailer;
+  final List<TmdbCastMember> cast;
   final String? original;
   final String? genre;
   final double? rating;
@@ -342,6 +356,30 @@ class _Header extends StatelessWidget {
           const SizedBox(height: 12),
           Text(plot!, maxLines: 8, overflow: TextOverflow.ellipsis),
         ],
+        // The main actors, each with their role: read at a glance.
+        if (cast.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Text.rich(
+            TextSpan(
+              children: [
+                const TextSpan(
+                  text: 'Avec ',
+                  style: TextStyle(color: BtfColors.blush),
+                ),
+                TextSpan(
+                  text: [
+                    for (final c in cast.take(6))
+                      c.character == null || c.character!.isEmpty
+                          ? c.name
+                          : '${c.name} (${c.character})',
+                  ].join(', '),
+                ),
+              ],
+            ),
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
         const SizedBox(height: 12),
         Wrap(
           spacing: 8,
@@ -365,6 +403,27 @@ class _Header extends StatelessWidget {
                 ),
                 label: Text(inList! ? 'Dans ma liste' : 'Ajouter à ma liste'),
                 onPressed: onList,
+              ),
+            if (trailer case final url?)
+              OutlinedButton.icon(
+                icon: const Icon(Icons.smart_display_outlined),
+                label: const Text('Bande-annonce'),
+                onPressed: () async {
+                  final opened = await launchUrl(
+                    url,
+                    mode: LaunchMode.externalApplication,
+                  ).catchError((Object _) => false);
+                  if (!opened && context.mounted) {
+                    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'Impossible d’ouvrir la bande-annonce : ni YouTube '
+                          'ni navigateur sur cet appareil.',
+                        ),
+                      ),
+                    );
+                  }
+                },
               ),
             OutlinedButton.icon(
               icon: const Icon(Icons.edit_outlined),
@@ -729,7 +788,47 @@ class _XtreamSeries extends ConsumerWidget {
         ];
         VodEntry entryOf(SeriesEpisode e) =>
             queue.firstWhere((q) => q.externalId == e.id);
+        bool seen(VodEntry q) =>
+            isWatched(journal, q.watch, saved[q.externalId]);
+        final next = nextEpisode(
+          [for (final q in queue) q.externalId],
+          [for (final q in queue) seen(q)],
+          lastWatched?.resumable ?? false ? lastWatched!.externalId : null,
+        );
+        void play(int index, {bool resume = true}) =>
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) =>
+                    VodPlayerScreen(queue: queue, index: index, resume: resume),
+              ),
+            );
         children.addAll([
+          if (next != null) ...[
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FocusTile(
+                autofocus: versions.length == 1,
+                selected: true,
+                onTap: () => play(next.index),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 10,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.play_arrow, color: BtfColors.rose),
+                    const SizedBox(width: 8),
+                    Text(
+                      '${next.resume ? 'Reprendre' : 'Épisode suivant'} · '
+                      '${queue[next.index].subtitle}',
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+          ],
           if (seasons.length > 1) ...[
             Wrap(
               spacing: 8,
@@ -737,7 +836,9 @@ class _XtreamSeries extends ConsumerWidget {
               children: [
                 for (final s in seasons)
                   _Chip(
-                    label: 'Saison $s',
+                    label: seasonLabel(s, [
+                      for (final e in d.seasons[s]!) seen(entryOf(e)),
+                    ]),
                     selected: s == shown,
                     autofocus: false,
                     onTap: () => onSeason(s),
@@ -779,6 +880,7 @@ class _XtreamSeries extends ConsumerWidget {
               autofocus:
                   versions.length == 1 &&
                   seasons.length == 1 &&
+                  next == null &&
                   (lastWatched == null
                       ? i == 0
                       : e.id == lastWatched.externalId),
@@ -1066,4 +1168,31 @@ Future<void> _episodeActions(
         mark(season, false);
       }),
   ]);
+}
+
+/// The episode to play next among [ids], in order: the one left in the
+/// middle ([inProgress]), else the first not [seen] after the last one
+/// seen. Null when nothing was seen yet, or everything was.
+({int index, bool resume})? nextEpisode(
+  List<String> ids,
+  List<bool> seen,
+  String? inProgress,
+) {
+  if (inProgress != null) {
+    final i = ids.indexOf(inProgress);
+    if (i >= 0) return (index: i, resume: true);
+  }
+  final last = seen.lastIndexOf(true);
+  if (last < 0) return null;
+  final i = seen.indexOf(false, last + 1);
+  return i < 0 ? null : (index: i, resume: false);
+}
+
+/// « Saison 2 », « Saison 2 · 3 à voir » once started, « Saison 1 ✓ » when
+/// every episode is seen.
+String seasonLabel(int season, List<bool> seen) {
+  final left = seen.where((s) => !s).length;
+  if (seen.isNotEmpty && left == 0) return 'Saison $season ✓';
+  if (left < seen.length) return 'Saison $season · $left à voir';
+  return 'Saison $season';
 }

@@ -25,7 +25,7 @@ class CatalogStore {
   /// categories come first until the user orders the list by hand.
   List<String> preferredLanguages = const [];
 
-  static const schemaVersion = 13;
+  static const schemaVersion = 15;
 
   static const _busyTimeoutMs = 10000;
 
@@ -82,6 +82,8 @@ class CatalogStore {
       if (version < 11) _createV11();
       if (version < 12) _createV12();
       if (version < 13) _createV13();
+      if (version < 14) _createV14();
+      if (version < 15) _createV15();
       db.execute('PRAGMA user_version = $schemaVersion');
       db.execute('COMMIT');
     } catch (_) {
@@ -413,6 +415,24 @@ class CatalogStore {
         PRIMARY KEY (kind, tmdb_id)
       );
     ''');
+  }
+
+  /// Days of replay a live channel keeps (Xtream « tv_archive »).
+  void _createV14() {
+    final has = db
+        .select('PRAGMA table_info(items)')
+        .any((r) => r['name'] == 'archive_days');
+    if (!has) db.execute('ALTER TABLE items ADD COLUMN archive_days INTEGER');
+  }
+
+  /// Category of a guide programme (« Film », « Sport »…).
+  void _createV15() {
+    final has = db
+        .select('PRAGMA table_info(epg_programmes)')
+        .any((r) => r['name'] == 'category');
+    if (!has) {
+      db.execute('ALTER TABLE epg_programmes ADD COLUMN category TEXT');
+    }
   }
 
   /// SQL giving a random identity (32 hexadecimal digits).

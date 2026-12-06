@@ -10,12 +10,19 @@ class EpgProgramme {
     required this.stop,
     required this.title,
     this.description,
+    this.category,
   });
 
   final DateTime start;
   final DateTime stop;
   final String title;
   final String? description;
+
+  /// The guide's first category (« Film », « Sport », « Magazine »…).
+  final String? category;
+
+  /// The kind of programme, read from [category].
+  EpgGenre get genre => EpgGenre.of(category);
 
   bool isOnAir(DateTime now) => !now.isBefore(start) && now.isBefore(stop);
 
@@ -24,6 +31,44 @@ class EpgProgramme {
     final total = stop.difference(start).inSeconds;
     if (total <= 0) return 0;
     return (now.difference(start).inSeconds / total).clamp(0, 1).toDouble();
+  }
+}
+
+/// Broad kinds of programmes, for colours and filters of the guide.
+enum EpgGenre {
+  movie('Films'),
+  series('Séries'),
+  sport('Sport'),
+  news('Info'),
+  kids('Jeunesse'),
+  documentary('Docs'),
+  other('Autres');
+
+  const EpgGenre(this.label);
+  final String label;
+
+  static const _words = <EpgGenre, List<String>>{
+    // Before « film »: « téléfilm » is still a film, « film d'animation »
+    // for children is a film too.
+    movie: ['film', 'movie', 'cinéma', 'cinema'],
+    kids: ['jeunesse', 'enfant', 'children', 'kids', 'dessin anim', 'cartoon'],
+    series: ['série', 'serie', 'feuilleton', 'sitcom', 'soap'],
+    sport: [
+      'sport', 'football', 'rugby', 'tennis', 'basket', 'cyclisme', //
+      'formule 1', 'golf', 'boxe', 'handball',
+    ],
+    news: ['info', 'news', 'journal', 'actualit', 'météo', 'politique'],
+    documentary: ['document', 'découverte', 'nature', 'histoire', 'science'],
+  };
+
+  /// The genre a guide category names; [other] when none.
+  static EpgGenre of(String? category) {
+    if (category == null || category.isEmpty) return other;
+    final c = category.toLowerCase();
+    for (final MapEntry(:key, :value) in _words.entries) {
+      if (value.any(c.contains)) return key;
+    }
+    return other;
   }
 }
 
@@ -56,6 +101,7 @@ Stream<XmltvRecord> readXmltv(Stream<List<int>> bytes) async* {
   DateTime? stop;
   String? title;
   String? description;
+  String? category;
   String? field;
   final text = StringBuffer();
 
@@ -75,7 +121,8 @@ Stream<XmltvRecord> readXmltv(Stream<List<int>> bytes) async* {
               stop = parseXmltvTime(attribute('stop'));
               title = null;
               description = null;
-            case 'display-name' || 'title' || 'desc':
+              category = null;
+            case 'display-name' || 'title' || 'desc' || 'category':
               field = name;
               text.clear();
           }
@@ -94,6 +141,9 @@ Stream<XmltvRecord> readXmltv(Stream<List<int>> bytes) async* {
               field = null;
             case 'desc' when programmeChannel != null:
               description ??= _clean(text.toString());
+              field = null;
+            case 'category' when programmeChannel != null:
+              category ??= _clean(text.toString());
               field = null;
             case 'channel':
               final id = channelId;
@@ -114,6 +164,7 @@ Stream<XmltvRecord> readXmltv(Stream<List<int>> bytes) async* {
                     stop: stop,
                     title: title ?? '',
                     description: description,
+                    category: category,
                   ),
                 );
               }

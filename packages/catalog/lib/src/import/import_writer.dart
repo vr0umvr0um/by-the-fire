@@ -19,6 +19,7 @@ class ItemRecord {
     this.tmdbId,
     this.rating,
     this.addedAt,
+    this.archiveDays,
   });
 
   final String externalId;
@@ -35,6 +36,9 @@ class ItemRecord {
   final int? tmdbId;
   final double? rating;
   final int? addedAt;
+
+  /// Days of replay of a live channel; null without replay.
+  final int? archiveDays;
 }
 
 /// Counters of one import.
@@ -82,16 +86,16 @@ class KindWriter {
       INSERT INTO items (source_id, kind, external_id, category_external_id,
         raw_name, title, year, season, episode, audio, subtitles, quality,
         platform, language_source, logo, container, url, epg_id, tmdb_id,
-        rating, added_at, position, group_key, hash)
+        rating, added_at, archive_days, position, group_key, hash)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-        ?, ?)
+        ?, ?, ?)
     ''');
     _update = db.prepare('''
       UPDATE items SET category_external_id = ?, raw_name = ?, title = ?,
         year = ?, season = ?, episode = ?, audio = ?, subtitles = ?,
         quality = ?, platform = ?, language_source = ?, logo = ?,
         container = ?, url = ?, epg_id = ?, tmdb_id = ?, rating = ?,
-        added_at = ?, position = ?, group_key = ?, hash = ?
+        added_at = ?, archive_days = ?, position = ?, group_key = ?, hash = ?
       WHERE id = ?
     ''');
     _move = db.prepare('UPDATE items SET position = ? WHERE id = ?');
@@ -153,6 +157,7 @@ class KindWriter {
       r.tmdbId,
       r.rating,
       r.addedAt,
+      r.archiveDays,
       position,
       groupKeyFor(
         kind: kind == ContentKind.episode ? 'series' : kind.name,

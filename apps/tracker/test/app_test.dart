@@ -660,7 +660,11 @@ void main() {
     expect(find.text('${(4 * episodeGuess + 136) ~/ 60} h'), findsOneWidget);
     expect(find.text('Heures par mois'), findsOneWidget);
     expect(find.text('Action'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('4 épisodes'), 100);
+    await tester.scrollUntilVisible(
+      find.text('4 épisodes'),
+      100,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Breaking Bad'), findsOneWidget);
   });
 

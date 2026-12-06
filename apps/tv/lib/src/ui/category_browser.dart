@@ -11,6 +11,8 @@ import 'focus_tile.dart';
 const favoritesKey = '\u0000favorites';
 const allKey = '\u0000all';
 const continueKey = '\u0000continue';
+const recentKey = '\u0000recent';
+const newKey = '\u0000new';
 
 /// Key of a custom group in the category menu.
 String groupKey(int id) => '\u0000group:$id';

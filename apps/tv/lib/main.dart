@@ -12,6 +12,7 @@ import 'src/data/providers.dart';
 import 'src/platform/form_factor.dart';
 import 'src/ui/home_screen.dart';
 import 'src/ui/keyboard_help.dart';
+import 'src/ui/reminder_watcher.dart';
 import 'src/ui/watch_link.dart';
 
 Future<void> main() async {
@@ -110,7 +111,7 @@ class ByTheFireTvApp extends StatelessWidget {
               ignoreTextFields: false,
             ),
           },
-          child: child!,
+          child: ReminderWatcher(navigator: _navigator, child: child!),
         ),
       ),
       home: const HomeScreen(),

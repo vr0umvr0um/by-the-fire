@@ -158,6 +158,40 @@ void main() {
     expect(p.finished, isTrue);
   });
 
+  test('a finished series watched again: the next one, then the end', () {
+    final show = TmdbShow.fromJson(_showJson(status: 'Ended'));
+    final aired = show.episodes.where((e) => e.airedBy(DateTime.now()));
+    store.markEpisodes(show, aired, device: 'TV', at: DateTime(2026, 1, 1));
+    expect(store.rewatchRound(show.id), isNull);
+    expect(store.startRewatch(show), 2);
+    expect(store.rewatchRound(show.id), 2);
+    final now = DateTime.now();
+    expect(store.rewatchNext(show, 2, now)!.code, 'S01E01');
+    store.markEpisodes(
+      show,
+      [show.episodes.first],
+      device: 'TV',
+      at: DateTime(2026, 2, 1),
+    );
+    expect(store.rewatchNext(show, 2, now)!.code, 'S01E02');
+    expect(
+      store.episodeWatchCounts(show.id)[WatchTarget.episode(show.id, 1, 1)],
+      2,
+    );
+    store.markEpisodes(
+      show,
+      aired.skip(1),
+      device: 'TV',
+      at: DateTime(2026, 3, 1),
+    );
+    // Every aired episode seen twice: the round is over.
+    expect(store.rewatchNext(show, 2, now), isNull);
+    store.setRewatchRound(show.id, null);
+    expect(store.rewatchRound(show.id), isNull);
+    // Once more: the third time (the episode yet to air does not count).
+    expect(store.startRewatch(show), 3);
+  });
+
   test('movies seen come from the journal, taken back ones left out', () {
     final t = DateTime(2026, 12, 1);
     store.logWatch(

@@ -29,11 +29,13 @@ class VodEntry {
     this.url,
     this.parentId,
     this.watch,
+    this.replay = false,
   });
 
   final int sourceId;
 
-  /// [ContentKind.movie] or [ContentKind.episode].
+  /// [ContentKind.movie] or [ContentKind.episode]; [ContentKind.live] for
+  /// a [replay].
   final ContentKind kind;
   final String externalId;
 
@@ -53,6 +55,10 @@ class VodEntry {
 
   /// Its TMDB identity, to log it in the journal once watched.
   final WatchTarget? watch;
+
+  /// A past programme of a live channel, played from the provider's
+  /// archive: no position saved, nothing logged.
+  final bool replay;
 }
 
 /// Full-screen player for movies and episodes.
@@ -261,7 +267,9 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
       setState(() => _status = 'Identifiants introuvables pour cette source');
       return;
     }
-    final saved = _store.progress(entry.sourceId, entry.kind, entry.externalId);
+    final saved = entry.replay
+        ? null
+        : _store.progress(entry.sourceId, entry.kind, entry.externalId);
     final start = resume && saved != null && saved.resumable
         ? saved.position - const Duration(seconds: 5)
         : null;
@@ -279,7 +287,8 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
   /// Saves where the playback is. Never waits for the database: if an
   /// import or the TMDB matching is writing, it is tried again later.
   void _save({Duration wait = const Duration(milliseconds: 200)}) {
-    if (_duration < const Duration(minutes: 1) ||
+    if (_entry.replay ||
+        _duration < const Duration(minutes: 1) ||
         _position < const Duration(seconds: 5)) {
       return;
     }

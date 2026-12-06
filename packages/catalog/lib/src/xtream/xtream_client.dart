@@ -7,6 +7,7 @@ import '../epg/xmltv.dart';
 import '../model.dart';
 import '../util/lenient.dart';
 import 'json_array_splitter.dart';
+import 'xtream_account.dart';
 import 'xtream_details.dart';
 
 /// Xtream Codes account. The password is only used to build requests; it is
@@ -59,6 +60,26 @@ class XtreamCredentials {
         username,
         password,
         '$id.$ext',
+      ],
+    );
+  }
+
+  /// Replay URL of a past programme of live channel [id] (« timeshift »):
+  /// [start] in the device's time, [duration] long.
+  Uri catchupUrl(String id, DateTime start, Duration duration) {
+    String two(int n) => n.toString().padLeft(2, '0');
+    final t = start.toLocal();
+    final at =
+        '${t.year}-${two(t.month)}-${two(t.day)}:${two(t.hour)}-${two(t.minute)}';
+    return server.replace(
+      pathSegments: [
+        ...server.pathSegments,
+        'timeshift',
+        username,
+        password,
+        '${duration.inMinutes.clamp(1, 24 * 60)}',
+        at,
+        '$id.ts',
       ],
     );
   }
@@ -174,6 +195,10 @@ class XtreamClient {
     }
     return info;
   }
+
+  /// The subscription: end date, connections.
+  Future<XtreamAccount> account() async =>
+      XtreamAccount.fromJson(await accountInfo());
 
   /// Details and episodes of one series.
   Future<SeriesDetails> seriesInfo(String seriesId) async =>

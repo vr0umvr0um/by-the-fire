@@ -101,6 +101,52 @@ void main() {
     expect(s.topSeries, [('Mini', 3)]);
   });
 
+  test('« Mon année »: one year only, its best month, its films', () {
+    store.cacheShow(_show(), language: 'fr');
+    for (final n in [1, 2]) {
+      watch(WatchTarget.episode(1, 1, n), DateTime(2025, 3, n));
+    }
+    watch(WatchTarget.episode(1, 1, 3), DateTime(2026, 2, 1));
+    store.logWatch(
+      const WatchTarget.movie(603),
+      device: 'TV',
+      at: DateTime(2025, 6, 1),
+      title: 'Matrix',
+    );
+    store.logWatch(
+      const WatchTarget.movie(238),
+      device: 'TV',
+      at: DateTime(2025, 5, 1),
+      title: 'Le Parrain',
+    );
+    store.logWatch(
+      const WatchTarget.movie(11),
+      device: 'TV',
+      at: DateTime(2025, 4, 1),
+      title: 'Star Wars',
+    );
+    store.logWatch(
+      const WatchTarget.movie(603),
+      device: 'TV',
+      at: DateTime(2025, 6, 2),
+      title: 'Matrix',
+    );
+    store.setRating(TmdbKind.movie, 603, 9);
+
+    expect(store.watchYears(), [2026, 2025]);
+    final y = store.trackerStats(year: 2025);
+    expect(y.episodes, 2);
+    expect(y.movies, 4);
+    expect(y.months.first.month, DateTime(2025, 1));
+    expect(y.months.last.month, DateTime(2025, 12));
+    expect(y.bestMonth!.month, DateTime(2025, 6)); // Matrix twice
+    expect(y.activeDays, 6);
+    // The rated one first, then in the order they were seen.
+    expect(y.films, [('Matrix', 9), ('Star Wars', null), ('Le Parrain', null)]);
+    expect(store.trackerStats(year: 2024).isEmpty, isTrue);
+    expect(store.trackerStats(year: 2024).bestMonth, isNull);
+  });
+
   test('imported works get their poster from the facts', () {
     // As a WeTrakr import leaves them: no poster.
     store.putInLibrary(

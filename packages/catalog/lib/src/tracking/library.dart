@@ -283,6 +283,51 @@ extension TrackerLibrary on CatalogStore {
     ]);
   }
 
+  /// Times each episode of [showId] was watched (rewatches included).
+  Map<WatchTarget, int> episodeWatchCounts(int showId) => {
+    for (final r in db.select(
+      'SELECT target, COUNT(*) AS n FROM watch_events '
+      'WHERE watched = 1 AND target LIKE ? GROUP BY target',
+      ['episode:$showId:%'],
+    ))
+      ?WatchTarget.parse(r['target'] as String): r['n'] as int,
+  };
+
+  /// A series watched again: the time it is (2 for the second), kept on
+  /// this device; null when it is not being watched again.
+  int? rewatchRound(int showId) =>
+      int.tryParse(setting('tracker.rewatch.$showId') ?? '');
+
+  void setRewatchRound(int showId, int? round) =>
+      setSetting('tracker.rewatch.$showId', round?.toString());
+
+  /// Starts watching [show] again: the next time is one more than the
+  /// fewest times an episode was seen.
+  int startRewatch(TmdbShow show, {DateTime? now}) {
+    final counts = episodeWatchCounts(show.id);
+    final aired = show.episodes.where((e) => e.airedBy(now ?? DateTime.now()));
+    var fewest = 0;
+    for (final (i, e) in aired.indexed) {
+      final n = counts[WatchTarget.episode(show.id, e.season, e.number)] ?? 0;
+      if (i == 0 || n < fewest) fewest = n;
+    }
+    final round = fewest + 1 < 2 ? 2 : fewest + 1;
+    setRewatchRound(show.id, round);
+    return round;
+  }
+
+  /// The next episode of a rewatch: the first aired one seen fewer than
+  /// [round] times; null when the round is over.
+  ShowEpisode? rewatchNext(TmdbShow show, int round, DateTime now) {
+    final counts = episodeWatchCounts(show.id);
+    for (final e in show.episodes) {
+      if (!e.airedBy(now)) break;
+      final n = counts[WatchTarget.episode(show.id, e.season, e.number)] ?? 0;
+      if (n < round) return e;
+    }
+    return null;
+  }
+
   /// The episodes up to [last] (included) not yet watched: « tout
   /// jusqu'ici ».
   List<ShowEpisode> unwatchedUpTo(TmdbShow show, ShowEpisode last) {

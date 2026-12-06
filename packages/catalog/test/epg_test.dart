@@ -28,6 +28,17 @@ void main() {
     expect(parseXmltvTime('nope'), isNull);
   });
 
+  test('guide categories give a genre', () {
+    expect(EpgGenre.of('Film'), EpgGenre.movie);
+    expect(EpgGenre.of('Série policière'), EpgGenre.series);
+    expect(EpgGenre.of('Football'), EpgGenre.sport);
+    expect(EpgGenre.of('Journal'), EpgGenre.news);
+    expect(EpgGenre.of('Dessin animé'), EpgGenre.kids);
+    expect(EpgGenre.of('Documentaire animalier'), EpgGenre.documentary);
+    expect(EpgGenre.of('Jeu'), EpgGenre.other);
+    expect(EpgGenre.of(null), EpgGenre.other);
+  });
+
   group('full guide', () {
     late CatalogStore store;
     late int sourceId;
@@ -36,11 +47,20 @@ void main() {
     final now = DateTime.now();
     final hour = DateTime(now.year, now.month, now.day, now.hour);
 
-    String programme(String channel, int fromHour, int toHour, String title) =>
+    String programme(
+      String channel,
+      int fromHour,
+      int toHour,
+      String title, {
+      String? category,
+    }) =>
         '<programme start="${_xmltvTime(hour.add(Duration(hours: fromHour)))}" '
         'stop="${_xmltvTime(hour.add(Duration(hours: toHour)))}" '
         'channel="$channel"><title lang="fr">$title</title>'
-        '<desc>Résumé de $title</desc></programme>';
+        '<desc>Résumé de $title</desc>'
+        '${category == null ? '' : '<category lang="fr">$category</category>'
+                  '<category lang="en">Other</category>'}'
+        '</programme>';
 
     Future<void> writeGuide(List<String> programmes, {bool gz = false}) async {
       final xml =
@@ -97,7 +117,7 @@ void main() {
     test('keeps the programmes of the channels, now and next', () async {
       await writeGuide([
         programme('TF1.fr', -1, 1, 'Journal'),
-        programme('TF1.fr', 1, 2, 'Film'),
+        programme('TF1.fr', 1, 2, 'Film', category: 'Téléfilm'),
         programme('TF1.fr', -50, -49, 'Trop vieux'),
         programme('TF1.fr', 100, 101, 'Trop loin'),
         programme('france2.fr', 0, 1, 'Météo'),
@@ -109,6 +129,9 @@ void main() {
       expect(tf1.current!.title, 'Journal');
       expect(tf1.current!.description, 'Résumé de Journal');
       expect(tf1.next!.title, 'Film');
+      expect(tf1.next!.category, 'Téléfilm');
+      expect(tf1.next!.genre, EpgGenre.movie);
+      expect(tf1.current!.genre, EpgGenre.other);
       expect(tf1.current!.progress(now), inInclusiveRange(0.5, 1));
 
       // Arte has no guide id: nothing kept for it until linked by hand.

@@ -296,3 +296,33 @@ class TrackerTab extends Notifier<int> {
 
   void show(int tab) => state = tab;
 }
+
+/// What TMDB advises after a work, and the works like it; null offline or
+/// without a key.
+final relatedProvider =
+    FutureProvider.family<
+      (List<TmdbCandidate>, List<TmdbCandidate>)?,
+      (TmdbKind, int)
+    >((ref, key) async {
+      final (kind, id) = key;
+      try {
+        return await withTmdb(ref, (c) async {
+          final lists = await Future.wait([
+            c.recommendations(kind, id),
+            c.similar(kind, id),
+          ]);
+          return (
+            [
+              for (final w in lists[0])
+                if (w.id != id) w,
+            ],
+            [
+              for (final w in lists[1])
+                if (w.id != id) w,
+            ],
+          );
+        });
+      } on Object {
+        return null;
+      }
+    });

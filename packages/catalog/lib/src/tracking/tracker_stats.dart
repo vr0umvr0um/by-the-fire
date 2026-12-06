@@ -4,6 +4,7 @@ import '../store/catalog_store.dart';
 import '../tmdb/tmdb_client.dart';
 import '../tmdb/tmdb_show.dart';
 import 'library.dart';
+import 'ratings.dart';
 import 'tracker_transfer.dart';
 import 'watch_journal.dart';
 
@@ -43,6 +44,22 @@ class TrackerStats {
 
   /// Series with the most episodes watched (title, episodes).
   final List<(String, int)> topSeries = [];
+
+  /// Films seen, the best rated first, then the first seen (title, my
+  /// rating or null).
+  final List<(String, int?)> films = [];
+
+  /// Days with something watched.
+  int activeDays = 0;
+
+  /// The month watched the most; null when nothing was.
+  MonthStats? get bestMonth {
+    MonthStats? best;
+    for (final m in months) {
+      if (m.minutes > (best?.minutes ?? 0)) best = m;
+    }
+    return best;
+  }
 
   bool get isEmpty => episodes == 0 && movies == 0;
 
@@ -145,14 +162,27 @@ extension TrackerStatistics on CatalogStore {
     return [for (final l in standing.values) ...l];
   }
 
-  TrackerStats trackerStats({DateTime? now}) {
+  /// Years with something in the journal, the latest first.
+  List<int> watchYears() {
+    final years = {for (final e in _views()) e.at.toLocal().year}.toList()
+      ..sort((a, b) => b.compareTo(a));
+    return years;
+  }
+
+  /// The statistics of everything watched; with [year], of that year only
+  /// (« Mon année »), its months from January to December.
+  TrackerStats trackerStats({DateTime? now, int? year}) {
     final at = now ?? DateTime.now();
     final stats = TrackerStats();
     final months = <(int, int), MonthStats>{};
     for (var i = 11; i >= 0; i--) {
-      final m = DateTime(at.year, at.month - i);
+      final m = year == null
+          ? DateTime(at.year, at.month - i)
+          : DateTime(year, 12 - i);
       months[(m.year, m.month)] = MonthStats(m);
     }
+    final days = <(int, int, int)>{};
+    final films = <int, String>{};
     final facts = <(TmdbKind, int), TmdbFacts?>{};
     final shows = <int, TmdbShow?>{};
     final genres = <String, int>{};
@@ -161,6 +191,9 @@ extension TrackerStatistics on CatalogStore {
 
     for (final e in _views()) {
       final t = e.target;
+      final local = e.at.toLocal();
+      if (year != null && local.year != year) continue;
+      days.add((local.year, local.month, local.day));
       final kind = t.isEpisode ? TmdbKind.tv : TmdbKind.movie;
       final f = facts.putIfAbsent((
         kind,
@@ -188,6 +221,7 @@ extension TrackerStatistics on CatalogStore {
       } else {
         stats.movies++;
         runtime = f?.runtime;
+        films.putIfAbsent(t.tmdbId, () => e.title ?? '');
       }
       final minutes = runtime ?? (t.isEpisode ? episodeGuess : movieGuess);
       stats.minutes += minutes;
@@ -195,7 +229,6 @@ extension TrackerStatistics on CatalogStore {
       for (final g in f?.genres ?? const <String>[]) {
         genres[g] = (genres[g] ?? 0) + minutes;
       }
-      final local = e.at.toLocal();
       if (months[(local.year, local.month)] case final m?) {
         if (t.isEpisode) {
           m.episodes++;
@@ -206,6 +239,16 @@ extension TrackerStatistics on CatalogStore {
       }
     }
     stats.months.addAll(months.values);
+    stats.activeDays = days.length;
+    final rated = ratings(TmdbKind.movie);
+    final seen = films.entries.where((f) => f.value.isNotEmpty).toList();
+    // Sorted by rating; the same rating keeps the order they were seen.
+    final order = {for (final (i, f) in seen.indexed) f.key: i};
+    seen.sort((a, b) {
+      final r = (rated[b.key] ?? -1).compareTo(rated[a.key] ?? -1);
+      return r != 0 ? r : order[a.key]!.compareTo(order[b.key]!);
+    });
+    stats.films.addAll([for (final f in seen) (f.value, rated[f.key])]);
     stats.genres.addAll(
       (genres.entries.toList()..sort((a, b) => b.value.compareTo(a.value))).map(
         (e) => (e.key, e.value),

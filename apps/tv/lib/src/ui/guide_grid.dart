@@ -4,9 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/guide.dart';
+import '../data/providers.dart';
+import '../data/reminders.dart';
 import 'focus_tile.dart';
 import 'live_screen.dart';
 import 'player_screen.dart';
+import 'vod_player_screen.dart';
 
 /// Whether live TV shows the programme guide rather than the plain list.
 final liveGuideModeProvider = NotifierProvider<LiveGuideMode, bool>(
@@ -49,11 +52,57 @@ class _GuideGridState extends ConsumerState<GuideGrid> {
 
   void _shift(Duration d) => setState(() => _start = _start.add(d));
 
+  /// Programmes of this genre stand out, the others fade.
+  EpgGenre? _genre;
+
+  /// « Aller à… »: now, tonight, tomorrow…
+  Future<void> _jump() async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    DateTime at(int day, int hour, [int minute = 0]) =>
+        today.add(Duration(days: day, hours: hour, minutes: minute));
+    final choices = [
+      ('Maintenant', now),
+      if (now.hour < 20) ('Ce soir', at(0, 20, 30)),
+      ('Cette nuit', at(0, 23)),
+      ('Demain matin', at(1, 8)),
+      ('Demain midi', at(1, 12)),
+      ('Demain soir', at(1, 20, 30)),
+      ('Hier soir', at(-1, 20, 30)),
+    ];
+    final picked = await showDialog<DateTime>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Aller à'),
+        children: [
+          for (final (i, (label, time)) in choices.indexed)
+            ListTile(
+              autofocus: i == 0,
+              title: Text(label),
+              trailing: Text(
+                guideDayLabel(time, now),
+                style: const TextStyle(color: BtfColors.blush),
+              ),
+              onTap: () => Navigator.pop(context, time),
+            ),
+        ],
+      ),
+    );
+    // The window starts half an hour before: what begins is in sight.
+    if (picked != null && mounted) setState(() => _start = _startFor(picked));
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.watch(guideRevisionProvider);
     final now = ref.watch(clockProvider);
     final end = _start.add(_span);
+    ref.watch(remindersProvider);
+    final reminders = ref.read(remindersProvider.notifier);
+    final sourceId = widget.playlist[0]?.sourceId;
+    final genres =
+        sourceId != null &&
+        ref.read(catalogStoreProvider).hasEpgCategories(sourceId);
     return LayoutBuilder(
       builder: (context, constraints) {
         final narrow = constraints.maxWidth < 600;
@@ -64,65 +113,120 @@ class _GuideGridState extends ConsumerState<GuideGrid> {
         // The day arrows: « Up » from the channels, never « Right » from
         // the categories.
         return HeaderAbove(
-          header: Padding(
-            padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: channelWidth,
+          header: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Highlights one kind of programme when the guide says what
+              // each one is.
+              if (genres)
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
                   child: Row(
                     children: [
-                      IconButton(
-                        tooltip: '2 h plus tôt',
-                        visualDensity: VisualDensity.compact,
-                        icon: const Icon(Icons.chevron_left),
-                        onPressed: () => _shift(-_step),
-                      ),
-                      if (!narrow)
-                        Expanded(
-                          child: TextButton(
-                            onPressed: () => setState(
-                              () => _start = _startFor(DateTime.now()),
-                            ),
-                            child: Text(
-                              guideDayLabel(_start, now),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ),
-                      IconButton(
-                        tooltip: '2 h plus tard',
-                        visualDensity: VisualDensity.compact,
-                        icon: const Icon(Icons.chevron_right),
-                        onPressed: () => _shift(_step),
-                      ),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: SizedBox(
-                    height: 24,
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        for (var m = 0; m < _span.inMinutes; m += 30)
-                          Positioned(
-                            left: m * perMinute,
-                            child: Text(
-                              formatClock(_start.add(Duration(minutes: m))),
-                              style: const TextStyle(
-                                color: BtfColors.blush,
-                                fontSize: 12,
+                      for (final g in [null, ...EpgGenre.values])
+                        if (g != EpgGenre.other)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: FocusTile(
+                              selected: _genre == g,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 4,
+                              ),
+                              onTap: () => setState(() => _genre = g),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (g != null) ...[
+                                    Container(
+                                      width: 10,
+                                      height: 10,
+                                      decoration: BoxDecoration(
+                                        color: genreColour(g),
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                  ],
+                                  Text(
+                                    g?.label ?? 'Tout',
+                                    style: const TextStyle(fontSize: 13),
+                                  ),
+                                ],
                               ),
                             ),
                           ),
-                      ],
-                    ),
+                    ],
                   ),
                 ),
-              ],
-            ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: channelWidth,
+                      child: Row(
+                        children: [
+                          IconButton(
+                            tooltip: '2 h plus tôt',
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(Icons.chevron_left),
+                            onPressed: () => _shift(-_step),
+                          ),
+                          if (!narrow)
+                            Expanded(
+                              child: TextButton(
+                                onPressed: _jump,
+                                child: Text(
+                                  guideDayLabel(_start, now),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ),
+                          if (narrow)
+                            IconButton(
+                              tooltip: 'Aller à…',
+                              visualDensity: VisualDensity.compact,
+                              icon: const Icon(Icons.schedule),
+                              onPressed: _jump,
+                            ),
+                          IconButton(
+                            tooltip: '2 h plus tard',
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(Icons.chevron_right),
+                            onPressed: () => _shift(_step),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: SizedBox(
+                        height: 24,
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            for (var m = 0; m < _span.inMinutes; m += 30)
+                              Positioned(
+                                left: m * perMinute,
+                                child: Text(
+                                  formatClock(_start.add(Duration(minutes: m))),
+                                  style: const TextStyle(
+                                    color: BtfColors.blush,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
           body: Stack(
             children: [
@@ -162,6 +266,25 @@ class _GuideGridState extends ConsumerState<GuideGrid> {
                             PlayerScreen(playlist: widget.playlist, index: i),
                       ),
                     ),
+                    onReplay: (p) => replayProgramme(context, ref, item, p),
+                    highlight: _genre,
+                    reminded: (p) => reminders.has(item, p),
+                    onRemind: (p) {
+                      final had = reminders.has(item, p);
+                      reminders.toggle(item, p);
+                      ScaffoldMessenger.maybeOf(context)
+                        ?..hideCurrentSnackBar()
+                        ..showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              had
+                                  ? 'Rappel retiré'
+                                  : 'Rappel à ${formatClock(p.start)} : '
+                                        '${p.title}',
+                            ),
+                          ),
+                        );
+                    },
                     onLongPress: widget.onLongPress == null
                         ? null
                         : () => widget.onLongPress!(item),
@@ -203,6 +326,10 @@ class _GuideRow extends StatelessWidget {
     required this.x,
     required this.channelWidth,
     required this.onPlay,
+    required this.onReplay,
+    required this.reminded,
+    required this.onRemind,
+    this.highlight,
     this.onLongPress,
   });
 
@@ -214,6 +341,14 @@ class _GuideRow extends StatelessWidget {
   final double Function(DateTime) x;
   final double channelWidth;
   final VoidCallback onPlay;
+
+  /// Plays a past (or started) programme from the provider's archive.
+  final void Function(EpgProgramme p) onReplay;
+  final bool Function(EpgProgramme p) reminded;
+  final void Function(EpgProgramme p) onRemind;
+
+  /// The genre that stands out; null for all.
+  final EpgGenre? highlight;
   final VoidCallback? onLongPress;
 
   @override
@@ -228,7 +363,12 @@ class _GuideRow extends StatelessWidget {
         cells.add(SizedBox(width: x(from) - x(cursor)));
       }
       final onAir = p.isOnAir(now);
+      final replay = !onAir && item.canReplay(p.start, now);
       final width = x(to) - x(from);
+      final genre = p.genre;
+      final colour = genreColour(genre);
+      final faded = highlight != null && genre != highlight;
+      final alarm = reminded(p);
       cells.add(
         SizedBox(
           width: width,
@@ -238,47 +378,97 @@ class _GuideRow extends StatelessWidget {
             // says too little.
             child: Tooltip(
               message:
-                  '${formatClock(p.start)} – ${formatClock(p.stop)} · ${p.title}',
+                  '${formatClock(p.start)} – ${formatClock(p.stop)} · ${p.title}'
+                  '${genre == EpgGenre.other ? '' : ' · ${p.category}'}'
+                  '${replay ? ' · à revoir' : ''}'
+                  '${alarm ? ' · rappel prévu' : ''}',
               waitDuration: const Duration(milliseconds: 400),
-              child: FocusTile(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                selected: onAir,
-                onTap: onAir || p.stop.isBefore(now)
-                    ? onPlay
-                    : () => _showProgramme(context, p),
-                onLongPress: () => _showProgramme(context, p),
-                // Too narrow for a readable word: the tile alone (a long
-                // press shows the programme).
-                child: width < 48
-                    ? const SizedBox.expand()
-                    : Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            p.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: p.stop.isBefore(now)
-                                  ? BtfColors.blush
-                                  : null,
+              child: Opacity(
+                opacity: faded ? 0.35 : 1,
+                child: FocusTile(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  selected: onAir,
+                  // A past programme replays when the channel keeps an
+                  // archive; otherwise its sheet says what it was.
+                  onTap: onAir
+                      ? onPlay
+                      : replay
+                      ? () => onReplay(p)
+                      : () => _showProgramme(context, p),
+                  onLongPress: () => _showProgramme(context, p),
+                  // Too narrow for a readable word: the tile alone (a long
+                  // press shows the programme).
+                  child: Container(
+                    // The colour of its genre, on the left edge.
+                    decoration: colour == null
+                        ? null
+                        : BoxDecoration(
+                            border: Border(
+                              left: BorderSide(color: colour, width: 3),
                             ),
                           ),
-                          if (width >= 64)
-                            Text(
-                              formatClock(p.start),
-                              maxLines: 1,
-                              overflow: TextOverflow.clip,
-                              softWrap: false,
-                              style: const TextStyle(
-                                color: BtfColors.blush,
-                                fontSize: 11,
+                    padding: colour == null
+                        ? null
+                        : const EdgeInsets.only(left: 6),
+                    child: width < 48
+                        ? const SizedBox.expand()
+                        : Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                p.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: p.stop.isBefore(now)
+                                      ? BtfColors.blush
+                                      : null,
+                                ),
                               ),
-                            ),
-                        ],
-                      ),
+                              if (width >= 64)
+                                Row(
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        formatClock(p.start),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.clip,
+                                        softWrap: false,
+                                        style: const TextStyle(
+                                          color: BtfColors.blush,
+                                          fontSize: 11,
+                                        ),
+                                      ),
+                                    ),
+                                    if (alarm && width >= 96)
+                                      const Padding(
+                                        padding: EdgeInsets.only(left: 4),
+                                        child: Icon(
+                                          Icons.alarm,
+                                          size: 12,
+                                          color: BtfColors.rose,
+                                        ),
+                                      ),
+                                    if (replay && width >= 96)
+                                      const Padding(
+                                        padding: EdgeInsets.only(left: 4),
+                                        child: Icon(
+                                          Icons.history,
+                                          size: 12,
+                                          color: BtfColors.blush,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                            ],
+                          ),
+                  ),
+                ),
               ),
             ),
           ),
@@ -369,6 +559,24 @@ class _GuideRow extends StatelessWidget {
         ),
       ),
       actions: [
+        if (p.start.isAfter(DateTime.now()))
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              onRemind(p);
+            },
+            child: Text(reminded(p) ? 'Retirer le rappel' : 'Me rappeler'),
+          ),
+        if (item.canReplay(p.start, DateTime.now()))
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              onReplay(p);
+            },
+            child: Text(
+              p.isOnAir(DateTime.now()) ? 'Depuis le début' : 'Revoir',
+            ),
+          ),
         if (p.isOnAir(DateTime.now()))
           TextButton(
             onPressed: () {
@@ -383,6 +591,64 @@ class _GuideRow extends StatelessWidget {
           child: const Text('Fermer'),
         ),
       ],
+    ),
+  );
+}
+
+/// Colour of a kind of programme in the guide; null for the others.
+Color? genreColour(EpgGenre genre) => switch (genre) {
+  EpgGenre.movie => const Color(0xFFB085F5),
+  EpgGenre.series => const Color(0xFF4DB6AC),
+  EpgGenre.sport => const Color(0xFF81C784),
+  EpgGenre.news => const Color(0xFF64B5F6),
+  EpgGenre.kids => const Color(0xFFFFB74D),
+  EpgGenre.documentary => const Color(0xFFD7B98E),
+  EpgGenre.other => null,
+};
+
+/// Plays programme [p] of channel [item] from the provider's archive
+/// (Xtream « timeshift »), seekable like a film.
+Future<void> replayProgramme(
+  BuildContext context,
+  WidgetRef ref,
+  CatalogItem item,
+  EpgProgramme p,
+) async {
+  final credentials = await ref.read(
+    xtreamCredentialsProvider(item.sourceId).future,
+  );
+  if (!context.mounted) return;
+  if (credentials == null) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Identifiants introuvables pour ce replay.'),
+      ),
+    );
+    return;
+  }
+  final url = credentials.catchupUrl(
+    item.externalId,
+    p.start,
+    p.stop.difference(p.start),
+  );
+  await Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => VodPlayerScreen(
+        queue: [
+          VodEntry(
+            sourceId: item.sourceId,
+            kind: ContentKind.live,
+            externalId: item.externalId,
+            groupKey: item.groupKey,
+            title: p.title,
+            subtitle:
+                '${item.title} · ${guideDayLabel(p.start, DateTime.now())}',
+            url: url.toString(),
+            replay: true,
+          ),
+        ],
+        index: 0,
+      ),
     ),
   );
 }

@@ -54,7 +54,7 @@ extension CatalogEpg on CatalogStore {
     int limit = 200,
   }) => [
     for (final r in db.select(
-      'SELECT start, stop, title, description FROM epg_programmes '
+      'SELECT start, stop, title, description, category FROM epg_programmes '
       'WHERE source_id = ? AND channel = ? AND stop > ? AND start < ? '
       'ORDER BY start LIMIT ?',
       [
@@ -70,8 +70,16 @@ extension CatalogEpg on CatalogStore {
         stop: DateTime.fromMillisecondsSinceEpoch(r['stop'] as int),
         title: r['title'] as String,
         description: r['description'] as String?,
+        category: r['category'] as String?,
       ),
   ];
+
+  /// Whether the guide of the source says what kind each programme is.
+  bool hasEpgCategories(int sourceId) => db.select(
+    'SELECT 1 FROM epg_programmes WHERE source_id = ? '
+    'AND category IS NOT NULL LIMIT 1',
+    [sourceId],
+  ).isNotEmpty;
 
   /// Whether the guide knows [channel] until at least [until].
   bool hasGuideUntil(int sourceId, String channel, DateTime until) => db.select(
