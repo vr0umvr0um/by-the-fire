@@ -317,6 +317,31 @@ void main() {
     expect(find.text('Enregistrer'), findsOneWidget);
   });
 
+  testWidgets('the remote reaches the buttons of a source', (tester) async {
+    final store = (await tester.runAsync(() => _storeWithChannels(1)))!;
+    addTearDown(store.close);
+    await tester.pumpWidget(_app(store, FormFactor.tv));
+    await tester.pump();
+    await tester.tap(find.text('Réglages'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Test').first);
+    await tester.pumpAndSettle();
+    bool focused(IconData icon) =>
+        Focus.of(tester.element(find.byIcon(icon))).hasPrimaryFocus;
+    for (final icon in [
+      Icons.refresh,
+      Icons.edit_outlined,
+      Icons.delete_outline,
+    ]) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+      expect(focused(icon), isTrue, reason: '$icon');
+    }
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.pumpAndSettle();
+    expect(focused(Icons.edit_outlined), isTrue);
+  });
+
   testWidgets('the arrows leave a text field of the source form', (
     tester,
   ) async {
