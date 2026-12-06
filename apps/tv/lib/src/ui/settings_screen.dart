@@ -134,6 +134,16 @@ class SettingsScreen extends ConsumerWidget {
   }
 }
 
+/// The buttons of a source card: a rose ring when the remote is on them,
+/// as clear as the cards' own border.
+final _actionStyle = ButtonStyle(
+  side: WidgetStateProperty.resolveWith(
+    (states) => states.contains(WidgetState.focused)
+        ? const BorderSide(color: BtfColors.rose, width: 3)
+        : null,
+  ),
+);
+
 class _SourceCard extends ConsumerWidget {
   const _SourceCard({
     required this.source,
@@ -161,13 +171,16 @@ class _SourceCard extends ConsumerWidget {
     ].join(' · ');
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: FocusTile(
-        selected: active,
-        onTap: () => ref.read(activeSourceProvider.notifier).select(source.id),
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            Expanded(
+      // The buttons beside the card, not in it: « Right » from the card
+      // reaches them (inside it, the remote never could).
+      child: Row(
+        children: [
+          Expanded(
+            child: FocusTile(
+              selected: active,
+              onTap: () =>
+                  ref.read(activeSourceProvider.notifier).select(source.id),
+              padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -227,53 +240,56 @@ class _SourceCard extends ConsumerWidget {
                 ],
               ),
             ),
-            if (running)
-              const SizedBox.square(
-                dimension: 24,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            else ...[
+          ),
+          const SizedBox(width: 8),
+          if (running)
+            const SizedBox.square(
+              dimension: 24,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          else ...[
+            IconButton(
+              style: _actionStyle,
+              tooltip: 'Mettre à jour',
+              icon: const Icon(Icons.refresh),
+              onPressed: () {
+                // The guide is read again too, after the catalog.
+                ref
+                    .read(guideControllerProvider.notifier)
+                    .markForRefresh(source.id);
+                ref.read(importControllerProvider.notifier).refresh(source.id);
+              },
+            ),
+            // Step 9: to the TV or the PC, by its QR code.
+            if (ref.watch(formFactorProvider).isMobile)
               IconButton(
-                tooltip: 'Mettre à jour',
-                icon: const Icon(Icons.refresh),
-                onPressed: () {
-                  // The guide is read again too, after the catalog.
-                  ref
-                      .read(guideControllerProvider.notifier)
-                      .markForRefresh(source.id);
-                  ref
-                      .read(importControllerProvider.notifier)
-                      .refresh(source.id);
-                },
-              ),
-              // Step 9: to the TV or the PC, by its QR code.
-              if (ref.watch(formFactorProvider).isMobile)
-                IconButton(
-                  tooltip: 'Envoyer à un autre appareil',
-                  icon: const Icon(Icons.qr_code_scanner),
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => SendSourceScreen(source: source),
-                    ),
-                  ),
-                ),
-              IconButton(
-                tooltip: 'Modifier',
-                icon: const Icon(Icons.edit_outlined),
+                style: _actionStyle,
+                tooltip: 'Envoyer à un autre appareil',
+                icon: const Icon(Icons.qr_code_scanner),
                 onPressed: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
-                    builder: (_) => AddSourceScreen(source: source),
+                    builder: (_) => SendSourceScreen(source: source),
                   ),
                 ),
               ),
-              IconButton(
-                tooltip: 'Supprimer',
-                icon: const Icon(Icons.delete_outline),
-                onPressed: () => _remove(context, ref),
+            IconButton(
+              style: _actionStyle,
+              tooltip: 'Modifier',
+              icon: const Icon(Icons.edit_outlined),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => AddSourceScreen(source: source),
+                ),
               ),
-            ],
+            ),
+            IconButton(
+              style: _actionStyle,
+              tooltip: 'Supprimer',
+              icon: const Icon(Icons.delete_outline),
+              onPressed: () => _remove(context, ref),
+            ),
           ],
-        ),
+        ],
       ),
     );
   }
