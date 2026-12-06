@@ -69,4 +69,10 @@ flutter {
 dependencies {
     // FileProvider: hands a downloaded update to the system installer.
     implementation("androidx.core:core:1.13.1")
+    // The video player of Android (VideoPlayers.kt): ExoPlayer, HLS, and
+    // FFmpeg's audio decoders for the sound the TV cannot decode (DTS…),
+    // built by Jellyfin for this version of Media3.
+    implementation("androidx.media3:media3-exoplayer:1.9.0")
+    implementation("androidx.media3:media3-exoplayer-hls:1.9.0")
+    implementation("org.jellyfin.media3:media3-ffmpeg-decoder:1.9.0+1")
 }

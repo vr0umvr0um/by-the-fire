@@ -5,14 +5,12 @@ import 'package:btf_ui/btf_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:media_kit/media_kit.dart';
-import 'package:media_kit_video/media_kit_video.dart';
 
 import '../data/providers.dart';
 import '../data/watch.dart';
 import '../platform/display_rate.dart';
 import '../platform/form_factor.dart';
-import '../platform/playback_stats.dart';
+import '../player/playback.dart';
 import 'fullscreen.dart';
 import 'player_extras.dart';
 import 'player_gestures.dart';
@@ -91,17 +89,13 @@ class VodPlayerScreen extends ConsumerStatefulWidget {
 }
 
 class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
-  final _player = Player(
-    configuration: const PlayerConfiguration(bufferSize: 64 * 1024 * 1024),
+  late final _player = Playback(
+    mpv: ref.read(catalogStoreProvider).setting(playerEngineKey) == 'mpv',
+    bufferSize: 64 * 1024 * 1024,
+    compatible:
+        ref.read(catalogStoreProvider).setting(compatibleVideoKey) == 'true',
   );
   DisplayRate? _rate;
-  PlaybackStats? _stats;
-  late final _video = VideoController(
-    _player,
-    configuration: videoConfiguration(
-      compatible: _store.setting(compatibleVideoKey) == 'true',
-    ),
-  );
 
   /// The player itself, and the first button of its bar: Down goes into
   /// the bar, Back out of it.
@@ -156,7 +150,6 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
   @override
   void initState() {
     super.initState();
-    _stats = PlaybackStats.start(_player);
     // On a TV, the screen's refresh rate follows the video (Réglages).
     _rate = DisplayRate.follow(
       _player,
@@ -222,7 +215,6 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
     _sleep.cancel();
     if (_fullscreen) setFullscreen(false);
     _rate?.leave();
-    _stats?.stop();
     _player.dispose();
     super.dispose();
   }
@@ -303,7 +295,7 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
     final start = resume && saved != null && saved.resumable
         ? saved.position - const Duration(seconds: 5)
         : null;
-    await _player.open(Media(url.toString(), start: start));
+    await _player.open(url.toString(), start: start);
   }
 
   Future<Uri?> _urlOf(VodEntry e) async {
@@ -551,7 +543,8 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
     final desktop = ref.watch(formFactorProvider) == FormFactor.desktop;
     final hasNext = _index + 1 < widget.queue.length;
     return Scaffold(
-      backgroundColor: Colors.black,
+      // The Android player's picture lies behind: see-through.
+      backgroundColor: _player.behind ? Colors.transparent : Colors.black,
       body: Focus(
         focusNode: _rootFocus,
         autofocus: true,
@@ -575,11 +568,7 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    Video(
-                      controller: _video,
-                      controls: NoVideoControls,
-                      fill: Colors.black,
-                    ),
+                    _player.view(),
                     if (_status != null)
                       Center(
                         child: Container(
@@ -677,7 +666,7 @@ class _VodOverlay extends StatelessWidget {
     this.onFullscreen,
   });
 
-  final Player player;
+  final Playback player;
   final VodEntry entry;
   final FocusNode playFocus;
   final bool showButtons;

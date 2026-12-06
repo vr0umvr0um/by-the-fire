@@ -2,9 +2,9 @@ import 'package:btf_catalog/btf_catalog.dart';
 import 'package:btf_ui/btf_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:media_kit/media_kit.dart';
 
 import '../data/providers.dart';
+import '../player/playback.dart';
 import 'focus_tile.dart';
 import 'player_extras.dart';
 
@@ -21,7 +21,7 @@ class TracksDialog extends StatelessWidget {
     this.onSubtitle,
   });
 
-  final Player player;
+  final Playback player;
 
   /// Options shown above the tracks (favorite…).
   final List<Widget> extra;

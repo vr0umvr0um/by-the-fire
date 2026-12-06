@@ -5,14 +5,12 @@ import 'package:btf_ui/btf_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:media_kit/media_kit.dart';
-import 'package:media_kit_video/media_kit_video.dart';
 
 import '../data/guide.dart';
 import '../data/providers.dart';
 import '../platform/display_rate.dart';
 import '../platform/form_factor.dart';
-import '../platform/playback_stats.dart';
+import '../player/playback.dart';
 import 'fullscreen.dart';
 import 'player_extras.dart';
 import 'player_gestures.dart';
@@ -110,18 +108,13 @@ class PlayerScreen extends ConsumerStatefulWidget {
 class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   static const _maxRetries = 5;
 
-  final _player = Player(
-    configuration: const PlayerConfiguration(bufferSize: 32 * 1024 * 1024),
+  late final _player = Playback(
+    mpv: ref.read(catalogStoreProvider).setting(playerEngineKey) == 'mpv',
+    bufferSize: 32 * 1024 * 1024,
+    compatible:
+        ref.read(catalogStoreProvider).setting(compatibleVideoKey) == 'true',
   );
   DisplayRate? _rate;
-  PlaybackStats? _stats;
-  late final _video = VideoController(
-    _player,
-    configuration: videoConfiguration(
-      compatible:
-          ref.read(catalogStoreProvider).setting(compatibleVideoKey) == 'true',
-    ),
-  );
 
   /// The player itself, and the first button of its bar: Left or Right
   /// goes into the bar (Up and Down change channel), Back out of it.
@@ -166,7 +159,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   @override
   void initState() {
     super.initState();
-    _stats = PlaybackStats.start(_player);
     // On a TV, the screen's refresh rate follows the video (Réglages).
     _rate = DisplayRate.follow(
       _player,
@@ -207,7 +199,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     _sleep.cancel();
     if (_fullscreen) setFullscreen(false);
     _rate?.leave();
-    _stats?.stop();
     _player.dispose();
     _rootFocus.dispose();
     _barFocus.dispose();
@@ -240,7 +231,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
       return;
     }
     _url = url;
-    await _player.open(Media(url.toString()));
+    await _player.open(url.toString());
     // Once a stream has played for a while, a later cut starts a fresh
     // series of reconnection attempts.
     _healthyTimer?.cancel();
@@ -465,7 +456,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     final mobile = !ref.watch(formFactorProvider).isTv;
     final desktop = ref.watch(formFactorProvider) == FormFactor.desktop;
     return Scaffold(
-      backgroundColor: Colors.black,
+      // The Android player's picture lies behind: see-through.
+      backgroundColor: _player.behind ? Colors.transparent : Colors.black,
       body: Focus(
         focusNode: _rootFocus,
         autofocus: true,
@@ -494,11 +486,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    Video(
-                      controller: _video,
-                      controls: NoVideoControls,
-                      fill: Colors.black,
-                    ),
+                    _player.view(),
                     if (_digits.isNotEmpty)
                       Positioned(
                         top: 32,
