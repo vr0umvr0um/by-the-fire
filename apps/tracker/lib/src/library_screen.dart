@@ -75,6 +75,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   String _query = '';
   LibrarySort _sort = LibrarySort.added;
 
+  /// Only what a playlist of the user has.
+  bool _inPlaylist = false;
+
   /// Posters (true) or lines; kept on the device.
   static const _gridKey = 'tracker.library.grid';
 
@@ -92,12 +95,20 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final seenIds = {for (final m in seen) m.tmdbId};
     final tvRatings = store.ratings(TmdbKind.tv);
     final movieRatings = store.ratings(TmdbKind.movie);
+    final available = ref.watch(availabilityProvider);
+    final inPlaylist = _inPlaylist && available.isNotEmpty;
+    bool shown(TmdbKind kind, int id) =>
+        !inPlaylist || available.containsKey((kind, id));
 
     List<LibraryEntry> pick(TmdbKind kind, bool Function(LibraryEntry) keep) =>
         sortLibrary(
           [
             for (final e in library)
-              if (e.kind == kind && keep(e) && libraryMatches(e, _query)) e,
+              if (e.kind == kind &&
+                  keep(e) &&
+                  libraryMatches(e, _query) &&
+                  shown(kind, e.tmdbId))
+                e,
           ],
           _sort,
           kind == TmdbKind.tv ? tvRatings : movieRatings,
@@ -146,8 +157,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final q = foldDiacritics(_query.trim().toLowerCase());
     final seenShown = [
       for (final m in seen)
-        if (q.isEmpty ||
-            foldDiacritics((m.title ?? '').toLowerCase()).contains(q))
+        if ((q.isEmpty ||
+                foldDiacritics((m.title ?? '').toLowerCase()).contains(q)) &&
+            shown(TmdbKind.movie, m.tmdbId))
           m,
     ];
     if (_sort == LibrarySort.title) {
@@ -164,6 +176,17 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       );
     }
     final searching = q.isNotEmpty;
+    EmptyState? filteredOut(String none) => searching
+        ? EmptyState(
+            icon: Icons.search_off,
+            title: '$none « ${_query.trim()} » ici.',
+          )
+        : inPlaylist
+        ? EmptyState(
+            icon: Icons.live_tv,
+            title: '$none de ta bibliothèque dans ta playlist.',
+          )
+        : null;
     void search() =>
         ref.read(trackerTabProvider.notifier).show(TrackerTab.search);
 
@@ -197,6 +220,17 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     ),
                   ),
                 ),
+                if (available.isNotEmpty)
+                  IconButton(
+                    tooltip: 'Dans ma playlist',
+                    isSelected: inPlaylist,
+                    icon: const Icon(Icons.live_tv_outlined),
+                    selectedIcon: const Icon(
+                      Icons.live_tv,
+                      color: BtfColors.rose,
+                    ),
+                    onPressed: () => setState(() => _inPlaylist = !_inPlaylist),
+                  ),
                 IconButton(
                   tooltip: grid ? 'Afficher en liste' : 'Afficher en grille',
                   icon: Icon(grid ? Icons.view_list : Icons.grid_view),
@@ -233,19 +267,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 RefreshIndicator(
                   onRefresh: ref.read(trackerProvider).refresh,
                   child: _Sections(
-                    empty: searching
-                        ? EmptyState(
-                            icon: Icons.search_off,
-                            title: 'Aucune série « ${_query.trim()} » ici.',
-                          )
-                        : EmptyState(
-                            icon: Icons.video_library_outlined,
-                            title: 'Aucune série pour l’instant.',
-                            text:
-                                'Les séries que tu regardes, veux voir ou as '
-                                'finies se rangent ici.',
-                            action: ('Chercher une série', search),
-                          ),
+                    empty:
+                        filteredOut('Aucune série') ??
+                        EmptyState(
+                          icon: Icons.video_library_outlined,
+                          title: 'Aucune série pour l’instant.',
+                          text:
+                              'Les séries que tu regardes, veux voir ou as '
+                              'finies se rangent ici.',
+                          action: ('Chercher une série', search),
+                        ),
                     ratings: tvRatings,
                     progress: progress,
                     grid: grid,
@@ -262,19 +293,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 RefreshIndicator(
                   onRefresh: ref.read(trackerProvider).refresh,
                   child: moviesToWatch.isEmpty && seenShown.isEmpty
-                      ? searching
-                            ? EmptyState(
-                                icon: Icons.search_off,
-                                title: 'Aucun film « ${_query.trim()} » ici.',
-                              )
-                            : EmptyState(
-                                icon: Icons.movie_outlined,
-                                title: 'Aucun film pour l’instant.',
-                                text:
-                                    'Les films à voir et ceux déjà vus se '
-                                    'rangent ici.',
-                                action: ('Chercher un film', search),
-                              )
+                      ? filteredOut('Aucun film') ??
+                            EmptyState(
+                              icon: Icons.movie_outlined,
+                              title: 'Aucun film pour l’instant.',
+                              text:
+                                  'Les films à voir et ceux déjà vus se '
+                                  'rangent ici.',
+                              action: ('Chercher un film', search),
+                            )
                       : ListView(
                           physics: const AlwaysScrollableScrollPhysics(),
                           children: [

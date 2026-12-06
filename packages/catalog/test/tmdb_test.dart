@@ -147,6 +147,21 @@ class FakeTmdb {
 }
 
 void main() {
+  test('a search result keeps its genres', () {
+    final work = TmdbCandidate.fromJson(TmdbKind.movie, {
+      'id': 603,
+      'title': 'Matrix',
+      'release_date': '1999-03-31',
+      'genre_ids': [28, 878, 'x'],
+    });
+    expect(work.genreIds, [28, 878]);
+    expect(work.withEnglishTitle('The Matrix').genreIds, [28, 878]);
+    expect(
+      TmdbCandidate.fromJson(TmdbKind.tv, {'id': 1, 'name': 'A'}).genreIds,
+      isEmpty,
+    );
+  });
+
   test('a person: their works once each, guest appearances left out', () {
     final sheet = TmdbPersonSheet.fromJson({
       'id': 17419,

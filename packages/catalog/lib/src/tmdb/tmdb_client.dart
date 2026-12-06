@@ -33,6 +33,7 @@ class TmdbCandidate {
     this.popularity = 0,
     this.originalLanguage,
     this.englishTitle,
+    this.genreIds = const [],
   });
 
   factory TmdbCandidate.fromJson(TmdbKind kind, Map<String, Object?> j) {
@@ -58,8 +59,14 @@ class TmdbCandidate {
       rating: asDouble(j['vote_average']),
       popularity: asDouble(j['popularity']) ?? 0,
       originalLanguage: text(j['original_language']),
+      genreIds: [
+        for (final g in (j['genre_ids'] as List? ?? const [])) ?asInt(g),
+      ],
     );
   }
+
+  /// TMDB genres of a search result; empty for a detail.
+  final List<int> genreIds;
 
   /// Language the work was made in (ISO 639-1), e.g. `ja`.
   final String? originalLanguage;
@@ -82,6 +89,7 @@ class TmdbCandidate {
     popularity: popularity,
     originalLanguage: originalLanguage,
     englishTitle: title,
+    genreIds: genreIds,
   );
 
   final int id;

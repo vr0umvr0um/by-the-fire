@@ -7,6 +7,7 @@ import 'package:btf_tracker/src/calendar_screen.dart';
 import 'package:btf_tracker/src/for_you_screen.dart';
 import 'package:btf_tracker/src/notifications.dart';
 import 'package:btf_tracker/src/playlist.dart';
+import 'package:btf_tracker/src/search_screen.dart';
 import 'package:btf_tracker/src/settings_screen.dart';
 import 'package:btf_tracker/src/stats_screen.dart';
 import 'package:btf_tracker/src/transfer_tile.dart';
@@ -428,6 +429,59 @@ void main() {
     expect(find.textContaining('Ajoute ta clé TMDB'), findsOneWidget);
   });
 
+  testWidgets('a year alone searches, with a TMDB key', (tester) async {
+    await start(tester);
+    await tester.tap(find.text('Rechercher').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Séries').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Année'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, '2008');
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(find.text('Année 2008'), findsOneWidget);
+    expect(find.textContaining('Ajoute ta clé TMDB'), findsOneWidget);
+
+    // Actors have no year.
+    await tester.tap(find.text('Acteurs'));
+    await tester.pumpAndSettle();
+    expect(find.text('Année 2008'), findsNothing);
+  });
+
+  test('search filters: year and genre', () {
+    TmdbSearchHit work(int id, int? year, List<int> genres) => TmdbSearchHit(
+      kind: TmdbKind.movie,
+      work: TmdbCandidate(
+        id: id,
+        title: '$id',
+        originalTitle: '$id',
+        year: year,
+        genreIds: genres,
+      ),
+    );
+    const person = TmdbSearchHit(person: TmdbPerson(id: 9, name: 'Ana'));
+    final hits = [
+      work(1, 2008, [18]),
+      work(2, 2008, [35]),
+      work(3, 1999, [18]),
+      work(4, null, [18]),
+      person,
+    ];
+    List<int> ids(List<TmdbSearchHit> h) => [for (final x in h) x.work!.id];
+    expect(filterHits(hits), hits);
+    expect(ids(filterHits(hits, year: 2008)), [1, 2]);
+    expect(ids(filterHits(hits, genre: 18)), [1, 3, 4]);
+    expect(ids(filterHits(hits, year: 2008, genre: 18)), [1]);
+
+    final now = DateTime(2026, 12, 6);
+    expect(parseYear(' 2008 ', now: now), 2008);
+    expect(parseYear('2031', now: now), 2031);
+    expect(parseYear('2032', now: now), isNull);
+    expect(parseYear('1869', now: now), isNull);
+    expect(parseYear('abc', now: now), isNull);
+  });
+
   testWidgets('settings show the synchronisation and TMDB', (tester) async {
     await start(tester);
     await tester.tap(find.byTooltip('Réglages'));
@@ -700,6 +754,50 @@ void main() {
     await tester.tap(find.text('Regarder S01E01'));
     await tester.pumpAndSettle();
     expect(find.textContaining('n’est pas installée'), findsOneWidget);
+  });
+
+  testWidgets('the library keeps only what is in the playlist', (tester) async {
+    follow();
+    store.putInLibrary(
+      LibraryEntry(
+        kind: TmdbKind.tv,
+        tmdbId: 2,
+        status: LibraryStatus.following,
+        title: 'Alien',
+        addedAt: DateTime(2026, 1, 2),
+      ),
+    );
+    store.putInLibrary(
+      LibraryEntry(
+        kind: TmdbKind.movie,
+        tmdbId: 603,
+        status: LibraryStatus.watchlist,
+        title: 'Matrix',
+        addedAt: DateTime(2026, 1, 3),
+      ),
+    );
+    store.applySync({
+      'available:["src1","tv",1396]': '{"langs":["fr"],"name":"Maison"}',
+    });
+    await start(tester);
+    await tester.tap(find.text('Bibliothèque').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Alien'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Dans ma playlist'));
+    await tester.pumpAndSettle();
+    expect(find.text('Breaking Bad'), findsOneWidget);
+    expect(find.text('Alien'), findsNothing);
+    await tester.tap(find.text('Films'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Aucun film de ta bibliothèque dans ta playlist.'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byTooltip('Dans ma playlist'));
+    await tester.pumpAndSettle();
+    expect(find.text('Matrix'), findsOneWidget);
   });
 
   test('links and lines of the playlist', () {
