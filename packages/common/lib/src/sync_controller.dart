@@ -125,6 +125,11 @@ class SyncController extends Notifier<SyncStatus> {
       await sync();
     } on GoogleException catch (e) {
       state = state.copyWith(code: () => null, error: () => e.message);
+    } catch (_) {
+      state = state.copyWith(
+        code: () => null,
+        error: () => 'Connexion impossible pour l’instant. Recommence.',
+      );
     } finally {
       _cancelSignIn = null;
     }
@@ -176,7 +181,9 @@ class SyncController extends Notifier<SyncStatus> {
     } on GoogleException catch (e) {
       state = state.copyWith(running: false, error: () => e.message);
       if (e.signedOut) await _signedOut(e.message);
-    } on Exception {
+    } catch (_) {
+      // Anything else (a bad file, a bug): never stuck « en cours », the
+      // next change or the next ten minutes try again.
       state = state.copyWith(
         running: false,
         error: () => 'Synchronisation impossible pour l’instant.',

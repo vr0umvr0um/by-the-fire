@@ -16,12 +16,15 @@ class GoogleClient {
 }
 
 /// Error of Google sign-in or of Drive. [signedOut]: the access was taken
-/// back (or expired): sign in again.
+/// back (or expired): sign in again. [offline]: Google could not be
+/// reached (no network, or a connection cut, as when the app waits in the
+/// background): worth trying again.
 class GoogleException implements Exception {
-  GoogleException(this.message, {this.signedOut = false});
+  GoogleException(this.message, {this.signedOut = false, this.offline = false});
 
   final String message;
   final bool signedOut;
+  final bool offline;
 
   @override
   String toString() => 'GoogleException: $message';
@@ -96,12 +99,22 @@ class GoogleAuth {
       }
       await Future<void>.delayed(interval);
       if (stop) break;
-      final (status, json) = await _postRaw('/token', {
-        'client_id': client.id,
-        'client_secret': client.secret,
-        'device_code': code.deviceCode,
-        'grant_type': 'urn:ietf:params:oauth:grant-type:device_code',
-      });
+      final int status;
+      final Map<String, Object?> json;
+      try {
+        (status, json) = await _postRaw('/token', {
+          'client_id': client.id,
+          'client_secret': client.secret,
+          'device_code': code.deviceCode,
+          'grant_type': 'urn:ietf:params:oauth:grant-type:device_code',
+        });
+      } on GoogleException catch (e) {
+        // On a phone, the code is typed in the browser while the app waits
+        // in the background, where the system may cut its connections:
+        // keep asking until the code expires.
+        if (e.offline) continue;
+        rethrow;
+      }
       if (status == 200) {
         _keep(json);
         return json['refresh_token'] as String;
@@ -192,8 +205,9 @@ class GoogleAuth {
           ? <String, Object?>{}
           : jsonDecode(body) as Map<String, Object?>;
       return (response.statusCode, json);
-    } on SocketException {
-      throw GoogleException('Pas de connexion à Internet.');
+    } on IOException {
+      // No network, or a connection cut (socket, HTTP or TLS).
+      throw GoogleException('Pas de connexion à Internet.', offline: true);
     } on FormatException {
       throw GoogleException('Réponse illisible de Google.');
     }
@@ -321,8 +335,9 @@ class DriveSyncFile {
         );
       }
       return bytes;
-    } on SocketException {
-      throw GoogleException('Pas de connexion à Internet.');
+    } on IOException {
+      // No network, or a connection cut (socket, HTTP or TLS).
+      throw GoogleException('Pas de connexion à Internet.', offline: true);
     }
   }
 
