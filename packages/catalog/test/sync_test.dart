@@ -17,6 +17,10 @@ class FakeGoogle {
   final files = <String, ({String name, List<int> bytes})>{};
   var _next = 0;
   var pendingPolls = 1;
+
+  /// Sign-in polls whose connection is cut, as when a phone puts the app
+  /// in the background while the code is typed in the browser.
+  var droppedPolls = 0;
   var tokensGiven = 0;
   var refusals = 0;
   String validToken = 'access-1';
@@ -49,6 +53,11 @@ class FakeGoogle {
       });
     } else if (path == '/token') {
       final form = Uri.splitQueryString(utf8.decode(body));
+      if (form['grant_type'] != 'refresh_token' && droppedPolls > 0) {
+        droppedPolls--;
+        (await response.detachSocket()).destroy();
+        return;
+      }
       if (form['grant_type'] == 'refresh_token') {
         if (form['refresh_token'] != 'refresh') {
           json({'error': 'invalid_grant'}, 400);
@@ -418,6 +427,20 @@ void main() {
           ),
         ),
       );
+    });
+
+    test('sign-in polls go on through connection cuts', () async {
+      google
+        ..droppedPolls = 2
+        ..pendingPolls = 1;
+      final auth = GoogleAuth(
+        const GoogleClient(id: 'id', secret: 'secret'),
+        accountsBase: google.base,
+      );
+      addTearDown(auth.close);
+      final code = await auth.start();
+      expect(await auth.finish(code), 'refresh');
+      expect(google.droppedPolls, 0);
     });
 
     test('sign in with a code, then tokens renew themselves', () async {
