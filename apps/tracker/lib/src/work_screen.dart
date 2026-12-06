@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:btf_catalog/btf_catalog.dart';
 import 'package:btf_common/btf_common.dart';
 import 'package:btf_ui/btf_ui.dart';
@@ -7,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'data.dart';
 import 'playlist.dart';
+import 'person_screen.dart';
 import 'poster.dart';
 
 /// A series or a movie: its place in the library, its note, and for a
@@ -175,40 +178,50 @@ class _Cast extends StatelessWidget {
           separatorBuilder: (_, _) => const SizedBox(width: 12),
           itemBuilder: (context, i) {
             final c = cast[i];
-            return SizedBox(
-              width: 80,
-              child: Column(
-                children: [
-                  CircleAvatar(
-                    radius: 34,
-                    backgroundColor: BtfColors.dusk,
-                    foregroundImage: c.photo == null
-                        ? null
-                        : NetworkImage(
-                            'https://image.tmdb.org/t/p/w185${c.photo}',
-                          ),
-                    child: const Icon(Icons.person, color: BtfColors.blush),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    c.name,
-                    maxLines: 2,
-                    textAlign: TextAlign.center,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                  if (c.character != null)
-                    Text(
-                      c.character!,
-                      maxLines: 1,
-                      textAlign: TextAlign.center,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: BtfColors.blush,
+            return InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: c.id == null
+                  ? null
+                  : () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => PersonScreen(id: c.id!, name: c.name),
                       ),
                     ),
-                ],
+              child: SizedBox(
+                width: 80,
+                child: Column(
+                  children: [
+                    CircleAvatar(
+                      radius: 34,
+                      backgroundColor: BtfColors.dusk,
+                      foregroundImage: c.photo == null
+                          ? null
+                          : NetworkImage(
+                              'https://image.tmdb.org/t/p/w185${c.photo}',
+                            ),
+                      child: const Icon(Icons.person, color: BtfColors.blush),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      c.name,
+                      maxLines: 2,
+                      textAlign: TextAlign.center,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    if (c.character != null)
+                      Text(
+                        c.character!,
+                        maxLines: 1,
+                        textAlign: TextAlign.center,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: BtfColors.blush,
+                        ),
+                      ),
+                  ],
+                ),
               ),
             );
           },
@@ -442,104 +455,298 @@ class _Series extends ConsumerWidget {
                     'connexion et ta clé TMDB (Réglages).',
                   ),
           ),
-        for (final season in seasons)
-          _SeasonTile(
-            show: show!,
-            season: season,
+        if (show != null && progress != null)
+          if (progress.next case final next?
+              when next.airedBy(now) && !progress.finished)
+            _NextEpisode(show: show, episode: next),
+        if (show != null && seasons.isNotEmpty)
+          _SeasonBrowser(
+            show: show,
+            seasons: seasons,
             seen: seen,
             now: now,
-            isNext: progress?.next?.season == season.number,
+            initial: progress?.next?.season ?? seasons.first.number,
           ),
       ],
     );
   }
 }
 
-class _SeasonTile extends ConsumerWidget {
-  const _SeasonTile({
+/// « Prochain épisode »: the one to watch now, marked in one touch.
+class _NextEpisode extends ConsumerWidget {
+  const _NextEpisode({required this.show, required this.episode});
+
+  final TmdbShow show;
+  final ShowEpisode episode;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Card(
+    margin: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+    clipBehavior: Clip.antiAlias,
+    child: Row(
+      children: [
+        _Still(episode.stillUrl, width: 120),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Prochain épisode',
+                  style: TextStyle(color: BtfColors.rose, fontSize: 12),
+                ),
+                Text(
+                  '${episode.code}'
+                  '${episode.name == null ? '' : ' · ${episode.name}'}',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+        ),
+        IconButton(
+          tooltip: 'Marquer ${episode.code} vu',
+          icon: const Icon(Icons.check_circle_outline),
+          onPressed: () =>
+              ref.read(trackerProvider).markEpisodes(show, [episode]),
+        ),
+      ],
+    ),
+  );
+}
+
+/// The seasons as tabs, the chosen one's episodes as cards.
+class _SeasonBrowser extends ConsumerStatefulWidget {
+  const _SeasonBrowser({
     required this.show,
-    required this.season,
+    required this.seasons,
     required this.seen,
     required this.now,
-    required this.isNext,
+    required this.initial,
   });
 
   final TmdbShow show;
-  final ShowSeason season;
+  final List<ShowSeason> seasons;
   final bool Function(ShowEpisode) seen;
   final DateTime now;
-  final bool isNext;
+
+  /// Season number shown first: the one of the next episode.
+  final int initial;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_SeasonBrowser> createState() => _SeasonBrowserState();
+}
+
+class _SeasonBrowserState extends ConsumerState<_SeasonBrowser> {
+  late int _number = widget.initial;
+
+  @override
+  Widget build(BuildContext context) {
+    final seen = widget.seen;
+    final now = widget.now;
+    final show = widget.show;
+    final season = widget.seasons.firstWhere(
+      (s) => s.number == _number,
+      orElse: () => widget.seasons.first,
+    );
     final tracker = ref.read(trackerProvider);
     final aired = season.episodes.where((e) => e.airedBy(now)).toList();
     final watched = season.episodes.where(seen).length;
     final all = aired.isNotEmpty && aired.every(seen);
-    return ExpansionTile(
-      initiallyExpanded: isNext,
-      leading: Checkbox(
-        tristate: true,
-        value: all
-            ? true
-            : watched == 0
-            ? false
-            : null,
-        onChanged: aired.isEmpty
-            ? null
-            : (_) => all
-                  ? tracker.markEpisodes(
-                      show,
-                      season.episodes.where(seen),
-                      watched: false,
-                    )
-                  : tracker.markEpisodes(show, aired.where((e) => !seen(e))),
-      ),
-      title: Text(season.name),
-      subtitle: Text(
-        '$watched/${season.episodes.length} vus'
-        '${season.airDate != null && season.airDate!.isAfter(now) ? ' · dès le ${formatDay(season.airDate!)}' : ''}',
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        const SizedBox(height: 12),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(
+            children: [
+              for (final s in widget.seasons)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    avatar: s.episodes.isNotEmpty && s.episodes.every(seen)
+                        ? const Icon(Icons.check, size: 16)
+                        : null,
+                    label: Text(s.name),
+                    selected: s.number == season.number,
+                    onSelected: (_) => setState(() => _number = s.number),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 8, 4),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '$watched/${season.episodes.length} vus'
+                  '${season.airDate != null && season.airDate!.isAfter(now) ? ' · dès le ${formatDay(season.airDate!)}' : ''}',
+                  style: const TextStyle(color: BtfColors.blush),
+                ),
+              ),
+              if (aired.isNotEmpty)
+                TextButton.icon(
+                  icon: Icon(all ? Icons.remove_done : Icons.done_all),
+                  label: Text(all ? 'Saison non vue' : 'Toute la saison vue'),
+                  onPressed: () => all
+                      ? tracker.markEpisodes(
+                          show,
+                          season.episodes.where(seen),
+                          watched: false,
+                        )
+                      : tracker.markEpisodes(
+                          show,
+                          aired.where((e) => !seen(e)),
+                        ),
+                ),
+            ],
+          ),
+        ),
         for (final e in season.episodes)
-          ListTile(
-            dense: true,
-            leading: Checkbox(
-              value: seen(e),
-              onChanged: e.airedBy(now) || seen(e)
-                  ? (v) => tracker.markEpisodes(show, [e], watched: v ?? false)
-                  : null,
-            ),
-            title: Text('É${e.number}${e.name == null ? '' : ' · ${e.name}'}'),
-            subtitle: e.airDate == null
-                ? const Text('Date à venir')
-                : Text(
-                    e.airedBy(now)
-                        ? 'Diffusé le ${formatDay(e.airDate!)}'
-                        : 'Le ${formatDay(e.airDate!)}',
-                  ),
-            onLongPress: season.isSpecials || !e.airedBy(now)
-                ? null
-                : () => _upToHere(context, ref, e),
-            trailing: season.isSpecials || !e.airedBy(now)
-                ? null
-                : IconButton(
-                    tooltip: 'Tout vu jusqu’ici',
-                    icon: const Icon(Icons.done_all),
-                    onPressed: () => _upToHere(context, ref, e),
-                  ),
+          _EpisodeCard(
+            show: show,
+            episode: e,
+            seen: seen(e),
+            now: now,
+            special: season.isSpecials,
           ),
       ],
     );
   }
+}
 
-  void _upToHere(BuildContext context, WidgetRef ref, ShowEpisode e) {
+/// An episode: image, title, date, length and summary. Not seen yet, its
+/// image is blurred and its summary hidden until asked (no spoilers).
+class _EpisodeCard extends ConsumerStatefulWidget {
+  const _EpisodeCard({
+    required this.show,
+    required this.episode,
+    required this.seen,
+    required this.now,
+    this.special = false,
+  });
+
+  final TmdbShow show;
+  final ShowEpisode episode;
+  final bool seen;
+  final DateTime now;
+  final bool special;
+
+  @override
+  ConsumerState<_EpisodeCard> createState() => _EpisodeCardState();
+}
+
+class _EpisodeCardState extends ConsumerState<_EpisodeCard> {
+  bool _revealed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final e = widget.episode;
+    final aired = e.airedBy(widget.now);
+    final open = widget.seen || _revealed;
+    final tracker = ref.read(trackerProvider);
+    final facts = [
+      if (e.airDate == null)
+        'Date à venir'
+      else if (aired)
+        'Diffusé le ${formatDay(e.airDate!)}'
+      else
+        'Le ${formatDay(e.airDate!)}',
+      if (e.runtime != null && e.runtime! > 0) '${e.runtime} min',
+    ].join(' · ');
+    return Card(
+      margin: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onLongPress: widget.special || !aired ? null : _upToHere,
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: _Still(e.stillUrl, width: 112, blurred: !open),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'É${e.number}${e.name == null ? '' : ' · ${e.name}'}',
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    Text(
+                      facts,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: BtfColors.blush,
+                      ),
+                    ),
+                    if (e.overview != null)
+                      open
+                          ? Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: Text(
+                                e.overview!,
+                                maxLines: 4,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                            )
+                          : TextButton(
+                              style: TextButton.styleFrom(
+                                padding: EdgeInsets.zero,
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              onPressed: () => setState(() => _revealed = true),
+                              child: const Text('Voir le résumé'),
+                            ),
+                  ],
+                ),
+              ),
+              Column(
+                children: [
+                  Checkbox(
+                    value: widget.seen,
+                    onChanged: aired || widget.seen
+                        ? (v) => tracker.markEpisodes(widget.show, [
+                            e,
+                          ], watched: v ?? false)
+                        : null,
+                  ),
+                  if (!widget.special && aired)
+                    IconButton(
+                      tooltip: 'Tout vu jusqu’ici',
+                      icon: const Icon(Icons.done_all, size: 20),
+                      onPressed: _upToHere,
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _upToHere() {
+    final show = widget.show;
+    final now = widget.now;
     final store = ref.read(catalogStoreProvider);
+    final tracker = ref.read(trackerProvider);
     final episodes = store
-        .unwatchedUpTo(show, e)
+        .unwatchedUpTo(show, widget.episode)
         .where((x) => x.airedBy(now))
         .toList();
-    ref.read(trackerProvider).markEpisodes(show, episodes);
+    tracker.markEpisodes(show, episodes);
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -553,12 +760,46 @@ class _SeasonTile extends ConsumerWidget {
               ? null
               : SnackBarAction(
                   label: 'Annuler',
-                  onPressed: () => ref
-                      .read(trackerProvider)
-                      .markEpisodes(show, episodes, watched: false),
+                  onPressed: () =>
+                      tracker.markEpisodes(show, episodes, watched: false),
                 ),
         ),
       );
+  }
+}
+
+/// An episode's image, 16:9; blurred against spoilers.
+class _Still extends StatelessWidget {
+  const _Still(this.url, {required this.width, this.blurred = false});
+
+  final String? url;
+  final double width;
+  final bool blurred;
+
+  @override
+  Widget build(BuildContext context) {
+    final fallback = Container(
+      color: BtfColors.dusk,
+      alignment: Alignment.center,
+      child: const Icon(Icons.tv, color: BtfColors.blush),
+    );
+    final image = url == null
+        ? fallback
+        : Image.network(
+            url!,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => fallback,
+          );
+    return SizedBox(
+      width: width,
+      height: width * 9 / 16,
+      child: blurred && url != null
+          ? ImageFiltered(
+              imageFilter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+              child: image,
+            )
+          : image,
+    );
   }
 }
 
@@ -602,6 +843,27 @@ class _Movie extends ConsumerWidget {
             runSpacing: 8,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
+              // The list first: most films are saved before being seen.
+              if (entry == null)
+                FilledButton.icon(
+                  icon: const Icon(Icons.bookmark_add_outlined),
+                  label: const Text('Ajouter à ma liste'),
+                  onPressed: () => tracker.put(
+                    TmdbKind.movie,
+                    id,
+                    status: LibraryStatus.watchlist,
+                    title: title,
+                    originalTitle: movie?.originalTitle,
+                    year: movie?.year,
+                    poster: movie?.poster,
+                  ),
+                )
+              else
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.bookmark_added),
+                  label: const Text('Dans ma liste'),
+                  onPressed: () => tracker.remove(TmdbKind.movie, id),
+                ),
               FilledButton.tonalIcon(
                 icon: const Icon(Icons.check),
                 label: Text(watched ? 'Vu encore une fois' : 'Marquer vu'),
@@ -612,21 +874,6 @@ class _Movie extends ConsumerWidget {
                   onPressed: () => tracker.markMovie(id, title, watched: false),
                   child: const Text('Pas vu finalement'),
                 ),
-              FilterChip(
-                label: const Text('Dans ma liste'),
-                selected: entry != null,
-                onSelected: (on) => on
-                    ? tracker.put(
-                        TmdbKind.movie,
-                        id,
-                        status: LibraryStatus.watchlist,
-                        title: title,
-                        originalTitle: movie?.originalTitle,
-                        year: movie?.year,
-                        poster: movie?.poster,
-                      )
-                    : tracker.remove(TmdbKind.movie, id),
-              ),
             ],
           ),
         ),

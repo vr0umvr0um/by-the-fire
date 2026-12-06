@@ -4,6 +4,7 @@ import 'package:btf_catalog/btf_catalog.dart';
 import 'package:btf_common/btf_common.dart';
 import 'package:btf_tracker/main.dart';
 import 'package:btf_tracker/src/calendar_screen.dart';
+import 'package:btf_tracker/src/for_you_screen.dart';
 import 'package:btf_tracker/src/notifications.dart';
 import 'package:btf_tracker/src/playlist.dart';
 import 'package:btf_tracker/src/settings_screen.dart';
@@ -234,7 +235,10 @@ void main() {
     await start(tester);
     await tester.tap(find.text('Bibliothèque').last);
     await tester.pumpAndSettle();
-    expect(find.text('Je regarde (3)'), findsOneWidget);
+    expect(find.text('En cours (3)'), findsOneWidget);
+    // Posters by default; lines on demand.
+    await tester.tap(find.byTooltip('Afficher en liste'));
+    await tester.pumpAndSettle();
 
     double top(String t) => tester.getTopLeft(find.text(t)).dy;
     // Newest first, then by rating.
@@ -249,7 +253,7 @@ void main() {
     // Accents do not matter.
     await tester.enterText(find.byType(TextField).first, 'ete');
     await tester.pumpAndSettle();
-    expect(find.text('Je regarde (1)'), findsOneWidget);
+    expect(find.text('En cours (1)'), findsOneWidget);
     expect(find.text('Été 85'), findsOneWidget);
     await tester.enterText(find.byType(TextField).first, 'zzz');
     await tester.pumpAndSettle();
@@ -276,27 +280,39 @@ void main() {
     expect(find.text('2008 · 0/5 épisodes vus'), findsOneWidget);
     expect(find.text('0/3 vus'), findsOneWidget);
 
-    // Season 1's box marks its three episodes.
-    await tester.tap(find.byType(Checkbox).first);
+    final page = find.byType(Scrollable).first;
+    // « Toute la saison vue » marks season 1's three episodes.
+    await tester.scrollUntilVisible(
+      find.text('Toute la saison vue'),
+      100,
+      scrollable: page,
+    );
+    await tester.tap(find.text('Toute la saison vue'));
     await tester.pumpAndSettle();
     expect(store.watchedEpisodes(1396).length, 3);
     expect(find.text('3/3 vus'), findsOneWidget);
 
     // Unticked again.
-    await tester.tap(find.byType(Checkbox).first);
+    await tester.tap(find.text('Saison non vue'));
     await tester.pumpAndSettle();
     expect(store.watchedEpisodes(1396), isEmpty);
 
     // « Tout vu jusqu'ici » on season 2's first episode.
-    await tester.scrollUntilVisible(find.text('Saison 2'), 100);
-    await tester.ensureVisible(find.text('Saison 2'));
-    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Saison 2'),
+      100,
+      scrollable: page,
+    );
     await tester.tap(find.text('Saison 2'));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('É1 · Retour'), 100);
+    await tester.scrollUntilVisible(
+      find.text('É1 · Retour'),
+      100,
+      scrollable: page,
+    );
     final retour = find.ancestor(
       of: find.text('É1 · Retour'),
-      matching: find.byType(ListTile),
+      matching: find.byType(Card),
     );
     await tester.tap(
       find.descendant(
@@ -308,10 +324,14 @@ void main() {
     expect(store.watchedEpisodes(1396).length, 4);
     expect(find.text('4 épisodes marqués vus'), findsOneWidget);
     // The episode to come cannot be ticked.
-    await tester.scrollUntilVisible(find.text('É2 · Futur'), 100);
+    await tester.scrollUntilVisible(
+      find.text('É2 · Futur'),
+      100,
+      scrollable: page,
+    );
     final futur = find.ancestor(
       of: find.text('É2 · Futur'),
-      matching: find.byType(ListTile),
+      matching: find.byType(Card),
     );
     final box = tester.widget<Checkbox>(
       find.descendant(of: futur, matching: find.byType(Checkbox)),
@@ -376,8 +396,8 @@ void main() {
     await start(tester);
     await tester.tap(find.text('Bibliothèque').last);
     await tester.pumpAndSettle();
-    expect(find.text('Je regarde (1)'), findsOneWidget);
-    expect(find.text('À voir (1)'), findsOneWidget);
+    expect(find.text('En cours (1)'), findsOneWidget);
+    expect(find.text('À commencer (1)'), findsOneWidget);
     expect(find.text('Plus tard'), findsOneWidget);
 
     await tester.tap(find.text('Films'));
@@ -410,7 +430,7 @@ void main() {
 
   testWidgets('settings show the synchronisation and TMDB', (tester) async {
     await start(tester);
-    await tester.tap(find.text('Réglages').last);
+    await tester.tap(find.byTooltip('Réglages'));
     await tester.pumpAndSettle();
     expect(find.text('Synchronisation'), findsOneWidget);
     expect(find.textContaining('Ta bibliothèque'), findsOneWidget);
@@ -471,7 +491,7 @@ void main() {
 
   testWidgets('release notifications can be turned off', (tester) async {
     await start(tester);
-    await tester.tap(find.text('Réglages').last);
+    await tester.tap(find.byTooltip('Réglages'));
     await tester.pumpAndSettle();
     expect(find.text('Notifications de sortie'), findsOneWidget);
     expect(
@@ -552,7 +572,7 @@ void main() {
   testWidgets('import and export from the settings', (tester) async {
     follow();
     await start(tester);
-    await tester.tap(find.text('Réglages').last);
+    await tester.tap(find.byTooltip('Réglages'));
     await tester.pumpAndSettle();
     await tester.drag(find.text('Synchronisation'), const Offset(0, -300));
     await tester.pumpAndSettle();
@@ -738,15 +758,22 @@ void main() {
     try {
       await start(tester, settle: false);
       await settle();
-      for (final tab in ['Calendrier', 'Bibliothèque', 'Rechercher']) {
+      for (final tab in [
+        'Calendrier',
+        'Bibliothèque',
+        'Pour toi',
+        'Rechercher',
+      ]) {
         screen = tab;
         await tester.tap(find.text(tab).last);
         await settle();
       }
       screen = 'Réglages';
-      await tester.tap(find.text('Réglages').last);
+      await tester.tap(find.byTooltip('Réglages'));
       await settle();
       await tester.drag(find.byType(Scrollable).last, const Offset(0, -2000));
+      await settle();
+      tester.state<NavigatorState>(find.byType(Navigator)).pop();
       await settle();
       screen = 'Fiche série';
       await tester.tap(find.text('Bibliothèque').last);
@@ -764,5 +791,65 @@ void main() {
       FlutterError.onError = onError;
     }
     expect(overflows, isEmpty, reason: overflows.join('\n\n'));
+  });
+
+  testWidgets('a film: « Ajouter à ma liste » comes before « Marquer vu »', (
+    tester,
+  ) async {
+    store.logWatch(
+      const WatchTarget.movie(238),
+      device: 'TV',
+      title: 'Le Parrain',
+      at: DateTime(2025, 3, 4),
+    );
+    await start(tester);
+    await tester.tap(find.text('Bibliothèque').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Films'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Le Parrain'));
+    await tester.pumpAndSettle();
+    final add = tester.getTopLeft(find.text('Ajouter à ma liste'));
+    final seen = tester.getTopLeft(find.text('Vu encore une fois'));
+    expect(add.dy < seen.dy || (add.dy == seen.dy && add.dx < seen.dx), isTrue);
+    await tester.tap(find.text('Ajouter à ma liste'));
+    await tester.pumpAndSettle();
+    expect(store.libraryEntry(TmdbKind.movie, 238), isNotNull);
+    expect(find.text('Dans ma liste'), findsOneWidget);
+  });
+
+  testWidgets('« Pour toi » without TMDB says what it needs', (tester) async {
+    await start(tester);
+    await tester.tap(find.text('Pour toi').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Rien à proposer pour l’instant.'), findsOneWidget);
+  });
+
+  test('advice starts from the best rated, then from what was liked', () {
+    follow();
+    store.putInLibrary(
+      LibraryEntry(
+        kind: TmdbKind.tv,
+        tmdbId: 2,
+        status: LibraryStatus.following,
+        title: 'Alien',
+        addedAt: DateTime(2026, 1, 2),
+      ),
+    );
+    store.putInLibrary(
+      LibraryEntry(
+        kind: TmdbKind.tv,
+        tmdbId: 3,
+        status: LibraryStatus.following,
+        title: 'Bof',
+        addedAt: DateTime(2026, 1, 3),
+      ),
+    );
+    store.setRating(TmdbKind.tv, 2, 9);
+    store.setRating(TmdbKind.tv, 3, 4);
+    expect(
+      [for (final (_, t) in likedWorks(store, TmdbKind.tv)) t],
+      ['Alien', 'Breaking Bad'],
+    );
   });
 }

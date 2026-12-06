@@ -4,11 +4,24 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'data.dart';
+import 'person_screen.dart';
 import 'poster.dart';
 import 'work_screen.dart';
 
-/// Any series or movie, from TMDB: to follow, to watch later, or to mark
-/// watched.
+/// What the search looks for.
+enum SearchMode {
+  all('Tout', Icons.travel_explore),
+  tv('Séries', Icons.tv),
+  movie('Films', Icons.movie_outlined),
+  people('Acteurs', Icons.person_search_outlined);
+
+  const SearchMode(this.label, this.icon);
+  final String label;
+  final IconData icon;
+}
+
+/// Any series, movie or person, from TMDB: to follow, to watch later, or
+/// to mark watched.
 class SearchScreen extends ConsumerStatefulWidget {
   const SearchScreen({super.key});
 
@@ -18,8 +31,8 @@ class SearchScreen extends ConsumerStatefulWidget {
 
 class _SearchScreenState extends ConsumerState<SearchScreen> {
   final _query = TextEditingController();
-  TmdbKind _kind = TmdbKind.tv;
-  List<TmdbCandidate>? _results;
+  SearchMode _mode = SearchMode.all;
+  List<TmdbSearchHit>? _results;
   bool _searching = false;
   String? _error;
   int _generation = 0;
@@ -39,12 +52,24 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       _error = null;
     });
     String? error;
-    List<TmdbCandidate>? results;
+    List<TmdbSearchHit>? results;
     try {
-      final kind = _kind;
-      results = await withTmdbFrom(ref, (c) => c.search(kind, query));
+      results = await withTmdbFrom(
+        ref,
+        (c) async => switch (_mode) {
+          SearchMode.all => await c.searchAll(query),
+          SearchMode.people => [
+            for (final p in await c.searchPeople(query))
+              TmdbSearchHit(person: p),
+          ],
+          SearchMode.tv || SearchMode.movie => [
+            for (final w in await c.search(_kind!, query))
+              TmdbSearchHit(kind: _kind, work: w),
+          ],
+        },
+      );
       if (results == null) {
-        error = 'Ajoute ta clé TMDB dans « Réglages » pour chercher.';
+        error = 'Ajoute ta clé TMDB dans les Réglages pour chercher.';
       }
     } on TmdbException catch (e) {
       error = e.isAuthError ? 'Clé TMDB refusée.' : 'TMDB injoignable.';
@@ -56,6 +81,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       _results = results;
     });
   }
+
+  TmdbKind? get _kind => switch (_mode) {
+    SearchMode.tv => TmdbKind.tv,
+    SearchMode.movie => TmdbKind.movie,
+    _ => null,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -71,7 +102,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             controller: _query,
             textInputAction: TextInputAction.search,
             decoration: InputDecoration(
-              hintText: 'Titre d’une série ou d’un film',
+              hintText: switch (_mode) {
+                SearchMode.all => 'Série, film, acteur ou actrice',
+                SearchMode.people => 'Nom d’un acteur, d’une actrice…',
+                _ => 'Titre d’une série ou d’un film',
+              },
               prefixIcon: const Icon(Icons.search),
               suffixIcon: _searching
                   ? const Padding(
@@ -81,29 +116,37 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       ),
                     )
-                  : null,
+                  : ClearFieldButton(
+                      _query,
+                      onCleared: () => setState(() {
+                        _results = null;
+                        _error = null;
+                      }),
+                    ),
             ),
             onSubmitted: (_) => _search(),
           ),
         ),
-        SegmentedButton<TmdbKind>(
-          segments: const [
-            ButtonSegment(
-              value: TmdbKind.tv,
-              icon: Icon(Icons.tv),
-              label: Text('Séries'),
-            ),
-            ButtonSegment(
-              value: TmdbKind.movie,
-              icon: Icon(Icons.movie_outlined),
-              label: Text('Films'),
-            ),
-          ],
-          selected: {_kind},
-          onSelectionChanged: (s) {
-            setState(() => _kind = s.first);
-            _search();
-          },
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(
+            children: [
+              for (final mode in SearchMode.values)
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: ChoiceChip(
+                    avatar: Icon(mode.icon, size: 18),
+                    label: Text(mode.label),
+                    selected: _mode == mode,
+                    onSelected: (_) {
+                      setState(() => _mode = mode);
+                      _search();
+                    },
+                  ),
+                ),
+            ],
+          ),
         ),
         if (_error != null)
           Padding(
@@ -121,37 +164,14 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               : ListView.builder(
                   itemCount: results.length,
                   itemBuilder: (context, i) {
-                    final c = results[i];
-                    final kind = _kind;
-                    final kept = library[(kind, c.id)];
-                    return ListTile(
-                      leading: Poster(c.poster, width: 40),
-                      title: Text(c.title),
-                      subtitle: Text(
-                        [
-                          if (c.year != null) '${c.year}',
-                          if (c.originalTitle != c.title) c.originalTitle,
-                        ].join(' · '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      trailing: kept == null
-                          ? null
-                          : const Icon(
-                              Icons.bookmark,
-                              color: BtfColors.rose,
-                              semanticLabel: 'Dans la bibliothèque',
-                            ),
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => WorkScreen(
-                            kind: kind,
-                            id: c.id,
-                            title: c.title,
-                            candidate: c,
-                          ),
-                        ),
-                      ),
+                    final hit = results[i];
+                    if (hit.person case final p?) return _PersonTile(p);
+                    return _WorkTile(
+                      kind: hit.kind!,
+                      work: hit.work!,
+                      kept: library[(hit.kind!, hit.work!.id)] != null,
+                      // Mixed results say which is which.
+                      showKind: _mode == SearchMode.all,
                     );
                   },
                 ),
@@ -159,4 +179,86 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       ],
     );
   }
+}
+
+class _WorkTile extends StatelessWidget {
+  const _WorkTile({
+    required this.kind,
+    required this.work,
+    required this.kept,
+    this.showKind = false,
+  });
+
+  final TmdbKind kind;
+  final TmdbCandidate work;
+  final bool kept;
+  final bool showKind;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    leading: Poster(work.poster, width: 40),
+    title: Text(work.title),
+    subtitle: Text(
+      [
+        if (showKind) kind == TmdbKind.tv ? 'Série' : 'Film',
+        if (work.year != null) '${work.year}',
+        if (work.originalTitle != work.title) work.originalTitle,
+      ].join(' · '),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    ),
+    trailing: kept
+        ? const Icon(
+            Icons.bookmark,
+            color: BtfColors.rose,
+            semanticLabel: 'Dans la bibliothèque',
+          )
+        : null,
+    onTap: () => Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => WorkScreen(
+          kind: kind,
+          id: work.id,
+          title: work.title,
+          candidate: work,
+        ),
+      ),
+    ),
+  );
+}
+
+class _PersonTile extends StatelessWidget {
+  const _PersonTile(this.person);
+
+  final TmdbPerson person;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    leading: CircleAvatar(
+      backgroundColor: BtfColors.dusk,
+      foregroundImage: person.photoUrl == null
+          ? null
+          : NetworkImage(person.photoUrl!),
+      child: const Icon(Icons.person, color: BtfColors.blush),
+    ),
+    title: Text(person.name),
+    subtitle: Text(
+      [
+        switch (person.department) {
+          'Acting' => 'Acteur ou actrice',
+          'Directing' => 'Réalisation',
+          'Writing' => 'Scénario',
+          _ => 'Personne',
+        },
+        ...person.knownFor,
+      ].join(' · '),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    ),
+    onTap: () => Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => PersonScreen(id: person.id, name: person.name),
+      ),
+    ),
+  );
 }

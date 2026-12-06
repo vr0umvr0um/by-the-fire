@@ -8,3 +8,4 @@ export 'src/theme.dart';
 export 'src/tracker_logo.dart';
 export 'src/placeholder_home.dart';
 export 'src/skeleton.dart';
+export 'src/clear_button.dart';

@@ -9,6 +9,8 @@ class ShowEpisode {
     this.name,
     this.airDate,
     this.runtime,
+    this.overview,
+    this.still,
   });
 
   factory ShowEpisode.fromJson(Map<String, Object?> j) => ShowEpisode(
@@ -17,6 +19,8 @@ class ShowEpisode {
     name: _text(j['name']),
     airDate: _date(j['air_date']),
     runtime: asInt(j['runtime']),
+    overview: _text(j['overview']),
+    still: _text(j['still_path']),
   );
 
   final int season;
@@ -28,6 +32,15 @@ class ShowEpisode {
 
   /// Minutes.
   final int? runtime;
+
+  /// What happens in it (hidden until seen, against spoilers).
+  final String? overview;
+
+  /// TMDB image of the episode (`/abc.jpg`).
+  final String? still;
+
+  String? get stillUrl =>
+      still == null ? null : 'https://image.tmdb.org/t/p/w300$still';
 
   /// `S01E02`.
   String get code =>
@@ -45,6 +58,8 @@ class ShowEpisode {
     'name': name,
     'air_date': airDate == null ? null : _day(airDate!),
     'runtime': runtime,
+    'overview': overview,
+    'still_path': still,
   };
 }
 

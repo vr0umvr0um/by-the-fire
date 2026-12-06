@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'calendar_screen.dart';
 import 'data.dart';
+import 'for_you_screen.dart';
 import 'library_screen.dart';
 import 'notifications.dart';
 import 'search_screen.dart';
@@ -14,7 +15,8 @@ import 'settings_screen.dart';
 import 'stats_screen.dart';
 import 'up_next_screen.dart';
 
-/// The five places of the tracker, at the bottom of the screen.
+/// The five places of the tracker, at the bottom of the screen; the
+/// settings behind the gear above.
 class TrackerHome extends ConsumerStatefulWidget {
   const TrackerHome({super.key});
 
@@ -47,8 +49,8 @@ class _TrackerHomeState extends ConsumerState<TrackerHome> {
       'À suivre',
       'Calendrier',
       'Bibliothèque',
+      'Pour toi',
       'Rechercher',
-      'Réglages',
     ];
     return Scaffold(
       appBar: AppBar(
@@ -75,6 +77,18 @@ class _TrackerHomeState extends ConsumerState<TrackerHome> {
               MaterialPageRoute<void>(builder: (_) => const StatsScreen()),
             ),
           ),
+          IconButton(
+            tooltip: 'Réglages',
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => Scaffold(
+                  appBar: AppBar(title: const Text('Réglages')),
+                  body: const SettingsScreen(),
+                ),
+              ),
+            ),
+          ),
         ],
       ),
       body: IndexedStack(
@@ -83,8 +97,8 @@ class _TrackerHomeState extends ConsumerState<TrackerHome> {
           UpNextScreen(),
           CalendarScreen(),
           LibraryScreen(),
+          ForYouScreen(),
           SearchScreen(),
-          SettingsScreen(),
         ],
       ),
       bottomNavigationBar: NavigationBar(
@@ -106,12 +120,12 @@ class _TrackerHomeState extends ConsumerState<TrackerHome> {
             selectedIcon: Icon(Icons.video_library),
             label: 'Bibliothèque',
           ),
-          NavigationDestination(icon: Icon(Icons.search), label: 'Rechercher'),
           NavigationDestination(
-            icon: Icon(Icons.settings_outlined),
-            selectedIcon: Icon(Icons.settings),
-            label: 'Réglages',
+            icon: Icon(Icons.auto_awesome_outlined),
+            selectedIcon: Icon(Icons.auto_awesome),
+            label: 'Pour toi',
           ),
+          NavigationDestination(icon: Icon(Icons.search), label: 'Rechercher'),
         ],
       ),
     );

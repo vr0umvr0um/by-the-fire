@@ -97,8 +97,15 @@ class TmdbCandidate {
 
 /// One person of the cast.
 class TmdbCastMember {
-  const TmdbCastMember({required this.name, this.character, this.photo});
+  const TmdbCastMember({
+    required this.name,
+    this.id,
+    this.character,
+    this.photo,
+  });
 
+  /// TMDB person id: opens the person's films and series.
+  final int? id;
   final String name;
   final String? character;
 
@@ -155,6 +162,7 @@ class TmdbSheet {
           for (final c in (credits['cast'] as List? ?? const []).take(12))
             if (c is Map && asString(c['name']) != null)
               TmdbCastMember(
+                id: asInt(c['id']),
                 name: asString(c['name'])!,
                 character: asString(c['character']),
                 photo: asString(c['profile_path']),
@@ -462,5 +470,292 @@ class TmdbClient {
     }
   }
 
+  /// Series, films and people at once, the most relevant first.
+  Future<List<TmdbSearchHit>> searchAll(String query) async {
+    final json = await _get('/search/multi', {
+      'query': query,
+      'include_adult': 'false',
+      'language': language,
+    });
+    return [
+      for (final r in _results(json))
+        if (r['adult'] != true)
+          switch (r['media_type']) {
+            'movie' => TmdbSearchHit(
+              kind: TmdbKind.movie,
+              work: TmdbCandidate.fromJson(TmdbKind.movie, r),
+            ),
+            'tv' => TmdbSearchHit(
+              kind: TmdbKind.tv,
+              work: TmdbCandidate.fromJson(TmdbKind.tv, r),
+            ),
+            'person' => TmdbSearchHit(person: TmdbPerson.fromJson(r)),
+            _ => null,
+          },
+    ].nonNulls.toList();
+  }
+
+  /// People (actors, directors…) by name, the best known first.
+  Future<List<TmdbPerson>> searchPeople(String query) async {
+    final json = await _get('/search/person', {
+      'query': query,
+      'include_adult': 'false',
+      'language': language,
+    });
+    return [for (final r in _results(json)) TmdbPerson.fromJson(r)]
+      ..sort((a, b) => b.popularity.compareTo(a.popularity));
+  }
+
+  /// A person, with the films and series they played in or directed.
+  /// Null when TMDB does not know them.
+  Future<TmdbPersonSheet?> person(int id) async {
+    try {
+      final j = await _get('/person/$id', {
+        'language': language,
+        'append_to_response': 'combined_credits',
+      });
+      return TmdbPersonSheet.fromJson(j);
+    } on TmdbException catch (e) {
+      if (e.statusCode == 404) return null;
+      rethrow;
+    }
+  }
+
+  /// What TMDB advises to those who liked this work.
+  Future<List<TmdbCandidate>> recommendations(TmdbKind kind, int id) async {
+    try {
+      return _works(
+        kind,
+        await _get('/${kind.name}/$id/recommendations', {'language': language}),
+      );
+    } on TmdbException catch (e) {
+      if (e.statusCode == 404) return const [];
+      rethrow;
+    }
+  }
+
+  /// Works close to this one (same genres, same keywords).
+  Future<List<TmdbCandidate>> similar(TmdbKind kind, int id) async {
+    try {
+      return _works(
+        kind,
+        await _get('/${kind.name}/$id/similar', {'language': language}),
+      );
+    } on TmdbException catch (e) {
+      if (e.statusCode == 404) return const [];
+      rethrow;
+    }
+  }
+
+  /// What everyone watches: this week, or today.
+  Future<List<TmdbCandidate>> trending(
+    TmdbKind kind, {
+    bool today = false,
+  }) async => _works(
+    kind,
+    await _get('/trending/${kind.name}/${today ? 'day' : 'week'}', {
+      'language': language,
+    }),
+  );
+
+  /// The most popular works, in [region] (ISO 3166-1, e.g. `FR`).
+  Future<List<TmdbCandidate>> popular(
+    TmdbKind kind, {
+    String region = 'FR',
+  }) async => _works(
+    kind,
+    await _get('/${kind.name}/popular', {
+      'language': language,
+      'region': region,
+    }),
+  );
+
+  /// Films soon in cinemas in [region]; series airing this week.
+  Future<List<TmdbCandidate>> upcoming(
+    TmdbKind kind, {
+    String region = 'FR',
+  }) async => _works(
+    kind,
+    await _get(kind == TmdbKind.movie ? '/movie/upcoming' : '/tv/on_the_air', {
+      'language': language,
+      'region': region,
+    }),
+  );
+
+  /// Works of some genres and years, the most popular first.
+  Future<List<TmdbCandidate>> discover(
+    TmdbKind kind, {
+    Set<int> genres = const {},
+    int? fromYear,
+    int? toYear,
+  }) {
+    final date = kind == TmdbKind.movie
+        ? 'primary_release_date'
+        : 'first_air_date';
+    return _get('/discover/${kind.name}', {
+      'language': language,
+      'sort_by': 'popularity.desc',
+      'include_adult': 'false',
+      // Not the obscure ones: a handful of votes says nothing.
+      'vote_count.gte': '50',
+      if (genres.isNotEmpty) 'with_genres': genres.join(','),
+      if (fromYear != null) '$date.gte': '$fromYear-01-01',
+      if (toYear != null) '$date.lte': '$toYear-12-31',
+    }).then((json) => _works(kind, json));
+  }
+
+  /// The genres TMDB knows for films or series, in the client's language.
+  Future<List<TmdbGenre>> genres(TmdbKind kind) async {
+    final json = await _get('/genre/${kind.name}/list', {'language': language});
+    return [
+      for (final g in (json['genres'] as List? ?? const []))
+        if (g is Map && asInt(g['id']) != null && asString(g['name']) != null)
+          TmdbGenre(id: asInt(g['id'])!, name: asString(g['name'])!),
+    ];
+  }
+
+  static Iterable<Map<String, Object?>> _results(Map<String, Object?> json) {
+    final results = json['results'];
+    return results is List
+        ? results.whereType<Map<Object?, Object?>>().map((r) => r.cast())
+        : const [];
+  }
+
+  static List<TmdbCandidate> _works(TmdbKind kind, Map<String, Object?> json) =>
+      [
+        for (final r in _results(json))
+          if (r['adult'] != true) TmdbCandidate.fromJson(kind, r),
+      ];
+
   void close() => _http.close(force: true);
+}
+
+/// One answer of a search in everything: a work, or a person.
+class TmdbSearchHit {
+  const TmdbSearchHit({this.kind, this.work, this.person});
+
+  final TmdbKind? kind;
+  final TmdbCandidate? work;
+  final TmdbPerson? person;
+}
+
+/// A genre of films or series.
+class TmdbGenre {
+  const TmdbGenre({required this.id, required this.name});
+
+  final int id;
+  final String name;
+}
+
+/// An actor, a director…
+class TmdbPerson {
+  const TmdbPerson({
+    required this.id,
+    required this.name,
+    this.photo,
+    this.department,
+    this.knownFor = const [],
+    this.popularity = 0,
+  });
+
+  factory TmdbPerson.fromJson(Map<String, Object?> j) => TmdbPerson(
+    id: asInt(j['id']) ?? 0,
+    name: asString(j['name']) ?? '',
+    photo: asString(j['profile_path']),
+    department: asString(j['known_for_department']),
+    knownFor: [
+      for (final w in (j['known_for'] as List? ?? const []))
+        if (w is Map) ?asString(w['title'] ?? w['name']),
+    ],
+    popularity: asDouble(j['popularity']) ?? 0,
+  );
+
+  final int id;
+  final String name;
+
+  /// TMDB profile path (`/abc.jpg`).
+  final String? photo;
+
+  /// `Acting`, `Directing`…
+  final String? department;
+
+  /// Titles the person is best known for.
+  final List<String> knownFor;
+  final double popularity;
+
+  String? get photoUrl =>
+      photo == null ? null : 'https://image.tmdb.org/t/p/w185$photo';
+}
+
+/// One work of a person: the role played, or the job (« Réalisation »).
+class TmdbCredit {
+  const TmdbCredit({required this.kind, required this.work, this.role});
+
+  final TmdbKind kind;
+  final TmdbCandidate work;
+  final String? role;
+}
+
+/// A person and their works, the most popular first, once each.
+class TmdbPersonSheet {
+  const TmdbPersonSheet({
+    required this.person,
+    this.biography,
+    this.birthday,
+    this.credits = const [],
+  });
+
+  factory TmdbPersonSheet.fromJson(Map<String, Object?> j) {
+    final credits = j['combined_credits'];
+    final byWork = <(TmdbKind, int), TmdbCredit>{};
+    void add(Object? c, String? role) {
+      if (c is! Map || c['adult'] == true) return;
+      final kind = switch (c['media_type']) {
+        'movie' => TmdbKind.movie,
+        'tv' => TmdbKind.tv,
+        _ => null,
+      };
+      if (kind == null) return;
+      final work = TmdbCandidate.fromJson(kind, c.cast());
+      // Talk shows and award nights: a guest appearance, not a role.
+      final self =
+          role != null &&
+          RegExp(
+            r'^(self|himself|herself|lui-même|elle-même)\b',
+            caseSensitive: false,
+          ).hasMatch(role);
+      if (work.id == 0 || self) return;
+      byWork.putIfAbsent((
+        kind,
+        work.id,
+      ), () => TmdbCredit(kind: kind, work: work, role: role));
+    }
+
+    if (credits is Map) {
+      for (final c in (credits['cast'] as List? ?? const [])) {
+        add(c, c is Map ? asString(c['character']) : null);
+      }
+      for (final c in (credits['crew'] as List? ?? const [])) {
+        if (c is Map && const {'Director', 'Creator'}.contains(c['job'])) {
+          add(c, c['job'] == 'Director' ? 'Réalisation' : 'Création');
+        }
+      }
+    }
+    final list = byWork.values.toList()
+      ..sort((a, b) => b.work.popularity.compareTo(a.work.popularity));
+    final bio = asString(j['biography'])?.trim();
+    return TmdbPersonSheet(
+      person: TmdbPerson.fromJson(j),
+      biography: bio == null || bio.isEmpty ? null : bio,
+      birthday: asString(j['birthday']),
+      credits: list,
+    );
+  }
+
+  final TmdbPerson person;
+  final String? biography;
+
+  /// `1974-11-11`.
+  final String? birthday;
+  final List<TmdbCredit> credits;
 }

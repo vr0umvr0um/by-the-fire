@@ -147,6 +147,70 @@ class FakeTmdb {
 }
 
 void main() {
+  test('a person: their works once each, guest appearances left out', () {
+    final sheet = TmdbPersonSheet.fromJson({
+      'id': 17419,
+      'name': 'Bryan Cranston',
+      'profile_path': '/p.jpg',
+      'biography': '  ',
+      'combined_credits': {
+        'cast': [
+          {
+            'media_type': 'tv',
+            'id': 1396,
+            'name': 'Breaking Bad',
+            'original_name': 'Breaking Bad',
+            'character': 'Walter White',
+            'popularity': 70,
+          },
+          {
+            'media_type': 'tv',
+            'id': 1396,
+            'name': 'Breaking Bad',
+            'character': 'Walter White (voice)',
+          },
+          {
+            'media_type': 'tv',
+            'id': 22987,
+            'name': 'Late Show',
+            'character': 'Self - Guest',
+            'popularity': 99,
+          },
+          {
+            'media_type': 'movie',
+            'id': 1,
+            'title': 'Godzilla',
+            'original_title': 'Godzilla',
+            'character': 'Joe Brody',
+            'popularity': 20,
+          },
+        ],
+        'crew': [
+          {
+            'media_type': 'tv',
+            'id': 2,
+            'name': 'Mon épisode',
+            'job': 'Director',
+            'popularity': 5,
+          },
+          {'media_type': 'movie', 'id': 3, 'title': 'X', 'job': 'Producer'},
+        ],
+      },
+    });
+    expect(sheet.person.name, 'Bryan Cranston');
+    expect(sheet.person.photoUrl, 'https://image.tmdb.org/t/p/w185/p.jpg');
+    expect(sheet.biography, isNull);
+    expect(
+      [for (final c in sheet.credits) (c.work.title, c.role)],
+      [
+        ('Breaking Bad', 'Walter White'),
+        ('Godzilla', 'Joe Brody'),
+        ('Mon épisode', 'Réalisation'),
+      ],
+    );
+    expect(sheet.credits.first.kind, TmdbKind.tv);
+  });
+
   test('the sheet of a work: backdrop, cast and the best trailer', () {
     final sheet = TmdbSheet.fromJson(TmdbKind.tv, {
       'backdrop_path': '/b.jpg',

@@ -178,10 +178,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 _debounce = Timer(const Duration(milliseconds: 250), _search);
               },
               onSubmitted: (_) => _search(),
-              decoration: const InputDecoration(
-                prefixIcon: Icon(Icons.search),
+              decoration: InputDecoration(
+                prefixIcon: const Icon(Icons.search),
                 hintText: 'Titre d’un film, d’une série, d’une chaîne…',
-                border: OutlineInputBorder(),
+                border: const OutlineInputBorder(),
+                suffixIcon: ClearFieldButton(_query, onCleared: _search),
               ),
             ),
           ),

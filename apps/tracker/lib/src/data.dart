@@ -289,7 +289,7 @@ Future<T?> withTmdbFrom<T>(
 final trackerTabProvider = NotifierProvider<TrackerTab, int>(TrackerTab.new);
 
 class TrackerTab extends Notifier<int> {
-  static const upNext = 0, calendar = 1, library = 2, search = 3, settings = 4;
+  static const upNext = 0, calendar = 1, library = 2, forYou = 3, search = 4;
 
   @override
   int build() => upNext;
