@@ -112,7 +112,17 @@ class ByTheFireTvApp extends StatelessWidget {
               ignoreTextFields: false,
             ),
           },
-          child: ReminderWatcher(navigator: _navigator, child: child!),
+          // Back held down repeats: each repeat would close one more
+          // screen, then leave the app. One press, one screen.
+          child: Focus(
+            canRequestFocus: false,
+            skipTraversal: true,
+            onKeyEvent: (_, event) =>
+                event is KeyRepeatEvent && _backKeys.contains(event.logicalKey)
+                ? KeyEventResult.handled
+                : KeyEventResult.ignored,
+            child: ReminderWatcher(navigator: _navigator, child: child!),
+          ),
         ),
       ),
       home: const HomeScreen(),
@@ -121,6 +131,12 @@ class ByTheFireTvApp extends StatelessWidget {
     );
   }
 }
+
+final _backKeys = {
+  LogicalKeyboardKey.escape,
+  LogicalKeyboardKey.browserBack,
+  LogicalKeyboardKey.goBack,
+};
 
 /// Back closes the screen or dialog in front. On the first screen it lets
 /// the key through: Android then leaves the app as usual.

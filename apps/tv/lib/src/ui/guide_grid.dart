@@ -94,8 +94,7 @@ class _GuideGridState extends ConsumerState<GuideGrid> {
 
   @override
   Widget build(BuildContext context) {
-    ref.watch(guideRevisionProvider);
-    final now = ref.watch(clockProvider);
+    final now = watchGuideTime(ref, context);
     final end = _start.add(_span);
     ref.watch(remindersProvider);
     final reminders = ref.read(remindersProvider.notifier);
