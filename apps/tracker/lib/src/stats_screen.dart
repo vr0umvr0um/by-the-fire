@@ -13,10 +13,14 @@ final factsRevisionProvider = NotifierProvider<CatalogRevision, int>(
   CatalogRevision.new,
 );
 
-final statsProvider = Provider.autoDispose<TrackerStats>((ref) {
+/// The statistics of the last twelve months, or of one year.
+final statsProvider = Provider.autoDispose.family<TrackerStats, int?>((
+  ref,
+  year,
+) {
   ref.watch(userDataRevisionProvider);
   ref.watch(factsRevisionProvider);
-  return ref.watch(catalogStoreProvider).trackerStats();
+  return ref.watch(catalogStoreProvider).trackerStats(year: year);
 });
 
 /// Reading the running times and genres TMDB was never asked about:
@@ -137,6 +141,9 @@ class StatsScreen extends ConsumerStatefulWidget {
 }
 
 class _StatsScreenState extends ConsumerState<StatsScreen> {
+  /// The year shown (« Mon année »); null for everything.
+  int? _year;
+
   @override
   void initState() {
     super.initState();
@@ -147,12 +154,13 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final s = ref.watch(statsProvider);
+    final s = ref.watch(statsProvider(_year));
+    final years = ref.read(catalogStoreProvider).watchYears();
     final fetch = ref.watch(factsFetchProvider);
     final text = Theme.of(context).textTheme;
     return Scaffold(
       appBar: AppBar(title: const Text('Statistiques')),
-      body: s.isEmpty
+      body: s.isEmpty && _year == null
           ? const Center(
               child: Padding(
                 padding: EdgeInsets.all(32),
@@ -166,6 +174,25 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
           : ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
               children: [
+                if (years.isNotEmpty)
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        for (final y in [null, ...years])
+                          Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: ChoiceChip(
+                              label: Text(y == null ? 'Tout' : 'Mon année $y'),
+                              selected: _year == y,
+                              onSelected: (_) => setState(() => _year = y),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                const SizedBox(height: 12),
+                if (_year case final year?) _YearRecap(year: year, stats: s),
                 if (fetch case (final done, final total))
                   Padding(
                     padding: const EdgeInsets.only(bottom: 12),
@@ -196,9 +223,13 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                 const SizedBox(height: 28),
                 Text('Heures par mois', style: text.titleMedium),
                 const SizedBox(height: 4),
-                const Text(
-                  'Les douze derniers mois. Touche une barre pour le détail.',
-                  style: TextStyle(fontSize: 12, color: BtfColors.blush),
+                Text(
+                  _year == null
+                      ? 'Les douze derniers mois. Touche une barre pour le '
+                            'détail.'
+                      : 'De janvier à décembre $_year. Touche une barre pour '
+                            'le détail.',
+                  style: const TextStyle(fontSize: 12, color: BtfColors.blush),
                 ),
                 const SizedBox(height: 12),
                 _MonthChart(s.months),
@@ -380,6 +411,85 @@ class _GenreBars extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// « Mon année »: the year told in a few lines.
+class _YearRecap extends StatelessWidget {
+  const _YearRecap({required this.year, required this.stats});
+
+  final int year;
+  final TrackerStats stats;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = stats;
+    final best = s.bestMonth;
+    final favourite = s.films.where((f) => f.$2 != null).firstOrNull;
+    final lines = <(IconData, String)>[
+      if (s.isEmpty)
+        (Icons.hourglass_empty, 'Rien de vu en $year pour l’instant.')
+      else ...[
+        (
+          Icons.schedule,
+          '${formatDuration(s.minutes)} devant l’écran, '
+              'sur ${s.activeDays} ${s.activeDays > 1 ? 'jours' : 'jour'}',
+        ),
+        (
+          Icons.tv,
+          '${_thousands(s.episodes)} épisodes et '
+              '${_thousands(s.movies)} ${s.movies > 1 ? 'films' : 'film'}',
+        ),
+        if (best != null)
+          (
+            Icons.calendar_month,
+            'Ton grand mois : ${_monthsLong[best.month.month - 1]} '
+                '(${formatDuration(best.minutes)})',
+          ),
+        if (s.genres.firstOrNull case (final genre, _))
+          (Icons.local_offer_outlined, 'Ton genre : $genre'),
+        if (s.topSeries.firstOrNull case (final title, final n))
+          (Icons.star_outline, 'Ta série de l’année : $title ($n épisodes)'),
+        if (favourite case (final title, final rating?))
+          (Icons.movie_outlined, 'Ton film préféré : $title ($rating/10)'),
+      ],
+    ];
+    return Card(
+      margin: const EdgeInsets.only(bottom: 20),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Mon année $year',
+              style: Theme.of(context).textTheme.titleLarge
+                  ?.copyWith(color: BtfColors.rose),
+            ),
+            const SizedBox(height: 8),
+            for (final (icon, line) in lines)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  children: [
+                    Icon(icon, size: 20, color: BtfColors.blush),
+                    const SizedBox(width: 12),
+                    Expanded(child: Text(line)),
+                  ],
+                ),
+              ),
+            if (s.films.length > 1) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Films vus : ${s.films.take(12).map((f) => f.$1).join(', ')}'
+                '${s.films.length > 12 ? '…' : ''}',
+                style: const TextStyle(fontSize: 12, color: BtfColors.blush),
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }

@@ -60,6 +60,12 @@ class WorksScreen extends ConsumerWidget {
             count: favorites,
             icon: Icons.star,
           ),
+        if (store.hasAddedDates(source.id, kind))
+          const BrowseCategory(
+            newKey,
+            'Nouveautés',
+            icon: Icons.fiber_new_outlined,
+          ),
         BrowseCategory(allKey, series ? 'Toutes les séries' : 'Tous les films'),
         for (final c in store.categories(source.id, kind))
           BrowseCategory(c.externalId, c.name, count: c.itemCount),
@@ -105,6 +111,14 @@ class _WorkList extends ConsumerWidget {
       case favoritesKey:
         ref.watch(userDataRevisionProvider);
         return _PagedGrid(store, store.favoriteWorkIds(sourceId, kind));
+      case newKey:
+        return switch (ref.watch(newWorkIdsProvider((sourceId, kind)))) {
+          AsyncData(:final value) => _PagedGrid(store, value),
+          AsyncError(:final error) => Center(child: Text('Erreur : $error')),
+          _ => SkeletonPosterGrid(
+            width: ref.watch(formFactorProvider).isMobile ? 120.0 : 170.0,
+          ),
+        };
     }
     final ids = ref.watch(
       workIdsProvider((sourceId, kind, category.categoryId)),

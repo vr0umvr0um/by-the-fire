@@ -7,12 +7,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/guide.dart';
+import '../data/import_runner.dart' show redactSecrets;
 import '../data/providers.dart';
+import '../data/source_account.dart';
+import '../data/source_setup.dart' show unreachableReason;
 import '../data/watch.dart';
 import 'add_source_screen.dart';
 import '../platform/form_factor.dart';
 import 'focus_tile.dart';
 import 'keyboard_help.dart';
+import 'player_screen.dart' show resumeChannelKey;
 import 'playlist_editor_screen.dart';
 import 'source_transfer_screens.dart';
 import 'tmdb_settings.dart';
@@ -25,6 +29,7 @@ class SettingsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final sources = ref.watch(sourcesProvider);
+    ref.watch(userDataRevisionProvider);
     final active = ref.watch(activeSourceProvider);
     final imports = ref.watch(importControllerProvider);
     final store = ref.watch(catalogStoreProvider);
@@ -122,6 +127,17 @@ class SettingsScreen extends ConsumerWidget {
         const TmdbSettingsTile(),
         const SizedBox(height: 32),
         const WatchSettingsTile(),
+        SwitchListTile(
+          title: const Text('Reprendre la dernière chaîne au lancement'),
+          subtitle: const Text(
+            'L’app s’ouvre directement sur la chaîne regardée en dernier.',
+          ),
+          value: store.setting(resumeChannelKey) == 'true',
+          onChanged: (on) {
+            store.setSetting(resumeChannelKey, on ? 'true' : null);
+            ref.read(userDataRevisionProvider.notifier).bump();
+          },
+        ),
         const SizedBox(height: 32),
         LocalBackupTile(device: ref.watch(deviceNameProvider)),
         const SizedBox(height: 32),
@@ -168,6 +184,9 @@ class _SourceCard extends ConsumerWidget {
     ref.watch(guideRevisionProvider);
     final guide = ref.watch(guideControllerProvider)[source.id];
     final guideInfo = ref.read(catalogStoreProvider).epgRefresh(source.id);
+    final account = source.kind == SourceKind.xtream
+        ? storedAccount(ref.read(catalogStoreProvider), source.id)
+        : null;
     final summary = [
       for (final e in counts.entries)
         if (e.value > 0) '${kindLabel(e.key)} ${e.value}',
@@ -215,6 +234,17 @@ class _SourceCard extends ConsumerWidget {
                         ),
                       ),
                   ],
+                  if (account != null)
+                    if (accountLine(account, DateTime.now()) case final line?)
+                      Text(
+                        line,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: accountEndsSoon(account, DateTime.now())
+                              ? Colors.orangeAccent
+                              : BtfColors.blush,
+                        ),
+                      ),
                   if (status?.error != null)
                     Text(
                       status!.error!,
@@ -263,6 +293,13 @@ class _SourceCard extends ConsumerWidget {
                 ref.read(importControllerProvider.notifier).refresh(source.id);
               },
             ),
+            if (source.kind == SourceKind.xtream)
+              IconButton(
+                style: _actionStyle,
+                tooltip: 'Tester la connexion',
+                icon: const Icon(Icons.network_check),
+                onPressed: () => _test(context, ref),
+              ),
             // Step 9: to the TV or the PC, by its QR code.
             if (ref.watch(formFactorProvider).isMobile)
               IconButton(
@@ -295,6 +332,77 @@ class _SourceCard extends ConsumerWidget {
         ],
       ),
     );
+  }
+
+  /// Asks the provider for the account and says how it answered: time,
+  /// subscription, connections in use.
+  Future<void> _test(BuildContext context, WidgetRef ref) async {
+    final result = ValueNotifier<List<String>?>(null);
+    unawaited(
+      showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text('Test de « ${source.name} »'),
+          content: ValueListenableBuilder(
+            valueListenable: result,
+            builder: (context, lines, _) => lines == null
+                ? const Row(
+                    children: [
+                      SizedBox.square(
+                        dimension: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                      SizedBox(width: 16),
+                      Text('Connexion au serveur…'),
+                    ],
+                  )
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [for (final l in lines) Text(l)],
+                  ),
+          ),
+          actions: [
+            TextButton(
+              autofocus: true,
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Fermer'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final credentials = await ref.read(
+      xtreamCredentialsProvider(source.id).future,
+    );
+    if (credentials == null) {
+      result.value = ['Identifiants introuvables sur cet appareil.'];
+      return;
+    }
+    final client = XtreamClient(credentials, retries: 0);
+    final watch = Stopwatch()..start();
+    try {
+      final a = keepAccount(
+        ref.read(catalogStoreProvider),
+        source.id,
+        await client.accountInfo(),
+      );
+      final now = DateTime.now();
+      result.value = [
+        '✓ Le serveur répond en ${watch.elapsedMilliseconds} ms.',
+        accountLine(a, now) ?? 'Abonnement sans date de fin.',
+        if (a.maxConnections != null)
+          'Connexions : ${a.activeConnections ?? 0} '
+              'sur ${a.maxConnections} utilisées.',
+      ];
+    } on Object catch (e) {
+      result.value = [
+        '✗ Échec après ${watch.elapsedMilliseconds} ms.',
+        redactSecrets(unreachableReason(e), xtream: credentials),
+      ];
+    } finally {
+      client.close();
+    }
   }
 
   Future<void> _remove(BuildContext context, WidgetRef ref) async {

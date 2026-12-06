@@ -117,6 +117,9 @@ class XtreamImporter {
     final epgId = kind == ContentKind.live
         ? asString(j['epg_channel_id'])
         : null;
+    final archiveDays = kind == ContentKind.live && asInt(j['tv_archive']) == 1
+        ? (asInt(j['tv_archive_duration']) ?? 1).clamp(1, 30)
+        : null;
     final tmdbId = asInt(j['tmdb']) ?? asInt(j['tmdb_id']);
     final rating = asDouble(j['rating']);
     final addedAt = asInt(
@@ -148,6 +151,9 @@ class XtreamImporter {
           rating,
           addedAt,
           releaseYear,
+          // Only when set: the hashes of channels without replay stay the
+          // same, so nothing is rewritten after the update.
+          ?archiveDays,
         ].join('\u0001'),
       ),
     );
@@ -166,6 +172,7 @@ class XtreamImporter {
       tmdbId: tmdbId,
       rating: rating,
       addedAt: addedAt,
+      archiveDays: archiveDays,
     );
 
     return (id: id, hash: hash, build: build);

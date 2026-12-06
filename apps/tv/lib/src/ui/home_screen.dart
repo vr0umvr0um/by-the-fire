@@ -1,15 +1,18 @@
 import 'dart:async';
 
+import 'package:btf_catalog/btf_catalog.dart';
 import 'package:btf_ui/btf_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/guide.dart';
 import '../data/providers.dart';
+import '../data/source_account.dart';
 import 'add_source_screen.dart';
 import 'focus_tile.dart';
 import 'followed_screen.dart';
 import 'live_screen.dart';
+import 'player_screen.dart';
 import 'search_screen.dart';
 import 'settings_screen.dart';
 import 'source_transfer_screens.dart';
@@ -45,8 +48,63 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       ref.read(guideControllerProvider.notifier).refreshStale();
       ref.read(syncControllerProvider); // Synchronises from now on.
       unawaited(runWeeklyBackup(ref));
+      _resumeLastChannel();
+      _warnSubscription();
       if (mounted) await checkForUpdate(context, ref, tvUpdates);
     });
+    // The app may stay open for days on a TV: the sources are refreshed
+    // as they get old, not only at launch.
+    _refreshTimer = Timer.periodic(const Duration(hours: 1), (_) {
+      ref.read(importControllerProvider.notifier).refreshStale();
+    });
+  }
+
+  Timer? _refreshTimer;
+
+  @override
+  void dispose() {
+    _refreshTimer?.cancel();
+    super.dispose();
+  }
+
+  /// Once a day at most: the subscription of a source ends within a week.
+  void _warnSubscription() {
+    final store = ref.read(catalogStoreProvider);
+    final now = DateTime.now();
+    final today = '${now.year}-${now.month}-${now.day}';
+    if (store.setting(_warnedKey) == today || !mounted) return;
+    for (final source in ref.read(sourcesProvider)) {
+      final account = storedAccount(store, source.id);
+      if (account == null || !accountEndsSoon(account, now)) continue;
+      store.setSetting(_warnedKey, today);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 10),
+          content: Text(
+            '« ${source.name} » : ${accountLine(account, now)}. '
+            'Pense à renouveler l’abonnement auprès du fournisseur.',
+          ),
+        ),
+      );
+      return;
+    }
+  }
+
+  static const _warnedKey = 'tv.subscription.warned';
+
+  /// « Reprendre la dernière chaîne » (Réglages): the app opens on it.
+  void _resumeLastChannel() {
+    final store = ref.read(catalogStoreProvider);
+    final source = ref.read(activeSourceProvider);
+    if (source == null || store.setting(resumeChannelKey) != 'true') return;
+    final recent = store.recentChannels(source.id);
+    if (recent.isEmpty || !mounted) return;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            PlayerScreen(playlist: LivePlaylist.of(recent), index: 0),
+      ),
+    );
   }
 
   @override

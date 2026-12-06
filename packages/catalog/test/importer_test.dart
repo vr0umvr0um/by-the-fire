@@ -127,6 +127,88 @@ void main() {
     }
   });
 
+  test('a channel keeping an archive can be replayed', () async {
+    server.streams['live']!.add({
+      'num': 2, 'name': 'FR: France 2', 'stream_id': 102, //
+      'category_id': '1', 'tv_archive': 1, 'tv_archive_duration': '7',
+    });
+    await import();
+    final channels = {
+      for (final r in store.db.select(
+        "SELECT external_id, archive_days FROM items WHERE kind='live'",
+      ))
+        r['external_id']: r['archive_days'],
+    };
+    expect(channels, {'101': null, '102': 7});
+    expect(store.recentChannels(sourceId), isEmpty);
+    store.recordChannel(sourceId, '102');
+    final france2 = store.recentChannels(sourceId).single;
+    expect(france2.archiveDays, 7);
+    final now = DateTime(2026, 12, 6, 21);
+    expect(france2.canReplay(DateTime(2026, 12, 6, 20), now), isTrue);
+    expect(france2.canReplay(DateTime(2026, 11, 28, 20), now), isFalse);
+    expect(france2.canReplay(DateTime(2026, 12, 6, 22), now), isFalse);
+  });
+
+  test('« Nouveautés »: the works added last, one per work', () async {
+    final vod = server.streams['vod']!;
+    vod[0]['added'] = '1764000000'; // Inception FR
+    vod[1]['added'] = '1765000000'; // Inception EN, newer
+    vod[2]['added'] = '1763000000'; // Parasite
+    await import();
+    final ids = store.newWorkIds(sourceId, ContentKind.movie);
+    final titles = [for (final i in store.itemsByIds(ids)) i.title];
+    // Amélie has no date; Inception's two versions make one work.
+    expect(titles, ['Inception', 'Parasite']);
+    expect(store.hasAddedDates(sourceId, ContentKind.movie), isTrue);
+    expect(store.hasAddedDates(sourceId, ContentKind.live), isFalse);
+  });
+
+  test('the subscription is read from the account answer', () {
+    final a = XtreamAccount.fromJson({
+      'user_info': {
+        'status': 'Active',
+        'exp_date': '1796083200',
+        'is_trial': '0',
+        'max_connections': '2',
+        'active_cons': 1,
+      },
+    });
+    expect(a.active, isTrue);
+    expect(a.expiresAt, DateTime.fromMillisecondsSinceEpoch(1796083200000));
+    expect(a.maxConnections, 2);
+    expect(a.activeConnections, 1);
+    expect(a.daysLeft(a.expiresAt!.subtract(const Duration(days: 3))), 3);
+    final unlimited = XtreamAccount.fromJson({
+      'user_info': {'status': 'Active', 'exp_date': null},
+    });
+    expect(unlimited.expiresAt, isNull);
+    expect(unlimited.daysLeft(DateTime.now()), isNull);
+    expect(
+      XtreamAccount.fromJson({
+        'user_info': {'status': 'Expired'},
+      }).active,
+      isFalse,
+    );
+  });
+
+  test('replay URL follows the Xtream timeshift format', () {
+    final c = XtreamCredentials(
+      server: 'http://example.test:8080',
+      username: 'u',
+      password: 'p',
+    );
+    final url = c.catchupUrl(
+      '102',
+      DateTime(2026, 12, 6, 20, 5),
+      const Duration(minutes: 55),
+    );
+    expect(
+      url.toString(),
+      'http://example.test:8080/timeshift/u/p/55/2026-12-06:20-05/102.ts',
+    );
+  });
+
   test('changes are applied one by one', () async {
     await import();
     final vod = server.streams['vod']!;

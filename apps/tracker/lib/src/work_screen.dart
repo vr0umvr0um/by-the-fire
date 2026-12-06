@@ -11,6 +11,7 @@ import 'data.dart';
 import 'playlist.dart';
 import 'person_screen.dart';
 import 'poster.dart';
+import 'work_card.dart';
 
 /// A series or a movie: its place in the library, its note, and for a
 /// series every season and episode to mark.
@@ -376,6 +377,11 @@ class _Series extends ConsumerWidget {
         watched.contains(WatchTarget.episode(id, e.season, e.number));
     final progress = show == null ? null : store.showProgress(show);
     final now = DateTime.now();
+    // Watched again: the next one is the first seen fewer times.
+    final round = store.rewatchRound(id);
+    final rewatchNext = show == null || round == null
+        ? null
+        : store.rewatchNext(show, round, now);
 
     void put(LibraryStatus status) => tracker.put(
       TmdbKind.tv,
@@ -404,6 +410,8 @@ class _Series extends ConsumerWidget {
           overview: show?.overview ?? candidate?.overview,
           extra: progress == null
               ? null
+              : round != null
+              ? 'Revue pour la ${round}e fois'
               : progress.finished
               ? 'Terminée'
               : '${progress.watched}/${progress.total} épisodes vus'
@@ -440,6 +448,38 @@ class _Series extends ConsumerWidget {
                   label: const Text('Retirer'),
                   onPressed: () => tracker.remove(TmdbKind.tv, id),
                 ),
+              if (show != null &&
+                  round == null &&
+                  (progress?.finished ?? false))
+                TextButton.icon(
+                  icon: const Icon(Icons.replay),
+                  label: const Text('Revoir la série'),
+                  onPressed: () {
+                    store.startRewatch(show);
+                    tracker.put(
+                      TmdbKind.tv,
+                      id,
+                      status: LibraryStatus.following,
+                      title: show.title,
+                      originalTitle: show.originalTitle,
+                      year: show.year,
+                      poster: show.poster,
+                    );
+                  },
+                ),
+              if (round != null)
+                TextButton.icon(
+                  icon: const Icon(Icons.stop_circle_outlined),
+                  label: Text(
+                    rewatchNext == null
+                        ? 'Fin du revisionnage'
+                        : 'Arrêter de la revoir',
+                  ),
+                  onPressed: () {
+                    store.setRewatchRound(id, null);
+                    ref.read(userDataRevisionProvider.notifier).bump();
+                  },
+                ),
             ],
           ),
         ),
@@ -455,7 +495,13 @@ class _Series extends ConsumerWidget {
                     'connexion et ta clé TMDB (Réglages).',
                   ),
           ),
-        if (show != null && progress != null)
+        if (show != null && rewatchNext != null)
+          _NextEpisode(
+            show: show,
+            episode: rewatchNext,
+            label: 'À revoir ensuite',
+          )
+        else if (show != null && progress != null && round == null)
           if (progress.next case final next?
               when next.airedBy(now) && !progress.finished)
             _NextEpisode(show: show, episode: next),
@@ -465,8 +511,12 @@ class _Series extends ConsumerWidget {
             seasons: seasons,
             seen: seen,
             now: now,
-            initial: progress?.next?.season ?? seasons.first.number,
+            initial:
+                rewatchNext?.season ??
+                progress?.next?.season ??
+                seasons.first.number,
           ),
+        _Related(kind: TmdbKind.tv, id: id),
       ],
     );
   }
@@ -474,10 +524,15 @@ class _Series extends ConsumerWidget {
 
 /// « Prochain épisode »: the one to watch now, marked in one touch.
 class _NextEpisode extends ConsumerWidget {
-  const _NextEpisode({required this.show, required this.episode});
+  const _NextEpisode({
+    required this.show,
+    required this.episode,
+    this.label = 'Prochain épisode',
+  });
 
   final TmdbShow show;
   final ShowEpisode episode;
+  final String label;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => Card(
@@ -492,9 +547,9 @@ class _NextEpisode extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Prochain épisode',
-                  style: TextStyle(color: BtfColors.rose, fontSize: 12),
+                Text(
+                  label,
+                  style: const TextStyle(color: BtfColors.rose, fontSize: 12),
                 ),
                 Text(
                   '${episode.code}'
@@ -879,6 +934,7 @@ class _Movie extends ConsumerWidget {
         ),
         _RatingTile(kind: TmdbKind.movie, id: id),
         if (entry != null) _NoteTile(entry!),
+        _Related(kind: TmdbKind.movie, id: id),
       ],
     );
   }
@@ -888,3 +944,35 @@ class _Movie extends ConsumerWidget {
 String _runtime(int minutes) => minutes < 60
     ? '$minutes min'
     : '${minutes ~/ 60} h ${(minutes % 60).toString().padLeft(2, '0')}';
+
+/// « Recommandés » and « Titres similaires », from TMDB: what to watch
+/// after this one.
+class _Related extends ConsumerWidget {
+  const _Related({required this.kind, required this.id});
+
+  final TmdbKind kind;
+  final int id;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final related = ref.watch(relatedProvider((kind, id))).value;
+    if (related == null) return const SizedBox.shrink();
+    final (advised, similar) = related;
+    final shown = {for (final w in advised) w.id};
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        WorkRow(title: 'Recommandés', kind: kind, works: advised),
+        WorkRow(
+          title: kind == TmdbKind.tv ? 'Séries similaires' : 'Films similaires',
+          kind: kind,
+          // Not twice the same poster.
+          works: [
+            for (final w in similar)
+              if (!shown.contains(w.id)) w,
+          ],
+        ),
+      ],
+    );
+  }
+}

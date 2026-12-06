@@ -21,6 +21,7 @@ class LiveScreen extends ConsumerWidget {
     final source = ref.watch(activeSourceProvider);
     ref.watch(catalogRevisionProvider);
     ref.watch(userDataRevisionProvider);
+    ref.watch(recentChannelsRevisionProvider);
     if (source == null) return const SizedBox.shrink();
     final store = ref.watch(catalogStoreProvider);
     final total = store.itemCount(source.id, ContentKind.live);
@@ -35,6 +36,7 @@ class LiveScreen extends ConsumerWidget {
       );
     }
     final favorites = store.favoriteChannels(source.id).length;
+    final recent = store.recentChannels(source.id).length;
     return CategoryBrowser(
       categories: [
         if (favorites > 0)
@@ -43,6 +45,13 @@ class LiveScreen extends ConsumerWidget {
             'Favoris',
             count: favorites,
             icon: Icons.star,
+          ),
+        if (recent > 0)
+          BrowseCategory(
+            recentKey,
+            'Récentes',
+            count: recent,
+            icon: Icons.history,
           ),
         for (final g in store.customGroups(ContentKind.live))
           if (g.itemCount > 0)
@@ -85,6 +94,9 @@ class ChannelList extends ConsumerWidget {
     if (categoryKey == favoritesKey) {
       ref.watch(userDataRevisionProvider);
       playlist = LivePlaylist.of(store.favoriteChannels(sourceId));
+    } else if (categoryKey == recentKey) {
+      ref.watch(recentChannelsRevisionProvider);
+      playlist = LivePlaylist.of(store.recentChannels(sourceId));
     } else if (group != null) {
       playlist = LivePlaylist.of([
         for (final i in store.groupItems(group))
@@ -97,7 +109,10 @@ class ChannelList extends ConsumerWidget {
         categoryKey == allKey ? null : categoryKey,
       );
     }
-    final movable = categoryKey != favoritesKey && categoryKey != allKey;
+    final movable =
+        categoryKey != favoritesKey &&
+        categoryKey != allKey &&
+        categoryKey != recentKey;
     final guide = ref.watch(liveGuideModeProvider);
     return HeaderAbove(
       header: Padding(

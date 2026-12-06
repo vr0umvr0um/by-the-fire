@@ -54,7 +54,8 @@ class XmltvImporter {
       try {
         final insert = db.prepare(
           'INSERT OR REPLACE INTO epg_programmes (source_id, channel, start, '
-          'stop, title, description, generation) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          'stop, title, description, category, generation) '
+          'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         );
         for (final row in batch) {
           insert.execute(row);
@@ -88,6 +89,7 @@ class XmltvImporter {
               stop,
               programme.title,
               programme.description,
+              programme.category,
               generation,
             ]);
             if (batch.length >= batchSize) flush();

@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../platform/form_factor.dart';
 import 'guide.dart';
 import 'import_runner.dart';
+import 'source_account.dart';
 import 'source_secrets.dart';
 import 'tmdb_runner.dart';
 
@@ -61,6 +62,23 @@ final tmdbSeasonProvider = FutureProvider.autoDispose
         return await client.season(key.$1, key.$2);
       } on Object {
         return const {};
+      } finally {
+        client.close();
+      }
+    });
+
+/// Cast and trailer of a work from TMDB (kind, TMDB id); null without a
+/// key or when TMDB cannot be reached.
+final tmdbSheetProvider = FutureProvider.autoDispose
+    .family<TmdbSheet?, (TmdbKind, int)>((ref, key) async {
+      final language = ref.watch(preferredLanguagesProvider).first;
+      final apiKey = await ref.read(tmdbControllerProvider.notifier).key();
+      if (apiKey == null) return null;
+      final client = TmdbClient(apiKey, language: language, retries: 1);
+      try {
+        return await client.sheet(key.$1, key.$2);
+      } on Object {
+        return null;
       } finally {
         client.close();
       }
@@ -148,6 +166,8 @@ class ImportController extends Notifier<Map<int, ImportStatus>> {
     final secrets = ref.read(sourceSecretsProvider);
     final xtream = await secrets.xtream(sourceId);
     final m3u = xtream == null ? await secrets.m3uLocation(sourceId) : null;
+    // The subscription's end date, read again with each update.
+    if (xtream != null) unawaited(checkAccount(ref, sourceId));
     if (xtream == null && m3u == null) {
       _set(
         sourceId,
@@ -262,6 +282,25 @@ final workIdsProvider = FutureProvider.autoDispose
       // the user's categories first.
       final languages = ref.watch(preferredLanguagesProvider);
       return _workIdsInIsolate(path, sourceId, kind, categoryId, languages);
+    });
+
+/// « Nouveautés »: the works the provider added last, off the UI isolate.
+final newWorkIdsProvider = FutureProvider.autoDispose
+    .family<List<int>, (int, ContentKind)>((ref, key) async {
+      ref.watch(catalogRevisionProvider);
+      final (sourceId, kind) = key;
+      final path = ref.watch(dbPathProvider);
+      if (path == null) {
+        return ref.read(catalogStoreProvider).newWorkIds(sourceId, kind);
+      }
+      return Isolate.run(() {
+        final store = CatalogStore.open(path);
+        try {
+          return store.newWorkIds(sourceId, kind);
+        } finally {
+          store.close();
+        }
+      });
     });
 
 /// Top level: the closure sent to the isolate must not capture the
