@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
-import 'package:media_kit/media_kit.dart';
+
+import '../player/playback.dart';
 
 /// Setting: 'false' when the screen keeps its refresh rate while a video
 /// plays.
@@ -13,34 +15,21 @@ const matchRateKey = 'tv.video.matchRate';
 /// images then stay longer than others and motion jerks, as if at 30
 /// images a second. At 50 Hz each image stays as long as the next.
 class DisplayRate {
-  DisplayRate._(this._player);
+  DisplayRate._(Playback playback) {
+    // Told again with each new video (next episode, other channel).
+    _subscription = playback.frameRate.listen(_set);
+  }
 
   static const _channel = MethodChannel('app.bythefire.tv/device');
 
-  final Player _player;
+  late final StreamSubscription<double> _subscription;
   double? _fps;
   bool _left = false;
 
-  /// Follows [player] from now on, when [enabled] and on Android.
-  static DisplayRate? follow(Player player, {required bool enabled}) {
+  /// Follows [playback] from now on, when [enabled] and on Android.
+  static DisplayRate? follow(Playback playback, {required bool enabled}) {
     if (!enabled || !Platform.isAndroid) return null;
-    final rate = DisplayRate._(player);
-    rate._start();
-    return rate;
-  }
-
-  Future<void> _start() async {
-    final native = _player.platform;
-    if (native is! NativePlayer) return;
-    try {
-      // Told again with each new video (next episode, other channel).
-      await native.observeProperty(
-        'container-fps',
-        (value) async => _set(double.tryParse(value)),
-      );
-    } on Object {
-      // A player closed at once: nothing to follow.
-    }
+    return DisplayRate._(playback);
   }
 
   Future<void> _set(double? fps) async {
@@ -54,6 +43,7 @@ class DisplayRate {
   /// Leaving the player: a slow rate (films) gives way to the usual one.
   void leave() {
     _left = true;
+    _subscription.cancel();
     _call('leavePlayback');
   }
 
