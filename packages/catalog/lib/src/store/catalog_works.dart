@@ -91,24 +91,27 @@ extension CatalogWorks on CatalogStore {
   /// poster borrows the poster of another version.
   List<CatalogItem> itemsByIds(List<int> ids) {
     if (ids.isEmpty) return const [];
-    final marks = List.filled(ids.length, '?').join(',');
-    final byId = {
-      for (final r in db.select('$itemSelect WHERE i.id IN ($marks)', ids))
-        r['id'] as int: CatalogItem.fromRow(r),
+    final byId = <int, CatalogItem>{
+      for (final part in _parts(ids))
+        for (final r in db.select(
+          '$itemSelect WHERE i.id IN (${_marks(part.length)})',
+          part,
+        ))
+          r['id'] as int: CatalogItem.fromRow(r),
     };
     final missing = byId.values
         .where((i) => i.logo == null || i.logo!.isEmpty)
         .toList();
     if (missing.isNotEmpty) {
       final logos = <String, String>{
-        for (final r in db.select(
-          'SELECT group_key, MAX(logo) AS logo FROM items '
-          'WHERE source_id = ? AND group_key IN '
-          '(${List.filled(missing.length, '?').join(',')}) '
-          "AND logo IS NOT NULL AND logo <> '' GROUP BY group_key",
-          [missing.first.sourceId, ...missing.map((i) => i.groupKey)],
-        ))
-          r['group_key'] as String: r['logo'] as String,
+        for (final part in _parts(missing))
+          for (final r in db.select(
+            'SELECT group_key, MAX(logo) AS logo FROM items '
+            'WHERE source_id = ? AND group_key IN (${_marks(part.length)}) '
+            "AND logo IS NOT NULL AND logo <> '' GROUP BY group_key",
+            [part.first.sourceId, ...part.map((i) => i.groupKey)],
+          ))
+            r['group_key'] as String: r['logo'] as String,
       };
       for (final item in missing) {
         final logo = logos[item.groupKey];
@@ -117,6 +120,18 @@ extension CatalogWorks on CatalogStore {
     }
     return [for (final id in ids) ?byId[id]];
   }
+
+  /// SQLite takes at most 32 766 values in one query, and a big playlist
+  /// has more works than that: asked for by parts.
+  static const _part = 900;
+
+  static Iterable<List<T>> _parts<T>(List<T> all) sync* {
+    for (var i = 0; i < all.length; i += _part) {
+      yield all.sublist(i, i + _part < all.length ? i + _part : all.length);
+    }
+  }
+
+  static String _marks(int n) => List.filled(n, '?').join(',');
 
   /// Every version of a work, from every category. Hidden versions are
   /// listed only with [includeHidden].

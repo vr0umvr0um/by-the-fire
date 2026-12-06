@@ -227,4 +227,15 @@ void main() {
     expect(store.applySync({index.keys.first: null}), 0);
     expect(store.availability(), hasLength(2));
   });
+
+  test('a playlist of tens of thousands of works still shows', () async {
+    await import([movie('Inception (2010)')]);
+    match(ContentKind.movie, {'Inception': 27205});
+    store.putInLibrary(entry(TmdbKind.movie, 27205, 'Inception', 1));
+    final id = store.workIds(source, ContentKind.movie).single;
+    // More ids than SQLite takes in one query (32 766).
+    final many = [for (var i = 0; i < 40000; i++) -i - 1, id];
+    expect(store.itemsByIds(many).single.id, id);
+    expect(store.followedWorks(source).single.available, isTrue);
+  });
 }

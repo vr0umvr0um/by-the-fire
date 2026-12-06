@@ -47,11 +47,16 @@ extension Followed on CatalogStore {
   List<FollowedWork> followedWorks(int sourceId, {DateTime? now}) {
     final at = now ?? DateTime.now();
     final available = _availableWorks(sourceId);
+    final entries = library();
+    // Only the works of the list: the playlist may have tens of thousands.
     final items = {
-      for (final i in itemsByIds(available.values.toList())) i.id: i,
+      for (final i in itemsByIds([
+        for (final e in entries) ?available[(e.kind, e.tmdbId)],
+      ]))
+        i.id: i,
     };
     final out = <FollowedWork>[];
-    for (final entry in library()) {
+    for (final entry in entries) {
       if (entry.status == LibraryStatus.stopped) continue;
       ShowEpisode? next;
       var newEpisode = false;
