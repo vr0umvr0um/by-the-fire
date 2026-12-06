@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:btf_catalog/btf_catalog.dart';
 import 'package:btf_tv/src/data/providers.dart';
 import 'package:btf_tv/src/data/source_secrets.dart';
@@ -53,6 +56,29 @@ void main() {
     expect(
       cleanAddress(' ​http://example.com:8080﻿\n'),
       'http://example.com:8080',
+    );
+  });
+
+  test('an unreachable server says why, never where', () {
+    expect(
+      unreachableReason(
+        const SocketException(
+          'Failed host lookup: x.example',
+          osError: OSError('No such host is known.', 11001),
+        ),
+      ),
+      startsWith('son nom est introuvable'),
+    );
+    expect(
+      unreachableReason(
+        const SocketException('x', osError: OSError('refused', 10061)),
+      ),
+      startsWith('la connexion est refusée'),
+    );
+    expect(unreachableReason(TimeoutException('t')), contains('délai'));
+    expect(
+      unreachableReason(const FormatException('<html>')),
+      contains('serveur Xtream'),
     );
   });
 

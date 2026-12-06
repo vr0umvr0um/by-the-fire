@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:btf_catalog/btf_catalog.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -21,6 +24,42 @@ class SourceSetupException implements Exception {
 /// joiners, byte-order marks).
 String cleanAddress(String text) =>
     text.replaceAll(RegExp('[​-‍⁠﻿]'), '').trim();
+
+/// Why a server could not be reached, in words for the user, without the
+/// address (it may hold the password).
+String unreachableReason(Object error) {
+  if (error is TimeoutException) return 'il ne répond pas (délai dépassé)';
+  if (error is HandshakeException || error is TlsException) {
+    return 'son certificat est refusé (https)';
+  }
+  if (error is FormatException) {
+    return 'il ne répond pas comme un serveur Xtream (page bloquée ou '
+        'adresse d’un site ?)';
+  }
+  if (error is SocketException) {
+    final code = error.osError?.errorCode;
+    final text = '${error.message} ${error.osError?.message ?? ''}'
+        .toLowerCase();
+    // Windows, Linux/Android and macOS codes.
+    if (text.contains('host lookup') ||
+        const {11001, 11004, 7, -2, 8}.contains(code)) {
+      return 'son nom est introuvable (DNS, ou bloqué par le fournisseur '
+          'd’accès)';
+    }
+    if (const {10061, 111, 61}.contains(code) || text.contains('refused')) {
+      return 'la connexion est refusée (port fermé ?)';
+    }
+    if (const {10060, 110, 60}.contains(code) || text.contains('timed out')) {
+      return 'il ne répond pas (délai dépassé)';
+    }
+    if (const {10051, 10065, 101, 113}.contains(code)) {
+      return 'pas de réseau vers lui';
+    }
+    return 'erreur réseau${code == null ? '' : ' $code'}';
+  }
+  if (error is HttpException) return 'la connexion a été coupée';
+  return error.runtimeType.toString();
+}
 
 final sourceSetupProvider = Provider<SourceSetup>(SourceSetup.new);
 
@@ -102,9 +141,10 @@ class SourceSetup {
                 ? 'Identifiant ou mot de passe refusé par le serveur.'
                 : 'Le serveur répond mal : ${e.message}',
           );
-        } on Exception {
-          throw const SourceSetupException(
-            'Serveur injoignable. Vérifie l’adresse.',
+        } on Exception catch (e) {
+          throw SourceSetupException(
+            'Serveur injoignable : ${unreachableReason(e)}. '
+            'Vérifie l’adresse.',
           );
         } finally {
           client.close();

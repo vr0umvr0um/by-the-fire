@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:isolate';
+
 import 'package:btf_catalog/btf_catalog.dart';
 import 'package:btf_ui/btf_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -316,10 +319,60 @@ class _SourceCard extends ConsumerWidget {
         ],
       ),
     );
-    if (ok != true) return;
-    ref.read(catalogStoreProvider).removeSource(source.id);
-    await ref.read(sourceSecretsProvider).delete(source.id);
-    ref.read(catalogRevisionProvider.notifier).bump();
+    if (ok != true || !context.mounted) return;
+    // Read now: the card goes away with the source.
+    final store = ref.read(catalogStoreProvider);
+    final path = ref.read(dbPathProvider);
+    final secrets = ref.read(sourceSecretsProvider);
+    final revision = ref.read(catalogRevisionProvider.notifier);
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final id = source.id;
+    unawaited(
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => const PopScope(
+          canPop: false,
+          child: AlertDialog(
+            content: Row(
+              children: [
+                SizedBox.square(
+                  dimension: 24,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                SizedBox(width: 16),
+                Text('Suppression…'),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    try {
+      // A big playlist is hundreds of thousands of rows: on the TV, done
+      // here it froze the app until Android closed it.
+      if (path == null) {
+        store.removeSource(id);
+      } else {
+        await Isolate.run(() {
+          final other = CatalogStore.open(path);
+          try {
+            other.removeSource(id);
+          } finally {
+            other.close();
+          }
+        });
+      }
+      await secrets.delete(id);
+    } on Object {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Suppression impossible. Réessaie.')),
+      );
+    } finally {
+      navigator.pop();
+    }
+    revision.bump();
   }
 
   static String _date(DateTime d) {
