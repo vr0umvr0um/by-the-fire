@@ -9,7 +9,6 @@ import '../data/reminders.dart';
 import 'focus_tile.dart';
 import 'live_screen.dart';
 import 'player_screen.dart';
-import 'vod_player_screen.dart';
 
 /// Whether live TV shows the programme guide rather than the plain list.
 final liveGuideModeProvider = NotifierProvider<LiveGuideMode, bool>(
@@ -265,7 +264,6 @@ class _GuideGridState extends ConsumerState<GuideGrid> {
                             PlayerScreen(playlist: widget.playlist, index: i),
                       ),
                     ),
-                    onReplay: (p) => replayProgramme(context, ref, item, p),
                     highlight: _genre,
                     reminded: (p) => reminders.has(item, p),
                     onRemind: (p) {
@@ -325,7 +323,6 @@ class _GuideRow extends StatelessWidget {
     required this.x,
     required this.channelWidth,
     required this.onPlay,
-    required this.onReplay,
     required this.reminded,
     required this.onRemind,
     this.highlight,
@@ -341,8 +338,6 @@ class _GuideRow extends StatelessWidget {
   final double channelWidth;
   final VoidCallback onPlay;
 
-  /// Plays a past (or started) programme from the provider's archive.
-  final void Function(EpgProgramme p) onReplay;
   final bool Function(EpgProgramme p) reminded;
   final void Function(EpgProgramme p) onRemind;
 
@@ -362,7 +357,6 @@ class _GuideRow extends StatelessWidget {
         cells.add(SizedBox(width: x(from) - x(cursor)));
       }
       final onAir = p.isOnAir(now);
-      final replay = !onAir && item.canReplay(p.start, now);
       final width = x(to) - x(from);
       final genre = p.genre;
       final colour = genreColour(genre);
@@ -379,7 +373,6 @@ class _GuideRow extends StatelessWidget {
               message:
                   '${formatClock(p.start)} – ${formatClock(p.stop)} · ${p.title}'
                   '${genre == EpgGenre.other ? '' : ' · ${p.category}'}'
-                  '${replay ? ' · à revoir' : ''}'
                   '${alarm ? ' · rappel prévu' : ''}',
               waitDuration: const Duration(milliseconds: 400),
               child: Opacity(
@@ -390,13 +383,9 @@ class _GuideRow extends StatelessWidget {
                     vertical: 4,
                   ),
                   selected: onAir,
-                  // A past programme replays when the channel keeps an
-                  // archive; otherwise its sheet says what it was.
-                  onTap: onAir
-                      ? onPlay
-                      : replay
-                      ? () => onReplay(p)
-                      : () => _showProgramme(context, p),
+                  // The programme on air plays; the others say what they
+                  // are (and offer a reminder).
+                  onTap: onAir ? onPlay : () => _showProgramme(context, p),
                   onLongPress: () => _showProgramme(context, p),
                   // Too narrow for a readable word: the tile alone (a long
                   // press shows the programme).
@@ -451,15 +440,6 @@ class _GuideRow extends StatelessWidget {
                                           Icons.alarm,
                                           size: 12,
                                           color: BtfColors.rose,
-                                        ),
-                                      ),
-                                    if (replay && width >= 96)
-                                      const Padding(
-                                        padding: EdgeInsets.only(left: 4),
-                                        child: Icon(
-                                          Icons.history,
-                                          size: 12,
-                                          color: BtfColors.blush,
                                         ),
                                       ),
                                   ],
@@ -566,16 +546,6 @@ class _GuideRow extends StatelessWidget {
             },
             child: Text(reminded(p) ? 'Retirer le rappel' : 'Me rappeler'),
           ),
-        if (item.canReplay(p.start, DateTime.now()))
-          TextButton(
-            onPressed: () {
-              Navigator.pop(context);
-              onReplay(p);
-            },
-            child: Text(
-              p.isOnAir(DateTime.now()) ? 'Depuis le début' : 'Revoir',
-            ),
-          ),
         if (p.isOnAir(DateTime.now()))
           TextButton(
             onPressed: () {
@@ -604,50 +574,3 @@ Color? genreColour(EpgGenre genre) => switch (genre) {
   EpgGenre.documentary => const Color(0xFFD7B98E),
   EpgGenre.other => null,
 };
-
-/// Plays programme [p] of channel [item] from the provider's archive
-/// (Xtream « timeshift »), seekable like a film.
-Future<void> replayProgramme(
-  BuildContext context,
-  WidgetRef ref,
-  CatalogItem item,
-  EpgProgramme p,
-) async {
-  final credentials = await ref.read(
-    xtreamCredentialsProvider(item.sourceId).future,
-  );
-  if (!context.mounted) return;
-  if (credentials == null) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Identifiants introuvables pour ce replay.'),
-      ),
-    );
-    return;
-  }
-  final url = credentials.catchupUrl(
-    item.externalId,
-    p.start,
-    p.stop.difference(p.start),
-  );
-  await Navigator.of(context).push(
-    MaterialPageRoute<void>(
-      builder: (_) => VodPlayerScreen(
-        queue: [
-          VodEntry(
-            sourceId: item.sourceId,
-            kind: ContentKind.live,
-            externalId: item.externalId,
-            groupKey: item.groupKey,
-            title: p.title,
-            subtitle:
-                '${item.title} · ${guideDayLabel(p.start, DateTime.now())}',
-            url: url.toString(),
-            replay: true,
-          ),
-        ],
-        index: 0,
-      ),
-    ),
-  );
-}
