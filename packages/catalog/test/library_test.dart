@@ -79,13 +79,8 @@ void main() {
     );
 
     final e = store.libraryEntry(TmdbKind.tv, 1)!;
-    store.putInLibrary(
-      e.copyWith(status: LibraryStatus.stopped, note: () => 'Trop lent'),
-    );
+    store.putInLibrary(e.copyWith(status: LibraryStatus.stopped));
     expect(store.libraryEntry(TmdbKind.tv, 1)!.status, LibraryStatus.stopped);
-    expect(store.libraryEntry(TmdbKind.tv, 1)!.note, 'Trop lent');
-    store.putInLibrary(e.copyWith(note: () => '  '));
-    expect(store.libraryEntry(TmdbKind.tv, 1)!.note, isNull);
 
     store.removeFromLibrary(TmdbKind.tv, 1);
     expect(store.libraryEntry(TmdbKind.tv, 1), isNull);
@@ -226,15 +221,12 @@ void main() {
   test('the library travels with the synchronisation', () {
     final other = CatalogStore.inMemory();
     addTearDown(other.close);
-    store.putInLibrary(
-      entry(TmdbKind.tv, 1396).copyWith(note: () => 'À finir'),
-    );
+    store.putInLibrary(entry(TmdbKind.tv, 1396));
     final elements = store.syncElements().values;
     expect(elements.keys, contains('library:["tv",1396]'));
     expect(other.applySync(elements), elements.length);
     final copy = other.libraryEntry(TmdbKind.tv, 1396)!;
     expect(copy.title, 'Œuvre 1396');
-    expect(copy.note, 'À finir');
     expect(copy.status, LibraryStatus.following);
     expect(copy.addedAt, DateTime(2026, 12, 1));
     other.applySync({'library:["tv",1396]': null});

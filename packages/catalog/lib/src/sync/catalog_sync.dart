@@ -150,7 +150,6 @@ extension CatalogSync on CatalogStore {
           'year': r['year'],
           'poster': r['poster'],
           'added': r['added_at'],
-          'note': r['note'],
         },
       );
     }
@@ -407,8 +406,8 @@ extension CatalogSync on CatalogStore {
         } else {
           db.execute(
             'INSERT OR REPLACE INTO library (kind, tmdb_id, status, title, '
-            'original_title, year, poster, added_at, note) '
-            'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            'original_title, year, poster, added_at) '
+            'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
             [
               name[0],
               name[1],
@@ -418,7 +417,6 @@ extension CatalogSync on CatalogStore {
               v['year'],
               v['poster'],
               v['added'],
-              v['note'],
             ],
           );
         }

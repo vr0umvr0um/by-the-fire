@@ -72,7 +72,6 @@ extension TrackerTransfer on CatalogStore {
               'year': ?e.year,
               'poster': ?e.poster,
               'added': e.addedAt.toUtc().toIso8601String(),
-              'note': ?e.note,
             },
         ],
         'ratings': [
@@ -98,16 +97,7 @@ extension TrackerTransfer on CatalogStore {
 
   /// The library as CSV.
   String exportLibraryCsv() => _csv([
-    [
-      'type',
-      'tmdb',
-      'statut',
-      'titre',
-      'titre original',
-      'année',
-      'ajouté le',
-      'note',
-    ],
+    ['type', 'tmdb', 'statut', 'titre', 'titre original', 'année', 'ajouté le'],
     for (final e in library())
       [
         e.kind == TmdbKind.tv ? 'série' : 'film',
@@ -121,7 +111,6 @@ extension TrackerTransfer on CatalogStore {
         e.originalTitle,
         e.year,
         _day(e.addedAt),
-        e.note,
       ],
   ]);
 
@@ -143,7 +132,7 @@ extension TrackerTransfer on CatalogStore {
 
   /// Reads files chosen by the user (names and bytes): a JSON export of
   /// this app, Trakt JSON files, WeTrakr CSV files, or a zip of them. Works already in the
-  /// library keep their status and note; watches already known are not
+  /// library keep their status; watches already known are not
   /// added twice, so importing again changes nothing.
   TrackerImportReport importTracker(
     Map<String, List<int>> files, {
@@ -232,7 +221,6 @@ extension TrackerTransfer on CatalogStore {
           year: _int(e['year']),
           poster: e['poster'] as String?,
           addedAt: _date(e['added']) ?? DateTime.now(),
-          note: e['note'] as String?,
         ),
         report,
       );
@@ -418,9 +406,9 @@ extension TrackerTransfer on CatalogStore {
   }
 
   /// WeTrakr: `tracklog.csv` (every watch, and the status of series and
-  /// movies), `notes.csv` and `ratings.csv` (series and movies; those of
-  /// episodes have no place here). The other files (lists, profile) are
-  /// not read.
+  /// movies) and `ratings.csv` (series and movies; those of episodes
+  /// have no place here). The other files (notes, lists, profile) are not
+  /// read.
   void _readWeTrakr(
     _WeTrakr csv,
     List<WatchEvent> events,
@@ -446,23 +434,6 @@ extension TrackerTransfer on CatalogStore {
               _date(r['updated_at']),
           report,
         );
-      }
-      return;
-    }
-    if (csv.isNotes) {
-      for (final r in csv.rows) {
-        final kind = switch (r['type']) {
-          'movie' => TmdbKind.movie,
-          'show' => TmdbKind.tv,
-          _ => null,
-        };
-        final id = _int(r['tmdb_id']);
-        final text = r['text']?.trim() ?? '';
-        if (kind == null || id == null || text.isEmpty) continue;
-        final entry = libraryEntry(kind, id);
-        if (entry != null && entry.note == null) {
-          putInLibrary(entry.copyWith(note: () => text));
-        }
       }
       return;
     }
@@ -602,10 +573,9 @@ String _slot(WatchTarget t, DateTime at) =>
 
 /// A CSV file of a WeTrakr export this app reads; the others are ignored.
 class _WeTrakr {
-  _WeTrakr(this.rows, {required this.isNotes, this.isRatings = false});
+  _WeTrakr(this.rows, {this.isRatings = false});
 
   final List<Map<String, String>> rows;
-  final bool isNotes;
   final bool isRatings;
 
   static _WeTrakr? read(List<int> bytes) {
@@ -613,23 +583,18 @@ class _WeTrakr {
     if (table.isEmpty) return null;
     final header = table.first;
     final isLog = header.contains('tracked_at') && header.contains('status');
-    final isNotes = header.contains('text') && header.contains('tmdb_id');
     final isRatings =
         !isLog && header.contains('rating') && header.contains('tmdb_id');
     if (isRatings) {
-      return _WeTrakr(
-        [
-          for (final row in table.skip(1))
-            {
-              for (var i = 0; i < header.length && i < row.length; i++)
-                header[i]: row[i],
-            },
-        ],
-        isNotes: false,
-        isRatings: true,
-      );
+      return _WeTrakr([
+        for (final row in table.skip(1))
+          {
+            for (var i = 0; i < header.length && i < row.length; i++)
+              header[i]: row[i],
+          },
+      ], isRatings: true);
     }
-    if (!isLog && !isNotes) return null;
+    if (!isLog) return null;
     return _WeTrakr([
       for (final row in table.skip(1))
         if (row.length > 1 || row.first.isNotEmpty)
@@ -637,7 +602,7 @@ class _WeTrakr {
             for (var i = 0; i < header.length && i < row.length; i++)
               header[i]: row[i],
           },
-    ], isNotes: !isLog);
+    ]);
   }
 }
 

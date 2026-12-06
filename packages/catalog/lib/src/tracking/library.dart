@@ -29,7 +29,6 @@ class LibraryEntry {
     this.originalTitle,
     this.year,
     this.poster,
-    this.note,
   });
 
   final TmdbKind kind;
@@ -43,24 +42,19 @@ class LibraryEntry {
   final String? poster;
   final DateTime addedAt;
 
-  /// The user's own words about it.
-  final String? note;
-
   String? get posterUrl =>
       poster == null ? null : 'https://image.tmdb.org/t/p/w342$poster';
 
-  LibraryEntry copyWith({LibraryStatus? status, String? Function()? note}) =>
-      LibraryEntry(
-        kind: kind,
-        tmdbId: tmdbId,
-        status: status ?? this.status,
-        title: title,
-        originalTitle: originalTitle,
-        year: year,
-        poster: poster,
-        addedAt: addedAt,
-        note: note == null ? this.note : note(),
-      );
+  LibraryEntry copyWith({LibraryStatus? status}) => LibraryEntry(
+    kind: kind,
+    tmdbId: tmdbId,
+    status: status ?? this.status,
+    title: title,
+    originalTitle: originalTitle,
+    year: year,
+    poster: poster,
+    addedAt: addedAt,
+  );
 }
 
 /// A movie the journal says was watched.
@@ -130,7 +124,7 @@ class CalendarEpisode {
   DateTime get day => episode.airDate!;
 }
 
-/// The tracker's library (step 8): « À voir », series followed, notes; and
+/// The tracker's library (step 8): « À voir » and series followed; and
 /// the TMDB descriptions of series kept for offline use.
 extension TrackerLibrary on CatalogStore {
   List<LibraryEntry> library({TmdbKind? kind, LibraryStatus? status}) => [
@@ -153,8 +147,8 @@ extension TrackerLibrary on CatalogStore {
   /// Adds [entry], or replaces the one of the same work.
   void putInLibrary(LibraryEntry entry) => db.execute(
     'INSERT OR REPLACE INTO library (kind, tmdb_id, status, title, '
-    'original_title, year, poster, added_at, note) '
-    'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    'original_title, year, poster, added_at) '
+    'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     [
       entry.kind.name,
       entry.tmdbId,
@@ -164,7 +158,6 @@ extension TrackerLibrary on CatalogStore {
       entry.year,
       entry.poster,
       entry.addedAt.millisecondsSinceEpoch,
-      _blankToNull(entry.note),
     ],
   );
 
@@ -387,8 +380,5 @@ extension TrackerLibrary on CatalogStore {
     year: r['year'] as int?,
     poster: r['poster'] as String?,
     addedAt: DateTime.fromMillisecondsSinceEpoch(r['added_at'] as int),
-    note: r['note'] as String?,
   );
 }
-
-String? _blankToNull(String? s) => s == null || s.trim().isEmpty ? null : s;

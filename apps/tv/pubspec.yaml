@@ -1,7 +1,7 @@
 name: btf_tv
 description: "By The Fire TV — IPTV player for Windows, Android and Android TV."
 publish_to: 'none'
-version: 0.16.0+33
+version: 0.16.1+34
 resolution: workspace
 
 environment:
