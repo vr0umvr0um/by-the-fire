@@ -237,19 +237,24 @@ void main() {
     await tester.tap(find.text('Bibliothèque').last);
     await tester.pumpAndSettle();
     expect(find.text('En cours (3)'), findsOneWidget);
-    // Posters by default; lines on demand.
-    await tester.tap(find.byTooltip('Afficher en liste'));
-    await tester.pumpAndSettle();
+    // Posters only, read row by row.
+    expect(find.byTooltip('Afficher en liste'), findsNothing);
+    bool before(String a, String b) {
+      final (pa, pb) = (
+        tester.getTopLeft(find.text(a)),
+        tester.getTopLeft(find.text(b)),
+      );
+      return pa.dy < pb.dy || pa.dy == pb.dy && pa.dx < pb.dx;
+    }
 
-    double top(String t) => tester.getTopLeft(find.text(t)).dy;
     // Newest first, then by rating.
-    expect(top('Breaking Bad'), lessThan(top('Alien')));
+    expect(before('Breaking Bad', 'Alien'), isTrue);
     await tester.tap(find.byTooltip('Trier'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Ma note'));
     await tester.pumpAndSettle();
-    expect(top('Alien'), lessThan(top('Breaking Bad')));
-    expect(find.text('1979 · ★ 10/10'), findsOneWidget);
+    expect(before('Alien', 'Breaking Bad'), isTrue);
+    expect(find.text('1979 · ★ 10'), findsOneWidget);
 
     // Accents do not matter.
     await tester.enterText(find.byType(TextField).first, 'ete');
