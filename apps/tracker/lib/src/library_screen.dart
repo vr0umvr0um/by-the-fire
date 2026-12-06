@@ -78,9 +78,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   /// Only what a playlist of the user has.
   bool _inPlaylist = false;
 
-  /// Posters (true) or lines; kept on the device.
-  static const _gridKey = 'tracker.library.grid';
-
   @override
   void dispose() {
     _search.dispose();
@@ -149,7 +146,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       TmdbKind.tv,
       (e) => e.status == LibraryStatus.stopped && !finished(e),
     );
-    final grid = store.setting(_gridKey) != 'false';
     final moviesToWatch = pick(
       TmdbKind.movie,
       (e) => !seenIds.contains(e.tmdbId),
@@ -231,13 +227,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     ),
                     onPressed: () => setState(() => _inPlaylist = !_inPlaylist),
                   ),
-                IconButton(
-                  tooltip: grid ? 'Afficher en liste' : 'Afficher en grille',
-                  icon: Icon(grid ? Icons.view_list : Icons.grid_view),
-                  onPressed: () => setState(
-                    () => store.setSetting(_gridKey, grid ? 'false' : null),
-                  ),
-                ),
                 PopupMenuButton<LibrarySort>(
                   tooltip: 'Trier',
                   icon: const Icon(Icons.sort),
@@ -277,66 +266,74 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                               'finies se rangent ici.',
                           action: ('Chercher une série', search),
                         ),
-                    ratings: tvRatings,
-                    progress: progress,
-                    grid: grid,
-                    now: now,
                     sections: [
-                      ('En cours', following),
-                      ('À jour', waiting),
-                      ('À commencer', toWatch),
-                      ('Terminées', done),
-                      ('Arrêtées', stopped),
+                      for (final (title, entries) in [
+                        ('En cours', following),
+                        ('À jour', waiting),
+                        ('À commencer', toWatch),
+                        ('Terminées', done),
+                        ('Arrêtées', stopped),
+                      ])
+                        (
+                          title,
+                          [
+                            for (final e in entries)
+                              _EntryCard(
+                                e,
+                                progress: progress[e.tmdbId],
+                                rating: tvRatings[e.tmdbId],
+                                now: now,
+                              ),
+                          ],
+                        ),
                     ],
                   ),
                 ),
                 RefreshIndicator(
                   onRefresh: ref.read(trackerProvider).refresh,
-                  child: moviesToWatch.isEmpty && seenShown.isEmpty
-                      ? filteredOut('Aucun film') ??
-                            EmptyState(
-                              icon: Icons.movie_outlined,
-                              title: 'Aucun film pour l’instant.',
-                              text:
-                                  'Les films à voir et ceux déjà vus se '
-                                  'rangent ici.',
-                              action: ('Chercher un film', search),
-                            )
-                      : ListView(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          children: [
-                            if (moviesToWatch.isNotEmpty) ...[
-                              _Header('À voir (${moviesToWatch.length})'),
-                              for (final e in moviesToWatch)
-                                _EntryTile(e, rating: movieRatings[e.tmdbId]),
-                            ],
-                            if (seenShown.isNotEmpty) ...[
-                              _Header('Vus (${seenShown.length})'),
-                              for (final m in seenShown)
-                                ListTile(
-                                  leading: Poster(
-                                    store.posterOf(TmdbKind.movie, m.tmdbId),
-                                    width: 40,
-                                  ),
-                                  title: Text(m.title ?? 'Film ${m.tmdbId}'),
-                                  subtitle: Text(
-                                    [
-                                      'Vu le ${formatDay(m.at)}',
-                                      if (m.times > 1) '${m.times} fois',
-                                      if (movieRatings[m.tmdbId] case final r?)
-                                        '★ $r/10',
-                                    ].join(' · '),
-                                  ),
-                                  onTap: () => _open(
-                                    context,
-                                    TmdbKind.movie,
-                                    m.tmdbId,
-                                    m.title ?? '',
-                                  ),
-                                ),
-                            ],
-                          ],
+                  child: _Sections(
+                    empty:
+                        filteredOut('Aucun film') ??
+                        EmptyState(
+                          icon: Icons.movie_outlined,
+                          title: 'Aucun film pour l’instant.',
+                          text:
+                              'Les films à voir et ceux déjà vus se '
+                              'rangent ici.',
+                          action: ('Chercher un film', search),
                         ),
+                    sections: [
+                      (
+                        'À voir',
+                        [
+                          for (final e in moviesToWatch)
+                            _EntryCard(
+                              e,
+                              rating: movieRatings[e.tmdbId],
+                              now: now,
+                            ),
+                        ],
+                      ),
+                      (
+                        'Vus',
+                        [
+                          for (final m in seenShown)
+                            _PosterCard(
+                              kind: TmdbKind.movie,
+                              id: m.tmdbId,
+                              poster: store.posterOf(TmdbKind.movie, m.tmdbId),
+                              title: m.title ?? 'Film ${m.tmdbId}',
+                              line: [
+                                'Vu le ${formatDay(m.at)}',
+                                if (m.times > 1) '${m.times} fois',
+                                if (movieRatings[m.tmdbId] case final r?)
+                                  '★ $r',
+                              ].join(' · '),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -355,21 +352,11 @@ void _open(BuildContext context, TmdbKind kind, int id, String title) =>
     );
 
 class _Sections extends StatefulWidget {
-  const _Sections({
-    required this.sections,
-    required this.empty,
-    required this.ratings,
-    this.progress = const {},
-    this.grid = false,
-    required this.now,
-  });
+  const _Sections({required this.sections, required this.empty});
 
-  final List<(String, List<LibraryEntry>)> sections;
+  /// Titles and their posters.
+  final List<(String, List<Widget>)> sections;
   final Widget empty;
-  final Map<int, int> ratings;
-  final Map<int, ShowProgress> progress;
-  final bool grid;
-  final DateTime now;
 
   @override
   State<_Sections> createState() => _SectionsState();
@@ -386,8 +373,8 @@ class _SectionsState extends State<_Sections> {
     return CustomScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
       slivers: [
-        for (final (title, entries) in widget.sections)
-          if (entries.isNotEmpty) ...[
+        for (final (title, cards) in widget.sections)
+          if (cards.isNotEmpty) ...[
             SliverToBoxAdapter(
               child: InkWell(
                 onTap: () => setState(
@@ -397,7 +384,7 @@ class _SectionsState extends State<_Sections> {
                 ),
                 child: Row(
                   children: [
-                    Expanded(child: _Header('$title (${entries.length})')),
+                    Expanded(child: _Header('$title (${cards.length})')),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(0, 12, 16, 0),
                       child: Icon(
@@ -412,33 +399,19 @@ class _SectionsState extends State<_Sections> {
               ),
             ),
             if (!_folded.contains(title))
-              widget.grid
-                  ? SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-                      sliver: SliverGrid.builder(
-                        gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                          maxCrossAxisExtent: 120,
-                          mainAxisExtent: 120 * 1.5 + 52 * scale,
-                          crossAxisSpacing: 10,
-                          mainAxisSpacing: 12,
-                        ),
-                        itemCount: entries.length,
-                        itemBuilder: (context, i) => _SeriesCard(
-                          entries[i],
-                          progress: widget.progress[entries[i].tmdbId],
-                          rating: widget.ratings[entries[i].tmdbId],
-                          now: widget.now,
-                        ),
-                      ),
-                    )
-                  : SliverList.builder(
-                      itemCount: entries.length,
-                      itemBuilder: (context, i) => _EntryTile(
-                        entries[i],
-                        rating: widget.ratings[entries[i].tmdbId],
-                        progress: widget.progress[entries[i].tmdbId],
-                      ),
-                    ),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+                sliver: SliverGrid.builder(
+                  gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+                    maxCrossAxisExtent: 120,
+                    mainAxisExtent: 120 * 1.5 + 52 * scale,
+                    crossAxisSpacing: 10,
+                    mainAxisSpacing: 12,
+                  ),
+                  itemCount: cards.length,
+                  itemBuilder: (context, i) => cards[i],
+                ),
+              ),
           ],
         const SliverToBoxAdapter(child: SizedBox(height: 24)),
       ],
@@ -446,14 +419,10 @@ class _SectionsState extends State<_Sections> {
   }
 }
 
-/// A series as a poster: how far the user is, and what comes next.
-class _SeriesCard extends StatelessWidget {
-  const _SeriesCard(
-    this.entry, {
-    this.progress,
-    this.rating,
-    required this.now,
-  });
+/// A work of the library as a poster: for a series, how far the user is
+/// and what comes next.
+class _EntryCard extends StatelessWidget {
+  const _EntryCard(this.entry, {this.progress, this.rating, required this.now});
 
   final LibraryEntry entry;
   final ShowProgress? progress;
@@ -471,7 +440,10 @@ class _SeriesCard extends StatelessWidget {
         next.airedBy(now) &&
         now.difference(next.airDate!) < const Duration(days: 14);
     final line = p == null
-        ? (entry.year == null ? null : '${entry.year}')
+        ? [
+            if (entry.year != null) '${entry.year}',
+            if (rating != null) '★ $rating',
+          ].join(' · ')
         : p.finished
         ? 'Terminée${rating == null ? '' : ' · ★ $rating'}'
         : next != null && !next.airedBy(now) && p.watched > 0
@@ -479,78 +451,115 @@ class _SeriesCard extends StatelessWidget {
               ? 'Suite annoncée'
               : '${next.code} le ${formatDay(next.airDate!)}'
         : '${p.watched}/${p.aired} vus';
-    return InkWell(
-      borderRadius: BorderRadius.circular(6),
-      onTap: () => _open(context, entry.kind, entry.tmdbId, entry.title),
-      child: LayoutBuilder(
-        builder: (context, box) => Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Stack(
-              children: [
-                Poster(entry.poster, width: box.maxWidth),
-                if (fresh)
-                  Positioned(
-                    top: 4,
-                    left: 4,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: BtfColors.violet,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: const Text(
-                        'Nouvel épisode',
-                        style: TextStyle(fontSize: 10, color: Colors.white),
-                      ),
-                    ),
-                  ),
-                Positioned(
-                  top: 2,
-                  right: 2,
-                  child: PlaylistMark(kind: entry.kind, id: entry.tmdbId),
-                ),
-                if (p != null && p.aired > 0 && !p.finished)
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    child: ClipRRect(
-                      borderRadius: const BorderRadius.vertical(
-                        bottom: Radius.circular(6),
-                      ),
-                      child: LinearProgressIndicator(
-                        value: (p.watched / p.aired).clamp(0, 1).toDouble(),
-                        minHeight: 4,
-                        color: BtfColors.rose,
-                        backgroundColor: Colors.black54,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Text(
-              entry.title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12, height: 1.2),
-            ),
-            if (line != null)
-              Text(
-                line,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 11, color: BtfColors.blush),
-              ),
-          ],
-        ),
-      ),
+    return _PosterCard(
+      kind: entry.kind,
+      id: entry.tmdbId,
+      poster: entry.poster,
+      title: entry.title,
+      line: line,
+      fresh: fresh,
+      progress: p != null && p.aired > 0 && !p.finished
+          ? (p.watched / p.aired).clamp(0, 1).toDouble()
+          : null,
     );
   }
+}
+
+class _PosterCard extends StatelessWidget {
+  const _PosterCard({
+    required this.kind,
+    required this.id,
+    required this.poster,
+    required this.title,
+    required this.line,
+    this.fresh = false,
+    this.progress,
+  });
+
+  final TmdbKind kind;
+  final int id;
+  final String? poster;
+  final String title;
+  final String line;
+
+  /// « Nouvel épisode ».
+  final bool fresh;
+
+  /// Share of the aired episodes seen.
+  final double? progress;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    borderRadius: BorderRadius.circular(6),
+    onTap: () => _open(context, kind, id, title),
+    child: LayoutBuilder(
+      builder: (context, box) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Stack(
+            children: [
+              Poster(poster, width: box.maxWidth),
+              if (fresh)
+                Positioned(
+                  top: 4,
+                  left: 4,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: BtfColors.violet,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: const Text(
+                      'Nouvel épisode',
+                      style: TextStyle(fontSize: 10, color: Colors.white),
+                    ),
+                  ),
+                ),
+              Positioned(
+                top: 2,
+                right: 2,
+                child: PlaylistMark(kind: kind, id: id),
+              ),
+              if (progress case final value?)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: ClipRRect(
+                    borderRadius: const BorderRadius.vertical(
+                      bottom: Radius.circular(6),
+                    ),
+                    child: LinearProgressIndicator(
+                      value: value,
+                      minHeight: 4,
+                      color: BtfColors.rose,
+                      backgroundColor: Colors.black54,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 12, height: 1.2),
+          ),
+          if (line.isNotEmpty)
+            Text(
+              line,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 11, color: BtfColors.blush),
+            ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _Header extends StatelessWidget {
@@ -566,32 +575,5 @@ class _Header extends StatelessWidget {
       style: Theme.of(context).textTheme.titleMedium
           ?.copyWith(color: BtfColors.rose),
     ),
-  );
-}
-
-class _EntryTile extends StatelessWidget {
-  const _EntryTile(this.entry, {this.rating, this.progress});
-
-  final LibraryEntry entry;
-  final int? rating;
-  final ShowProgress? progress;
-
-  @override
-  Widget build(BuildContext context) => ListTile(
-    leading: Poster(entry.poster, width: 40),
-    title: Text(entry.title),
-    subtitle: Text(
-      [
-        if (entry.year != null) '${entry.year}',
-        if (progress case final p? when p.aired > 0 && !p.finished)
-          '${p.watched}/${p.aired} vus',
-        if (rating != null) '★ $rating/10',
-        if (entry.note != null) entry.note!,
-      ].join(' · '),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-    ),
-    trailing: PlaylistMark(kind: entry.kind, id: entry.tmdbId),
-    onTap: () => _open(context, entry.kind, entry.tmdbId, entry.title),
   );
 }
