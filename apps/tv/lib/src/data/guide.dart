@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:btf_catalog/btf_catalog.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'guide_runner.dart';
@@ -24,6 +25,18 @@ class Clock extends Notifier<DateTime> {
     ref.onDispose(timer.cancel);
     return DateTime.now();
   }
+}
+
+/// The time for a widget that shows programmes, rebuilt as they move on
+/// and as guide data arrives, but only while its screen is in front. The
+/// lists behind a player would otherwise be built again every 30 s, which
+/// a small TV box pays with a stutter of the video.
+DateTime watchGuideTime(WidgetRef ref, BuildContext context) {
+  if (!(ModalRoute.isCurrentOf(context) ?? true)) {
+    return ref.read(clockProvider);
+  }
+  ref.watch(guideRevisionProvider);
+  return ref.watch(clockProvider);
 }
 
 typedef NowNext = ({EpgProgramme? current, EpgProgramme? next});

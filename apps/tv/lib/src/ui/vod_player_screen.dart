@@ -188,7 +188,7 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
           if (!done || _duration == Duration.zero) return;
           _position = _duration;
           _logIfWatched();
-          _save(wait: const Duration(seconds: 1));
+          _save(wait: const Duration(seconds: 1), refresh: true);
           if (_index + 1 < widget.queue.length) _startCountdown();
         }),
       );
@@ -199,7 +199,7 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
   void dispose() {
     // Never long: leaving must feel instant (the position is also saved
     // every 10 s while playing).
-    _save();
+    _save(refresh: true);
     _rootFocus.dispose();
     _playFocus.dispose();
     for (final s in _subscriptions) {
@@ -261,7 +261,9 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
   }
 
   Future<void> _open(int index, {bool resume = true}) async {
-    if (index != _index) _save(wait: const Duration(seconds: 1));
+    if (index != _index) {
+      _save(wait: const Duration(seconds: 1), refresh: true);
+    }
     _nextTimer?.cancel();
     setState(() {
       _nextIn = null;
@@ -300,7 +302,13 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
 
   /// Saves where the playback is. Never waits for the database: if an
   /// import or the TMDB matching is writing, it is tried again later.
-  void _save({Duration wait = const Duration(milliseconds: 200)}) {
+  /// [refresh]: the lists showing the progress are told, when leaving or
+  /// at the end only. Every 10 s, they would be built again behind the
+  /// player, and a small TV box pays that with a stutter of the video.
+  void _save({
+    Duration wait = const Duration(milliseconds: 200),
+    bool refresh = false,
+  }) {
     if (_entry.replay ||
         _duration < const Duration(minutes: 1) ||
         _position < const Duration(seconds: 5)) {
@@ -326,9 +334,8 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
     _lastSave = saved
         ? DateTime.now()
         : DateTime.now().subtract(const Duration(seconds: 7));
-    if (!saved) return;
     // Lists showing the progress refresh after the current frame.
-    Future.microtask(_userData.bump);
+    if (refresh) Future.microtask(_userData.bump);
   }
 
   /// Past the threshold, the movie or episode goes to the journal: once per
@@ -534,6 +541,9 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
       body: Focus(
         focusNode: _rootFocus,
         autofocus: true,
+        // Never reached with the arrows: it covers the whole screen and
+        // would win over the next button of the bar.
+        skipTraversal: true,
         onKeyEvent: _onKey,
         child: MouseRegion(
           onHover: (_) => _showOverlay(),

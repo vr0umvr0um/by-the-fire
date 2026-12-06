@@ -197,8 +197,7 @@ class ChannelRow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    ref.watch(guideRevisionProvider);
-    final now = ref.watch(clockProvider);
+    final now = watchGuideTime(ref, context);
     final current = ref.read(epgServiceProvider).nowNext(item, now).current;
     return Row(
       children: [

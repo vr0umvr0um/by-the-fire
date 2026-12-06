@@ -455,6 +455,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
       body: Focus(
         focusNode: _rootFocus,
         autofocus: true,
+        // Never reached with the arrows: it covers the whole screen and
+        // would win over the next button of the bar.
+        skipTraversal: true,
         onKeyEvent: _onKey,
         child: MouseRegion(
           onHover: (_) => _showOverlay(),
