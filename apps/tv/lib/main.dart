@@ -71,14 +71,15 @@ class ByTheFireTvApp extends StatelessWidget {
         const SingleActivator(LogicalKeyboardKey.escape): const BackIntent(),
         const SingleActivator(LogicalKeyboardKey.browserBack):
             const BackIntent(),
+        // The remote's Back, answered at once by the app rather than after
+        // a round trip through Android (which felt slow on a TV box).
+        const SingleActivator(LogicalKeyboardKey.goBack): const BackIntent(),
         // F1: the keys of the app.
         const SingleActivator(LogicalKeyboardKey.f1): const HelpIntent(),
       },
       actions: {
         ...WidgetsApp.defaultActions,
-        BackIntent: CallbackAction<BackIntent>(
-          onInvoke: (_) => _navigator.currentState?.maybePop(),
-        ),
+        BackIntent: _BackAction(),
         HelpIntent: CallbackAction<HelpIntent>(
           onInvoke: (_) {
             final context = _navigator.currentState?.overlay?.context;
@@ -119,4 +120,15 @@ class ByTheFireTvApp extends StatelessWidget {
       onGenerateRoute: watchLinkRoute,
     );
   }
+}
+
+/// Back closes the screen or dialog in front. On the first screen it lets
+/// the key through: Android then leaves the app as usual.
+class _BackAction extends Action<BackIntent> {
+  @override
+  bool isEnabled(BackIntent intent) =>
+      _navigator.currentState?.canPop() ?? false;
+
+  @override
+  Object? invoke(BackIntent intent) => _navigator.currentState?.maybePop();
 }

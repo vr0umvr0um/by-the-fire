@@ -92,7 +92,17 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
   final _player = Player(
     configuration: const PlayerConfiguration(bufferSize: 64 * 1024 * 1024),
   );
-  late final _video = VideoController(_player);
+  late final _video = VideoController(
+    _player,
+    configuration: videoConfiguration(
+      compatible: _store.setting(compatibleVideoKey) == 'true',
+    ),
+  );
+
+  /// The player itself, and the first button of its bar: Down goes into
+  /// the bar, Back out of it.
+  final _rootFocus = FocusNode(debugLabel: 'Lecteur');
+  final _playFocus = FocusNode(debugLabel: 'Lecture');
   final _subscriptions = <StreamSubscription<Object?>>[];
 
   // Read once: dispose() saves the position and may not use ref.
@@ -187,7 +197,11 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
 
   @override
   void dispose() {
-    _save(wait: const Duration(seconds: 1));
+    // Never long: leaving must feel instant (the position is also saved
+    // every 10 s while playing).
+    _save();
+    _rootFocus.dispose();
+    _playFocus.dispose();
     for (final s in _subscriptions) {
       s.cancel();
     }
@@ -372,7 +386,9 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
     if (mounted) setState(() => _overlay = true);
     if (!keep && _player.state.playing) {
       _overlayTimer = Timer(const Duration(seconds: 4), () {
-        if (mounted && _player.state.playing) setState(() => _overlay = false);
+        if (!mounted || !_player.state.playing) return;
+        setState(() => _overlay = false);
+        if (!_rootFocus.hasPrimaryFocus) _rootFocus.requestFocus();
       });
     }
   }
@@ -423,6 +439,16 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
     final key = event.logicalKey;
+    // A button of the bar has the focus: the arrows go from one to the
+    // other and OK presses it; Back leaves the bar.
+    if (!_rootFocus.hasPrimaryFocus) {
+      _showOverlay();
+      if (event is KeyDownEvent && _backKeys.contains(key)) {
+        _rootFocus.requestFocus();
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    }
     // The countdown and the sleep warning answer OK and Back first.
     if ((_nextIn != null || _sleepWarning) && event is KeyDownEvent) {
       final ok = _okKeys.contains(key) || key == LogicalKeyboardKey.keyN;
@@ -453,8 +479,11 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     if (_okKeys.contains(key)) {
       _togglePlay();
+    } else if (key == LogicalKeyboardKey.arrowDown) {
+      // Into the bar: pause, ±10 s, tracks, next episode…
+      _showOverlay();
+      _playFocus.requestFocus();
     } else if (key == LogicalKeyboardKey.arrowUp ||
-        key == LogicalKeyboardKey.arrowDown ||
         key == LogicalKeyboardKey.info) {
       _showOverlay();
     } else if (key == LogicalKeyboardKey.contextMenu ||
@@ -503,6 +532,7 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
     return Scaffold(
       backgroundColor: Colors.black,
       body: Focus(
+        focusNode: _rootFocus,
         autofocus: true,
         onKeyEvent: _onKey,
         child: MouseRegion(
@@ -545,18 +575,26 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
                       duration: const Duration(milliseconds: 200),
                       child: IgnorePointer(
                         ignoring: !_overlay,
-                        child: _VodOverlay(
-                          player: _player,
-                          entry: _entry,
-                          showButtons: mobile,
-                          hasNext: hasNext,
-                          onClose: () => Navigator.of(context).maybePop(),
-                          onPlayPause: _togglePlay,
-                          onSeekBy: _seekBy,
-                          onTracks: _showTracks,
-                          onNext: () => _open(_index + 1, resume: false),
-                          fullscreen: _fullscreen,
-                          onFullscreen: desktop ? _toggleFullscreen : null,
+                        // Hidden, its buttons cannot take the focus.
+                        child: ExcludeFocus(
+                          excluding: !_overlay,
+                          child: RemoteButtons(
+                            child: _VodOverlay(
+                              player: _player,
+                              entry: _entry,
+                              playFocus: _playFocus,
+                              remoteHint: !mobile,
+                              showButtons: true,
+                              hasNext: hasNext,
+                              onClose: () => Navigator.of(context).maybePop(),
+                              onPlayPause: _togglePlay,
+                              onSeekBy: _seekBy,
+                              onTracks: _showTracks,
+                              onNext: () => _open(_index + 1, resume: false),
+                              fullscreen: _fullscreen,
+                              onFullscreen: desktop ? _toggleFullscreen : null,
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -602,7 +640,9 @@ class _VodOverlay extends StatelessWidget {
   const _VodOverlay({
     required this.player,
     required this.entry,
+    required this.playFocus,
     required this.showButtons,
+    this.remoteHint = false,
     required this.hasNext,
     required this.onClose,
     required this.onPlayPause,
@@ -615,7 +655,11 @@ class _VodOverlay extends StatelessWidget {
 
   final Player player;
   final VodEntry entry;
+  final FocusNode playFocus;
   final bool showButtons;
+
+  /// Says how to reach the buttons with a remote.
+  final bool remoteHint;
   final bool hasNext;
   final VoidCallback onClose;
   final VoidCallback onPlayPause;
@@ -722,6 +766,7 @@ class _VodOverlay extends StatelessWidget {
                     StreamBuilder<bool>(
                       stream: player.stream.playing,
                       builder: (context, _) => IconButton(
+                        focusNode: playFocus,
                         iconSize: 48,
                         icon: Icon(
                           player.state.playing
@@ -768,6 +813,13 @@ class _VodOverlay extends StatelessWidget {
                     ),
                 ],
               ),
+              if (remoteHint)
+                const Center(
+                  child: Text(
+                    '↓ : boutons · Retour : quitter les boutons',
+                    style: TextStyle(color: BtfColors.blush, fontSize: 12),
+                  ),
+                ),
             ],
           ),
         ),
