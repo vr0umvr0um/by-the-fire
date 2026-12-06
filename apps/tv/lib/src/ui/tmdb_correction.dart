@@ -182,7 +182,10 @@ class _TmdbSearchDialogState extends State<_TmdbSearchDialog> {
                     controller: _query,
                     textInputAction: TextInputAction.search,
                     onSubmitted: (_) => _search(),
-                    decoration: const InputDecoration(labelText: 'Titre'),
+                    decoration: InputDecoration(
+                      labelText: 'Titre',
+                      suffixIcon: ClearFieldButton(_query),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 8),

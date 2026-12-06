@@ -193,6 +193,13 @@ class _CategoryEditor extends ConsumerStatefulWidget {
 
 class _CategoryEditorState extends ConsumerState<_CategoryEditor> {
   String _filter = '';
+  final _filterField = TextEditingController();
+
+  @override
+  void dispose() {
+    _filterField.dispose();
+    super.dispose();
+  }
 
   CatalogSource get source => widget.source;
   ContentKind get kind => widget.kind;
@@ -224,11 +231,16 @@ class _CategoryEditorState extends ConsumerState<_CategoryEditor> {
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
           child: TextField(
+            controller: _filterField,
             onChanged: (v) => setState(() => _filter = v),
-            decoration: const InputDecoration(
-              prefixIcon: Icon(Icons.search),
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.search),
               hintText: 'Chercher une catégorie',
               isDense: true,
+              suffixIcon: ClearFieldButton(
+                _filterField,
+                onCleared: () => setState(() => _filter = ''),
+              ),
             ),
           ),
         ),
