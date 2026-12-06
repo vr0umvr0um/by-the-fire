@@ -12,6 +12,7 @@ import '../data/providers.dart';
 import '../data/watch.dart';
 import '../platform/display_rate.dart';
 import '../platform/form_factor.dart';
+import '../platform/playback_stats.dart';
 import 'fullscreen.dart';
 import 'player_extras.dart';
 import 'player_gestures.dart';
@@ -94,6 +95,7 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
     configuration: const PlayerConfiguration(bufferSize: 64 * 1024 * 1024),
   );
   DisplayRate? _rate;
+  PlaybackStats? _stats;
   late final _video = VideoController(
     _player,
     configuration: videoConfiguration(
@@ -154,6 +156,7 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
   @override
   void initState() {
     super.initState();
+    _stats = PlaybackStats.start(_player);
     // On a TV, the screen's refresh rate follows the video (Réglages).
     _rate = DisplayRate.follow(
       _player,
@@ -219,6 +222,7 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
     _sleep.cancel();
     if (_fullscreen) setFullscreen(false);
     _rate?.leave();
+    _stats?.stop();
     _player.dispose();
     super.dispose();
   }
