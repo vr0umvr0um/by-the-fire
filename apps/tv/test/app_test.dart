@@ -12,6 +12,7 @@ import 'package:btf_tv/src/ui/source_transfer_screens.dart';
 import 'package:btf_tv/src/ui/watch_link.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -340,6 +341,22 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
     await tester.pumpAndSettle();
     expect(focused(Icons.edit_outlined), isTrue);
+  });
+
+  testWidgets('a source can be deleted', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final store = (await tester.runAsync(() => _storeWithChannels(1)))!;
+    addTearDown(store.close);
+    await tester.pumpWidget(_app(store, FormFactor.tv));
+    await tester.pump();
+    await tester.tap(find.text('Réglages'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.delete_outline));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Supprimer'));
+    await tester.pumpAndSettle();
+    expect(store.sources(), isEmpty);
+    expect(find.text('Suppression…'), findsNothing);
   });
 
   testWidgets('the arrows leave a text field of the source form', (
