@@ -6,6 +6,7 @@ import 'package:btf_tv/main.dart';
 import 'package:btf_tv/src/data/providers.dart';
 import 'package:btf_tv/src/platform/form_factor.dart';
 import 'package:btf_tv/src/data/source_transfer.dart';
+import 'package:btf_tv/src/ui/edit_actions.dart';
 import 'package:btf_tv/src/ui/focus_tile.dart';
 import 'package:btf_tv/src/ui/player_screen.dart';
 import 'package:btf_tv/src/ui/source_transfer_screens.dart';
@@ -97,6 +98,42 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Aucun réseau local.'), findsOneWidget);
     expect(find.text('Nouveau QR code'), findsOneWidget);
+  });
+
+  testWidgets('a channel’s language is corrected, then put back', (
+    tester,
+  ) async {
+    final store = (await tester.runAsync(() => _storeWithChannels(1)))!;
+    addTearDown(store.close);
+    CatalogItem channel() =>
+        store.items(store.sources().single.id, ContentKind.live).single;
+    expect(channel().audio, {'fr'});
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [catalogStoreProvider.overrideWithValue(store)],
+        child: MaterialApp(
+          home: Scaffold(
+            body: Consumer(
+              builder: (context, ref, _) => TextButton(
+                onPressed: () => correctLanguage(context, ref, channel()),
+                child: const Text('Langue'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Langue'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('EN'));
+    await tester.pumpAndSettle();
+    expect(channel().audio, {'en'});
+    expect(find.text('Langue : EN'), findsOneWidget);
+    await tester.tap(find.text('Langue'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Celle du fournisseur (FR)'));
+    await tester.pumpAndSettle();
+    expect(channel().audio, {'fr'});
   });
 
   testWidgets('without a source, the app invites to add one', (tester) async {

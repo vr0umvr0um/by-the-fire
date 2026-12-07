@@ -277,4 +277,25 @@ void main() {
       isTrue,
     );
   });
+
+  test('a wrong language is corrected, then put back', () {
+    final film = store.items(sourceId, ContentKind.movie).first;
+    expect(film.audio, {'fr'});
+    final undo = store.setItemsAudio([film], {'mul', 'en'});
+    final edited = store
+        .items(sourceId, ContentKind.movie)
+        .firstWhere((i) => i.id == film.id);
+    expect(edited.audio, {'en', 'mul'});
+    expect(edited.providerAudio, {'fr'});
+    expect(edited.edited, isTrue);
+    // Search shows the corrected language.
+    final hit = store.search(film.title).single;
+    expect(hit.languages, {'en', 'mul'});
+    undo();
+    expect(store.items(sourceId, ContentKind.movie).first.audio, {'fr'});
+    store.setItemsAudio([film], {'en'});
+    store.setItemsAudio([film], null);
+    expect(store.items(sourceId, ContentKind.movie).first.audio, {'fr'});
+    expect(store.db.select('SELECT * FROM item_edits'), isEmpty);
+  });
 }

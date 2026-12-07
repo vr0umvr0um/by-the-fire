@@ -282,6 +282,7 @@ void main() {
       final a = device();
       final tv = await addSource(a);
       a.renameItems([channel(a, tv, 'TF1')], 'TF1 Paris');
+      a.setItemsAudio([channel(a, tv, 'France 2')], {'en'});
       final sport = a
           .categories(tv, ContentKind.live)
           .firstWhere((c) => c.name == 'FR| SPORT')
@@ -345,6 +346,7 @@ void main() {
       final tvB = await addSource(b, uid: pending.uid);
       expect((await sync(b)).pending, 0);
       expect(channel(b, tvB, 'TF1 Paris').renamed, isTrue);
+      expect(channel(b, tvB, 'France 2').audio, {'en'});
       expect(
         b.categories(tvB, ContentKind.live).map((c) => c.name),
         isNot(contains('FR| SPORT')),

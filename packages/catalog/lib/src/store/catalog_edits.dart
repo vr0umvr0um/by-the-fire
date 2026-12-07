@@ -208,6 +208,23 @@ extension CatalogEdits on CatalogStore {
     return undo;
   }
 
+  /// Corrects the audio languages found in the entries' names (codes such
+  /// as `fr`, or [multiLanguage]); null or empty goes back to the
+  /// provider's.
+  Undo setItemsAudio(List<CatalogItem> items, Set<String>? audio) {
+    final keys = [for (final i in items) _keyOf(i)];
+    final undo = _keep('item_edits', _editKey, keys);
+    final value = audio == null || audio.isEmpty
+        ? null
+        : (audio.toList()..sort()).join(',');
+    _transaction(() {
+      for (final k in keys) {
+        _upsertEdit('item_edits', k, {'audio': value});
+      }
+    });
+    return undo;
+  }
+
   /// Entries hidden by hand, and those of hidden categories.
   List<CatalogItem> hiddenItems(
     int sourceId,
@@ -534,7 +551,7 @@ extension CatalogEdits on CatalogStore {
     db.execute(
       'DELETE FROM $table WHERE source_id = ? AND kind = ? AND external_id = ? '
       'AND name IS NULL AND hidden = 0 AND position IS NULL'
-      '${table == 'item_edits' ? ' AND epg_id IS NULL' : ''}',
+      '${table == 'item_edits' ? ' AND epg_id IS NULL AND audio IS NULL' : ''}',
       key,
     );
   }

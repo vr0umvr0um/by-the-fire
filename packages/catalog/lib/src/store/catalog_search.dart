@@ -93,7 +93,8 @@ extension CatalogSearch on CatalogStore {
     final kindArgs = [for (final k in kinds ?? <ContentKind>{}) k.name];
     const columns = '''
       i.id, i.source_id, i.kind, i.raw_name,
-      COALESCE(ie.name, i.title) AS title, i.year, i.audio,
+      COALESCE(ie.name, i.title) AS title, i.year,
+      COALESCE(ie.audio, i.audio) AS audio,
       i.subtitles, i.quality, i.logo, i.group_key,
       COALESCE(ce.name, c.name) AS category_name, ie.name AS edited_name,
       m.tmdb_id, m.poster,
