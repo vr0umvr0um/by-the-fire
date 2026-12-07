@@ -4,6 +4,7 @@ import 'package:archive/archive.dart';
 
 import '../store/catalog_store.dart';
 import '../tmdb/tmdb_client.dart';
+import 'favorites.dart';
 import 'library.dart';
 import 'ratings.dart';
 import 'watch_journal.dart';
@@ -16,6 +17,7 @@ class TrackerImportReport {
   int libraryAdded = 0;
   int watchesAdded = 0;
   int ratingsAdded = 0;
+  int favoritesAdded = 0;
 
   /// Items without a TMDB id or not understood.
   int skipped = 0;
@@ -24,7 +26,10 @@ class TrackerImportReport {
   int files = 0;
 
   bool get isEmpty =>
-      libraryAdded == 0 && watchesAdded == 0 && ratingsAdded == 0;
+      libraryAdded == 0 &&
+      watchesAdded == 0 &&
+      ratingsAdded == 0 &&
+      favoritesAdded == 0;
 }
 
 /// The input is not an export this app can read.
@@ -72,6 +77,15 @@ extension TrackerTransfer on CatalogStore {
               'year': ?e.year,
               'poster': ?e.poster,
               'added': e.addedAt.toUtc().toIso8601String(),
+            },
+        ],
+        'favorites': [
+          for (final f in trackerFavorites())
+            {
+              'kind': f.kind.name,
+              'tmdb': f.tmdbId,
+              'title': f.title,
+              'added': f.addedAt.toUtc().toIso8601String(),
             },
         ],
         'ratings': [
@@ -234,6 +248,17 @@ extension TrackerTransfer on CatalogStore {
         continue;
       }
       _addRating(kind, id, _int(e['rating']), null, report);
+    }
+    for (final e in (doc['favorites'] as List?) ?? const []) {
+      if (e is! Map) continue;
+      final kind = TmdbKind.values.asNameMap()[e['kind']];
+      final id = _int(e['tmdb']);
+      final title = e['title'];
+      if (kind == null || id == null || title is! String) {
+        report.skipped++;
+        continue;
+      }
+      _addFavorite(kind, id, title, _date(e['added']), report);
     }
     for (final e in (doc['journal'] as List?) ?? const []) {
       if (e is! Map) continue;
@@ -406,9 +431,9 @@ extension TrackerTransfer on CatalogStore {
   }
 
   /// WeTrakr: `tracklog.csv` (every watch, and the status of series and
-  /// movies) and `ratings.csv` (series and movies; those of episodes
-  /// have no place here). The other files (notes, lists, profile) are not
-  /// read.
+  /// movies), `ratings.csv` (series and movies; those of episodes have
+  /// no place here) and `favorites.csv`. The other files (notes, lists,
+  /// profile) are not read.
   void _readWeTrakr(
     _WeTrakr csv,
     List<WatchEvent> events,
@@ -416,6 +441,23 @@ extension TrackerTransfer on CatalogStore {
     Set<String> slots,
     TrackerImportReport report,
   ) {
+    if (csv.isFavorites) {
+      for (final r in csv.rows) {
+        final kind = switch (r['type']) {
+          'movie' => TmdbKind.movie,
+          'show' => TmdbKind.tv,
+          _ => null,
+        };
+        final id = _int(r['tmdb_id']);
+        final title = r['title'] ?? '';
+        if (kind == null || id == null || title.isEmpty) {
+          report.skipped++;
+          continue;
+        }
+        _addFavorite(kind, id, title, _date(r['created_at']), report);
+      }
+      return;
+    }
     if (csv.isRatings) {
       for (final r in csv.rows) {
         final kind = switch (r['type']) {
@@ -451,9 +493,9 @@ extension TrackerTransfer on CatalogStore {
       final status = switch ((type, r['status'])) {
         ('show', 'watched' || 'watching' || 'waiting') =>
           LibraryStatus.following,
-        ('show', 'dropped') => LibraryStatus.stopped,
+        (_, 'dropped') => LibraryStatus.stopped,
         (_, 'planning') => LibraryStatus.watchlist,
-        _ => null, // A movie watched is in the journal; given up: nothing.
+        _ => null, // A movie watched is in the journal.
       };
       if (status != null) {
         _addToLibrary(
@@ -559,6 +601,18 @@ extension TrackerTransfer on CatalogStore {
     report.ratingsAdded++;
   }
 
+  void _addFavorite(
+    TmdbKind kind,
+    int id,
+    String title,
+    DateTime? at,
+    TrackerImportReport report,
+  ) {
+    if (isTrackerFavorite(kind, id)) return;
+    setTrackerFavorite(kind, id, title: title, favorite: true, at: at);
+    report.favoritesAdded++;
+  }
+
   void _addToLibrary(LibraryEntry entry, TrackerImportReport report) {
     if (libraryEntry(entry.kind, entry.tmdbId) != null) return;
     putInLibrary(entry);
@@ -573,10 +627,11 @@ String _slot(WatchTarget t, DateTime at) =>
 
 /// A CSV file of a WeTrakr export this app reads; the others are ignored.
 class _WeTrakr {
-  _WeTrakr(this.rows, {this.isRatings = false});
+  _WeTrakr(this.rows, {this.isRatings = false, this.isFavorites = false});
 
   final List<Map<String, String>> rows;
   final bool isRatings;
+  final bool isFavorites;
 
   static _WeTrakr? read(List<int> bytes) {
     final table = _parseCsv(utf8.decode(bytes, allowMalformed: true));
@@ -585,24 +640,28 @@ class _WeTrakr {
     final isLog = header.contains('tracked_at') && header.contains('status');
     final isRatings =
         !isLog && header.contains('rating') && header.contains('tmdb_id');
-    if (isRatings) {
-      return _WeTrakr([
+    // Only works: the other files with these columns name lists, notes
+    // or episodes.
+    final isFavorites =
+        !isLog &&
+        !isRatings &&
+        header.contains('tmdb_id') &&
+        header.contains('created_at') &&
+        !header.contains('show_title') &&
+        !header.contains('list_name');
+    if (!isLog && !isRatings && !isFavorites) return null;
+    return _WeTrakr(
+      [
         for (final row in table.skip(1))
-          {
-            for (var i = 0; i < header.length && i < row.length; i++)
-              header[i]: row[i],
-          },
-      ], isRatings: true);
-    }
-    if (!isLog) return null;
-    return _WeTrakr([
-      for (final row in table.skip(1))
-        if (row.length > 1 || row.first.isNotEmpty)
-          {
-            for (var i = 0; i < header.length && i < row.length; i++)
-              header[i]: row[i],
-          },
-    ]);
+          if (row.length > 1 || row.first.isNotEmpty)
+            {
+              for (var i = 0; i < header.length && i < row.length; i++)
+                header[i]: row[i],
+            },
+      ],
+      isRatings: isRatings,
+      isFavorites: isFavorites,
+    );
   }
 }
 

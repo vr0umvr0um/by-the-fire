@@ -173,6 +173,11 @@ class Tracker {
     _changed();
   }
 
+  void setFavorite(TmdbKind kind, int id, String title, bool favorite) {
+    _store.setTrackerFavorite(kind, id, title: title, favorite: favorite);
+    _changed();
+  }
+
   void remove(TmdbKind kind, int id) {
     _store.removeFromLibrary(kind, id);
     _changed();

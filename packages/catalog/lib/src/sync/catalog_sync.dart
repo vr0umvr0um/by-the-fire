@@ -28,8 +28,8 @@ class PendingSource {
 /// The elements shared between devices (step 7), as small JSON values by
 /// key: the list of sources (without credentials), the personal layer
 /// over the playlists, custom groups, favorites, playback progress, the
-/// watch journal, manual TMDB matches, the tracker's library and some
-/// settings.
+/// watch journal, manual TMDB matches, the tracker's library, ratings and
+/// favorites, and some settings.
 ///
 /// Keys are a family and a JSON list naming the element, e.g.
 /// `item:["<source uid>","live","1234"]`. Elements of a source are named
@@ -153,6 +153,13 @@ extension CatalogSync on CatalogStore {
         },
       );
     }
+    for (final r in db.select('SELECT * FROM tracker_favorites')) {
+      put(
+        'loved',
+        [r['kind'], r['tmdb_id']],
+        {'title': r['title'], 'at': r['added_at']},
+      );
+    }
     for (final r in db.select('SELECT * FROM ratings')) {
       put(
         'rating',
@@ -190,7 +197,9 @@ extension CatalogSync on CatalogStore {
   }
 
   /// Whether this device can hold the element of [key]: those of a source
-  /// it does not have wait for it.
+  /// it does not have wait for it, and those of a newer version stay in
+  /// the file for the devices that know them (held here, they would look
+  /// deleted and be deleted everywhere).
   bool syncInScope(String key, [Set<String>? sourceUids]) {
     final uids = sourceUids ?? _sourceUids().values.toSet();
     final (family, name) = parseSyncKey(key);
@@ -200,7 +209,16 @@ extension CatalogSync on CatalogStore {
       'favorite' ||
       'progress' => uids.contains(name[0]),
       'member' => uids.contains(name[1]),
-      _ => true,
+      'source' ||
+      'group' ||
+      'watch' ||
+      'match' ||
+      'loved' ||
+      'rating' ||
+      'library' ||
+      'available' ||
+      'setting' => true,
+      _ => false,
     };
   }
 
@@ -395,6 +413,19 @@ extension CatalogSync on CatalogStore {
             'INSERT OR REPLACE INTO ratings (kind, tmdb_id, rating, rated_at) '
             'VALUES (?, ?, ?, ?)',
             [name[0], name[1], v['rating'], v['at']],
+          );
+        }
+      case 'loved':
+        if (v == null) {
+          db.execute(
+            'DELETE FROM tracker_favorites WHERE kind = ? AND tmdb_id = ?',
+            [name[0], name[1]],
+          );
+        } else {
+          db.execute(
+            'INSERT OR REPLACE INTO tracker_favorites (kind, tmdb_id, title, '
+            'added_at) VALUES (?, ?, ?, ?)',
+            [name[0], name[1], v['title'], v['at']],
           );
         }
       case 'library':

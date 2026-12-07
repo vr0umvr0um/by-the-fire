@@ -684,6 +684,15 @@ void main() {
       'Importé : 3 visionnages et 1 œuvre dans la bibliothèque. '
       '2 éléments sans identifiant TMDB laissés de côté.',
     );
+    expect(
+      importSummary(
+        TrackerImportReport()
+          ..watchesAdded = 2
+          ..ratingsAdded = 4
+          ..favoritesAdded = 1,
+      ),
+      'Importé : 2 visionnages, 4 notes et 1 favori.',
+    );
   });
 
   testWidgets('statistics: empty, then counts and series', (tester) async {
@@ -891,6 +900,59 @@ void main() {
       FlutterError.onError = onError;
     }
     expect(overflows, isEmpty, reason: overflows.join('\n\n'));
+  });
+
+  testWidgets('favorites, and a film given up', (tester) async {
+    store.logWatch(
+      const WatchTarget.movie(238),
+      device: 'TV',
+      title: 'Le Parrain',
+      at: DateTime(2025, 3, 4),
+    );
+    store.putInLibrary(
+      LibraryEntry(
+        kind: TmdbKind.movie,
+        tmdbId: 603,
+        status: LibraryStatus.watchlist,
+        title: 'Matrix',
+        addedAt: DateTime(2026, 12, 2),
+      ),
+    );
+    await start(tester);
+    await tester.tap(find.text('Bibliothèque').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Films'));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Le Parrain'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Le Parrain'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Ajouter aux favoris'));
+    await tester.pumpAndSettle();
+    expect(store.isTrackerFavorite(TmdbKind.movie, 238), isTrue);
+    expect(find.byTooltip('Retirer des favoris'), findsOneWidget);
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await tester.pumpAndSettle();
+    // Scrolled down: the headers may be above the screen.
+    expect(find.text('Favoris (1)', skipOffstage: false), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Matrix'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Matrix'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Abandonné'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Abandonné'));
+    await tester.pumpAndSettle();
+    expect(
+      store.libraryEntry(TmdbKind.movie, 603)!.status,
+      LibraryStatus.stopped,
+    );
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await tester.pumpAndSettle();
+    expect(find.text('Abandonnés (1)', skipOffstage: false), findsOneWidget);
+    expect(find.text('À voir (1)', skipOffstage: false), findsNothing);
   });
 
   testWidgets('a film: « Ajouter à ma liste » comes before « Marquer vu »', (

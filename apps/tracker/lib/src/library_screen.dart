@@ -92,6 +92,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final seenIds = {for (final m in seen) m.tmdbId};
     final tvRatings = store.ratings(TmdbKind.tv);
     final movieRatings = store.ratings(TmdbKind.movie);
+    final q = foldDiacritics(_query.trim().toLowerCase());
     final available = ref.watch(availabilityProvider);
     final inPlaylist = _inPlaylist && available.isNotEmpty;
     bool shown(TmdbKind kind, int id) =>
@@ -148,9 +149,33 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     );
     final moviesToWatch = pick(
       TmdbKind.movie,
-      (e) => !seenIds.contains(e.tmdbId),
+      (e) => !seenIds.contains(e.tmdbId) && e.status != LibraryStatus.stopped,
     );
-    final q = foldDiacritics(_query.trim().toLowerCase());
+    final moviesStopped = pick(
+      TmdbKind.movie,
+      (e) => !seenIds.contains(e.tmdbId) && e.status == LibraryStatus.stopped,
+    );
+    final entries = {for (final e in library) (e.kind, e.tmdbId): e};
+    List<Widget> favorites(TmdbKind kind) => [
+      for (final f in store.trackerFavorites(kind: kind))
+        if (shown(kind, f.tmdbId) &&
+            (q.isEmpty || foldDiacritics(f.title.toLowerCase()).contains(q)))
+          switch (entries[(kind, f.tmdbId)]) {
+            final e? => _EntryCard(
+              e,
+              progress: progress[e.tmdbId],
+              rating: store.ratings(kind)[e.tmdbId],
+              now: now,
+            ),
+            null => _PosterCard(
+              kind: kind,
+              id: f.tmdbId,
+              poster: store.posterOf(kind, f.tmdbId),
+              title: f.title,
+              line: '',
+            ),
+          },
+    ];
     final seenShown = [
       for (final m in seen)
         if ((q.isEmpty ||
@@ -267,6 +292,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                           action: ('Chercher une série', search),
                         ),
                     sections: [
+                      ('Favoris', favorites(TmdbKind.tv)),
                       for (final (title, entries) in [
                         ('En cours', following),
                         ('À jour', waiting),
@@ -303,6 +329,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                           action: ('Chercher un film', search),
                         ),
                     sections: [
+                      ('Favoris', favorites(TmdbKind.movie)),
                       (
                         'À voir',
                         [
@@ -329,6 +356,17 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                                 if (movieRatings[m.tmdbId] case final r?)
                                   '★ $r',
                               ].join(' · '),
+                            ),
+                        ],
+                      ),
+                      (
+                        'Abandonnés',
+                        [
+                          for (final e in moviesStopped)
+                            _EntryCard(
+                              e,
+                              rating: movieRatings[e.tmdbId],
+                              now: now,
                             ),
                         ],
                       ),

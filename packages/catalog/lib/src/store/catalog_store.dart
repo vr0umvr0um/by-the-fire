@@ -25,7 +25,7 @@ class CatalogStore {
   /// categories come first until the user orders the list by hand.
   List<String> preferredLanguages = const [];
 
-  static const schemaVersion = 16;
+  static const schemaVersion = 17;
 
   static const _busyTimeoutMs = 10000;
 
@@ -85,6 +85,7 @@ class CatalogStore {
       if (version < 14) _createV14();
       if (version < 15) _createV15();
       if (version < 16) _createV16();
+      if (version < 17) _createV17();
       db.execute('PRAGMA user_version = $schemaVersion');
       db.execute('COMMIT');
     } catch (_) {
@@ -441,6 +442,19 @@ class CatalogStore {
         .select('PRAGMA table_info(library)')
         .any((r) => r['name'] == 'note');
     if (has) db.execute('ALTER TABLE library DROP COLUMN note');
+  }
+
+  /// The tracker's favorite works (see TrackerFavorites).
+  void _createV17() {
+    db.execute('''
+      CREATE TABLE IF NOT EXISTS tracker_favorites (
+        kind TEXT NOT NULL,
+        tmdb_id INTEGER NOT NULL,
+        title TEXT NOT NULL,
+        added_at INTEGER NOT NULL,
+        PRIMARY KEY (kind, tmdb_id)
+      );
+    ''');
   }
 
   /// SQL giving a random identity (32 hexadecimal digits).

@@ -36,8 +36,23 @@ class WorkScreen extends ConsumerWidget {
     ref.watch(userDataRevisionProvider);
     final store = ref.watch(catalogStoreProvider);
     final entry = store.libraryEntry(kind, id);
+    final favorite = store.isTrackerFavorite(kind, id);
     return Scaffold(
-      appBar: AppBar(title: Text(title)),
+      appBar: AppBar(
+        title: Text(title),
+        actions: [
+          IconButton(
+            tooltip: favorite ? 'Retirer des favoris' : 'Ajouter aux favoris',
+            icon: Icon(
+              favorite ? Icons.favorite : Icons.favorite_border,
+              color: favorite ? BtfColors.rose : null,
+            ),
+            onPressed: () => ref
+                .read(trackerProvider)
+                .setFavorite(kind, id, entry?.title ?? title, !favorite),
+          ),
+        ],
+      ),
       body: kind == TmdbKind.tv
           ? _Series(id: id, entry: entry, candidate: candidate)
           : _Movie(id: id, entry: entry, candidate: candidate),
@@ -867,6 +882,19 @@ class _Movie extends ConsumerWidget {
                   onPressed: () => tracker.markMovie(id, title, watched: false),
                   child: const Text('Pas vu finalement'),
                 ),
+              ChoiceChip(
+                label: const Text('Abandonné'),
+                selected: entry?.status == LibraryStatus.stopped,
+                onSelected: (on) => tracker.put(
+                  TmdbKind.movie,
+                  id,
+                  status: on ? LibraryStatus.stopped : LibraryStatus.watchlist,
+                  title: title,
+                  originalTitle: movie?.originalTitle,
+                  year: movie?.year,
+                  poster: movie?.poster,
+                ),
+              ),
             ],
           ),
         ),

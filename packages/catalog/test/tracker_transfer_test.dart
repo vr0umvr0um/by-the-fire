@@ -128,6 +128,13 @@ void main() {
       watched: false,
       at: DateTime.utc(2026, 12, 3, 21),
     );
+    s.setTrackerFavorite(
+      TmdbKind.tv,
+      1396,
+      title: 'Breaking Bad',
+      favorite: true,
+      at: DateTime.utc(2026, 12, 4),
+    );
   }
 
   test('the JSON export reads back into another device', () {
@@ -145,7 +152,11 @@ void main() {
     }, device: 'Téléphone');
     expect(report.libraryAdded, 2);
     expect(report.watchesAdded, 2);
+    expect(report.favoritesAdded, 1);
     expect(report.skipped, 0);
+    final loved = other.trackerFavorites().single;
+    expect(loved.title, 'Breaking Bad');
+    expect(loved.addedAt.toUtc(), DateTime.utc(2026, 12, 4));
     final bb = other.libraryEntry(TmdbKind.tv, 1396)!;
     expect(bb.status, LibraryStatus.following);
     expect(bb.poster, '/bb.jpg');
@@ -333,6 +344,9 @@ void main() {
       'episode_number,text,privacy,spoiler,created_at,show_tmdb_id,'
       'wetrakr_id\r\nLupin,,show,96677,,,,,"À finir, un jour",private,'
       'false,2026-01-01T00:00:00.000Z,,1\r\n';
+  const favorites =
+      'title,year,type,tmdb_id,imdb_id,created_at,wetrakr_id\r\n'
+      'Hannibal,,show,40008,tt2243973,2026-07-19T06:20:42.000Z,1\r\n';
   const profile =
       'username,email,display_name,joined_at,plan,timezone,country\r\n'
       'quelqu1,quelqu1@example.com,Q,2020-01-01,free,UTC,FR\r\n';
@@ -341,11 +355,18 @@ void main() {
     final zip = Archive()
       ..addFile(ArchiveFile.bytes('tracklog.csv', utf8.encode(tracklog())))
       ..addFile(ArchiveFile.bytes('notes.csv', utf8.encode(notes)))
+      ..addFile(ArchiveFile.bytes('favorites.csv', utf8.encode(favorites)))
       ..addFile(ArchiveFile.bytes('profile.csv', utf8.encode(profile)));
     final report = store.importTracker({
       'wetrakr_export.zip': ZipEncoder().encode(zip),
     }, device: 'x');
-    expect(report.files, 1); // neither the notes nor the profile are read
+    expect(report.files, 2); // neither the notes nor the profile are read
+    expect(report.favoritesAdded, 1);
+    final loved = store.trackerFavorites().single;
+    expect(
+      (loved.kind, loved.tmdbId, loved.title),
+      (TmdbKind.tv, 40008, 'Hannibal'),
+    );
     expect(report.watchesAdded, 3);
     expect(store.watchedEpisodes(1396), {
       const WatchTarget.episode(1396, 1, 1),
@@ -370,9 +391,9 @@ void main() {
     expect(status(TmdbKind.tv, 1), LibraryStatus.watchlist);
     expect(status(TmdbKind.tv, 2), LibraryStatus.stopped);
     expect(status(TmdbKind.movie, 438631), LibraryStatus.watchlist);
-    expect(status(TmdbKind.movie, 3), isNull);
+    expect(status(TmdbKind.movie, 3), LibraryStatus.stopped);
     expect(status(TmdbKind.movie, 603), isNull);
-    expect(report.libraryAdded, 5);
+    expect(report.libraryAdded, 6);
 
     // Again: nothing new.
     final again = store.importTracker({

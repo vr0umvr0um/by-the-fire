@@ -30,6 +30,7 @@ export 'src/tmdb/tmdb_client.dart';
 export 'src/tmdb/tmdb_matcher.dart';
 export 'src/tmdb/tmdb_show.dart';
 export 'src/tracking/availability.dart';
+export 'src/tracking/favorites.dart';
 export 'src/tracking/followed.dart';
 export 'src/tracking/library.dart';
 export 'src/tracking/ratings.dart';
