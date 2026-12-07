@@ -10,6 +10,7 @@ import '../data/providers.dart';
 import '../data/watch.dart';
 import '../platform/display_rate.dart';
 import '../platform/form_factor.dart';
+import '../platform/player_window.dart';
 import '../player/playback.dart';
 import 'fullscreen.dart';
 import 'player_extras.dart';
@@ -90,6 +91,10 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
         ref.read(catalogStoreProvider).setting(compatibleVideoKey) == 'true',
   );
   DisplayRate? _rate;
+  PlayerWindow? _window;
+
+  /// Shrunk into a small window over other apps (phone).
+  bool _inPip = false;
 
   /// The player itself, and the first button of its bar: Down goes into
   /// the bar, Back out of it.
@@ -151,6 +156,13 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
           ref.read(formFactorProvider).isTv &&
           ref.read(catalogStoreProvider).setting(matchRateKey) != 'false',
     );
+    _window = PlayerWindow.follow(
+      _player,
+      pip: ref.read(formFactorProvider).isMobile,
+      onPip: (inPip) {
+        if (mounted) setState(() => _inPip = inPip);
+      },
+    );
     _store = ref.read(catalogStoreProvider);
     _userData = ref.read(userDataRevisionProvider.notifier);
     _threshold = _store.watchThreshold;
@@ -209,6 +221,7 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
     _sleep.cancel();
     if (_fullscreen) setFullscreen(false);
     _rate?.leave();
+    _window?.leave();
     _player.dispose();
     super.dispose();
   }
@@ -575,13 +588,13 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
                         ),
                       ),
                     AnimatedOpacity(
-                      opacity: _overlay ? 1 : 0,
+                      opacity: _overlay && !_inPip ? 1 : 0,
                       duration: const Duration(milliseconds: 200),
                       child: IgnorePointer(
-                        ignoring: !_overlay,
+                        ignoring: !_overlay || _inPip,
                         // Hidden, its buttons cannot take the focus.
                         child: ExcludeFocus(
-                          excluding: !_overlay,
+                          excluding: !_overlay || _inPip,
                           child: RemoteButtons(
                             child: _VodOverlay(
                               player: _player,

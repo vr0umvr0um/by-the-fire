@@ -19,6 +19,12 @@ class MpvPlayback implements Playback {
       configuration: videoConfiguration(compatible: compatible),
     );
     _stats = PlaybackStats.start(_player);
+    final native = _player.platform;
+    if (native is NativePlayer) {
+      // Subtitles only come on by themselves when forced. Older mpv builds
+      // lack the option: they keep their own choice.
+      native.setProperty('subs-fallback', 'no').catchError((_) {});
+    }
   }
 
   final Player _player;

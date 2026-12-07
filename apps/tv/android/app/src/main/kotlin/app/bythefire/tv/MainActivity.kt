@@ -1,5 +1,6 @@
 package app.bythefire.tv
 
+import android.app.PictureInPictureParams
 import android.app.UiModeManager
 import android.content.ActivityNotFoundException
 import android.content.ContentValues
@@ -13,6 +14,7 @@ import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
 import android.provider.Settings
+import android.util.Rational
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.android.TransparencyMode
@@ -24,6 +26,10 @@ import kotlin.math.roundToInt
 
 class MainActivity : FlutterActivity() {
     private var videoPlayers: VideoPlayers? = null
+    private var device: MethodChannel? = null
+
+    /** Set by a phone's player while it plays: Home shrinks it into a small window. */
+    private var pipAspect: Rational? = null
 
     /**
      * The app is drawn over the video players' picture (VideoPlayers):
@@ -41,10 +47,29 @@ class MainActivity : FlutterActivity() {
         super.onDestroy()
     }
 
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        val aspect = pipAspect ?: return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            !packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+        ) return
+        try {
+            enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(aspect).build())
+        } catch (_: IllegalStateException) {
+            // Picture in picture turned off for the app in the system settings.
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(inPip: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(inPip, newConfig)
+        device?.invokeMethod("pipChanged", inPip)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         videoPlayers = VideoPlayers(this, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.bythefire.tv/device")
+            .also { device = it }
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "isTelevision" -> result.success(isTelevision())
@@ -62,6 +87,10 @@ class MainActivity : FlutterActivity() {
                         matchFrameRate(call.argument<Double>("fps") ?: 0.0)
                         result.success(null)
                     }
+                    "setPip" -> {
+                        pipAspect = pipAspect(call.argument<Int>("width"), call.argument<Int>("height"))
+                        result.success(null)
+                    }
                     "leavePlayback" -> {
                         leavePlayback()
                         result.success(null)
@@ -75,6 +104,18 @@ class MainActivity : FlutterActivity() {
         val uiMode = getSystemService(Context.UI_MODE_SERVICE) as UiModeManager
         return uiMode.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
             packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+    }
+
+    /**
+     * The video's shape, kept within what the system accepts (2.39:1 at
+     * most either way); null turns picture in picture off. 16:9 when the
+     * size is not known yet.
+     */
+    private fun pipAspect(width: Int?, height: Int?): Rational? {
+        if (width == null || height == null || isTelevision()) return null
+        if (width <= 0 || height <= 0) return Rational(16, 9)
+        val ratio = (width.toDouble() / height).coerceIn(1 / 2.39, 2.39)
+        return Rational((ratio * 1000).roundToInt(), 1000)
     }
 
     /** Brightness of this window, 0 to 1 (the system's when not set here). */
