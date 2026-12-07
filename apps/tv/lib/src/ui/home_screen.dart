@@ -182,7 +182,7 @@ class _Rail extends StatelessWidget {
                   onTap: () => onSelect(0),
                   child: const MouseRegion(
                     cursor: SystemMouseCursors.click,
-                    child: FlameLogo(),
+                    child: TvLogo(),
                   ),
                 ),
               ),
@@ -252,7 +252,7 @@ class _Welcome extends ConsumerWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const FlameLogo(size: 72),
+            const TvLogo(size: 72),
             const SizedBox(height: 16),
             Text(
               'By The Fire TV',
