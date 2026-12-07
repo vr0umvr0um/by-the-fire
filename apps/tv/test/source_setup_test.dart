@@ -111,4 +111,40 @@ void main() {
     );
     expect(store.sources(), isEmpty);
   });
+
+  test('an address that does not answer gives way to a backup', () async {
+    final dir = await Directory.systemTemp.createTemp('btf');
+    addTearDown(() => dir.delete(recursive: true));
+    final path = '${dir.path}/catalog.db';
+    final backup = File('${dir.path}/backup.m3u');
+    await backup.writeAsString(
+      '#EXTM3U\n#EXTINF:-1 group-title="FR| INFO",FR| Info\nhttp://x/1.ts',
+    );
+    final store = CatalogStore.open(path);
+    addTearDown(store.close);
+    final id = store.addSource(kind: SourceKind.m3u, name: 'T', url: 'x');
+    final vault = _FlakyVault(0);
+    final secrets = SourceSecrets(vault);
+    final gone = '${dir.path}/gone.m3u';
+    await secrets.saveM3u(id, gone);
+    await secrets.saveBackups(id, [backup.path]);
+    final c = ProviderContainer(
+      overrides: [
+        catalogStoreProvider.overrideWithValue(store),
+        dbPathProvider.overrideWithValue(path),
+        sourceSecretsProvider.overrideWithValue(secrets),
+      ],
+    );
+    addTearDown(c.dispose);
+    await c.read(importControllerProvider.notifier).refresh(id);
+    // The guide and TMDB look-ups it starts end before the container goes.
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    final status = c.read(importControllerProvider)[id]!;
+    expect(status.error, isNull);
+    expect(status.summary, contains('Adresse de secours utilisée'));
+    expect(store.items(id, ContentKind.live).single.title, 'Info');
+    // The backup is now the source's own; the old address waits its turn.
+    expect(await secrets.m3uLocation(id), backup.path);
+    expect(await secrets.backups(id), [gone]);
+  });
 }
