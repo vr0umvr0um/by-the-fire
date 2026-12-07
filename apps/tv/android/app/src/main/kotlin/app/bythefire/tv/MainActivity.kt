@@ -14,6 +14,7 @@ import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
 import android.provider.Settings
+import android.speech.RecognizerIntent
 import android.util.Rational
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
@@ -30,6 +31,9 @@ class MainActivity : FlutterActivity() {
 
     /** Set by a phone's player while it plays: Home shrinks it into a small window. */
     private var pipAspect: Rational? = null
+
+    /** Waits for the words heard by [recognizeSpeech]. */
+    private var speech: MethodChannel.Result? = null
 
     /**
      * The app is drawn over the video players' picture (VideoPlayers):
@@ -91,6 +95,8 @@ class MainActivity : FlutterActivity() {
                         pipAspect = pipAspect(call.argument<Int>("width"), call.argument<Int>("height"))
                         result.success(null)
                     }
+                    "openInSmartTube" -> result.success(openInSmartTube(call.argument<String>("url")!!))
+                    "recognizeSpeech" -> recognizeSpeech(result)
                     "leavePlayback" -> {
                         leavePlayback()
                         result.success(null)
@@ -98,6 +104,46 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    /** Opens a YouTube link in SmartTube, beta or stable; false when neither is there. */
+    private fun openInSmartTube(url: String): Boolean {
+        for (app in listOf("com.liskovsoft.smarttubetv.beta", "com.liskovsoft.smarttubetv")) {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(app))
+                return true
+            } catch (_: ActivityNotFoundException) {
+                // Not installed: the next one.
+            }
+        }
+        return false
+    }
+
+    /**
+     * The system's speech recognition (the remote's microphone on a TV).
+     * Gives what was heard, null when nothing was; an "unavailable" error
+     * on a device without it.
+     */
+    private fun recognizeSpeech(result: MethodChannel.Result) {
+        speech?.success(null)
+        speech = null
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_PROMPT, "Dis un titre")
+        try {
+            startActivityForResult(intent, SPEECH_REQUEST)
+            speech = result
+        } catch (_: ActivityNotFoundException) {
+            result.error("unavailable", "No speech recognition", null)
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != SPEECH_REQUEST) return
+        val heard = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        speech?.success(if (resultCode == RESULT_OK) heard else null)
+        speech = null
     }
 
     private fun isTelevision(): Boolean {
@@ -227,5 +273,9 @@ class MainActivity : FlutterActivity() {
         val file = File(dir, name)
         file.writeBytes(bytes)
         return file.absolutePath
+    }
+
+    private companion object {
+        const val SPEECH_REQUEST = 4701
     }
 }

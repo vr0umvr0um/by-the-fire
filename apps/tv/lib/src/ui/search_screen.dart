@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/providers.dart';
+import '../platform/android_apps.dart';
 import 'focus_tile.dart';
 import 'live_screen.dart';
 import 'player_screen.dart';
@@ -69,6 +70,27 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   limit: 80,
                 ),
     );
+  }
+
+  /// Fills the field with what the remote's microphone heard.
+  Future<void> _listen() async {
+    final String? heard;
+    try {
+      heard = await recognizeSpeech();
+    } on SpeechUnavailable {
+      if (mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(
+            content: Text('Pas de reconnaissance vocale sur cet appareil.'),
+          ),
+        );
+      }
+      return;
+    }
+    final text = heard?.trim() ?? '';
+    if (!mounted || text.isEmpty) return;
+    _query.text = text;
+    _search();
   }
 
   /// The copies of a channel (same name, other quality or category), to
@@ -192,6 +214,25 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Row(
             children: [
+              if (ref.read(formFactorProvider).isTv)
+                Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: FocusTile(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 6,
+                    ),
+                    onTap: _listen,
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.mic_none, size: 20),
+                        SizedBox(width: 6),
+                        Text('Dicter'),
+                      ],
+                    ),
+                  ),
+                ),
               for (final (kind, label) in [
                 (null, 'Tout'),
                 (ContentKind.movie, 'Films'),
