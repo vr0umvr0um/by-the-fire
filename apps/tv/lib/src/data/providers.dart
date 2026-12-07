@@ -175,6 +175,104 @@ class ImportController extends Notifier<Map<int, ImportStatus>> {
       );
       return;
     }
+    var last = await _run(sourceId, xtream: xtream, m3u: m3u);
+    if (_unreachable(last)) {
+      // The other addresses of the source, in turn; the first that answers
+      // becomes the source's own.
+      final backups = await secrets.backups(sourceId);
+      for (final (i, backup) in backups.indexed) {
+        final other = xtream == null
+            ? null
+            : XtreamCredentials(
+                server: backup,
+                username: xtream.username,
+                password: xtream.password,
+              );
+        final event = await _run(
+          sourceId,
+          xtream: other,
+          m3u: other == null ? backup : null,
+        );
+        if (_unreachable(event)) continue;
+        final rest = [...backups]..removeAt(i);
+        if (other != null) {
+          await secrets.saveXtream(sourceId, other);
+          rest.add(xtream!.server.toString());
+          final source = ref
+              .read(sourcesProvider)
+              .where((s) => s.id == sourceId)
+              .firstOrNull;
+          if (source != null) {
+            ref
+                .read(catalogStoreProvider)
+                .updateSource(sourceId, name: source.name, url: backup);
+          }
+          ref.invalidate(xtreamCredentialsProvider(sourceId));
+        } else {
+          await secrets.saveM3u(sourceId, backup);
+          rest.add(m3u!);
+        }
+        await secrets.saveBackups(sourceId, rest);
+        last = switch (event) {
+          ImportFinished(:final summary, :final failures, :final changed) =>
+            ImportFinished(
+              summary:
+                  '$summary\nAdresse de secours utilisée : elle devient '
+                  'celle de la source.',
+              failures: failures,
+              changed: changed,
+            ),
+          _ => event,
+        };
+        break;
+      }
+    }
+    final revision = ref.read(catalogRevisionProvider.notifier);
+    switch (last) {
+      case ImportFinished(:final summary, :final failures):
+        if (failures.isEmpty) {
+          ref
+              .read(catalogStoreProvider)
+              .setSetting(
+                rulesSettingKey(sourceId),
+                '${TitleParser.rulesVersion}',
+              );
+        }
+        // New titles: look them up on TMDB once the import is written.
+        Future.microtask(ref.read(tmdbControllerProvider.notifier).start);
+        Future.microtask(
+          () =>
+              ref.read(guideControllerProvider.notifier).refreshStale(sourceId),
+        );
+        _set(
+          sourceId,
+          ImportStatus(
+            summary: summary,
+            error: failures.isEmpty
+                ? null
+                : failures.entries
+                      .map((f) => '${kindLabel(f.key)} : ${f.value}')
+                      .join('\n'),
+          ),
+        );
+        revision.bump();
+      case ImportCrashed(:final message):
+        _set(sourceId, ImportStatus(error: message));
+        Future.microtask(
+          () =>
+              ref.read(guideControllerProvider.notifier).refreshStale(sourceId),
+        );
+      case _:
+    }
+  }
+
+  /// Runs one import of [sourceId], showing its progress; gives how it
+  /// ended.
+  Future<ImportEvent> _run(
+    int sourceId, {
+    XtreamCredentials? xtream,
+    String? m3u,
+  }) async {
     final revision = ref.read(catalogRevisionProvider.notifier);
     final events = ImportRunner.run(
       dbPath: ref.read(dbPathProvider)!,
@@ -182,6 +280,7 @@ class ImportController extends Notifier<Map<int, ImportStatus>> {
       xtream: xtream,
       m3uLocation: m3u,
     );
+    ImportEvent end = const ImportCrashed('Import interrompu');
     await for (final event in events) {
       switch (event) {
         case ImportCategoriesReady():
@@ -191,44 +290,18 @@ class ImportController extends Notifier<Map<int, ImportStatus>> {
         case ImportKindDone(:final kind, :final count):
           _set(sourceId, ImportStatus(running: true, kind: kind, count: count));
           revision.bump();
-        case ImportFinished(:final summary, :final failures):
-          if (failures.isEmpty) {
-            ref
-                .read(catalogStoreProvider)
-                .setSetting(
-                  rulesSettingKey(sourceId),
-                  '${TitleParser.rulesVersion}',
-                );
-          }
-          // New titles: look them up on TMDB once the import is written.
-          Future.microtask(ref.read(tmdbControllerProvider.notifier).start);
-          Future.microtask(
-            () => ref
-                .read(guideControllerProvider.notifier)
-                .refreshStale(sourceId),
-          );
-          _set(
-            sourceId,
-            ImportStatus(
-              summary: summary,
-              error: failures.isEmpty
-                  ? null
-                  : failures.entries
-                        .map((f) => '${kindLabel(f.key)} : ${f.value}')
-                        .join('\n'),
-            ),
-          );
-          revision.bump();
-        case ImportCrashed(:final message):
-          _set(sourceId, ImportStatus(error: message));
-          Future.microtask(
-            () => ref
-                .read(guideControllerProvider.notifier)
-                .refreshStale(sourceId),
-          );
+        case ImportFinished() || ImportCrashed():
+          end = event;
       }
     }
+    return end;
   }
+
+  /// Nothing came from the address: the import stopped, or the channels
+  /// could not be read.
+  static bool _unreachable(ImportEvent event) =>
+      event is ImportCrashed ||
+      (event is ImportFinished && event.failures.containsKey(ContentKind.live));
 
   /// Refreshes the sources whose data is older than [maxAge], or was read
   /// with older title rules (an update that cleans titles better).

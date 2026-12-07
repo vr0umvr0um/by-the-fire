@@ -19,6 +19,7 @@ class SourceDraft {
     this.m3u = '',
     this.guideUrl,
     this.guideFull = false,
+    this.backups = const [],
   });
 
   factory SourceDraft.fromJson(Map<String, Object?> j) => SourceDraft(
@@ -31,6 +32,7 @@ class SourceDraft {
     m3u: (j['m3u'] as String?) ?? '',
     guideUrl: j['guide'] as String?,
     guideFull: j['guideFull'] == true,
+    backups: [...?(j['backups'] as List?)?.cast<String>()],
   );
 
   final SourceKind kind;
@@ -48,6 +50,9 @@ class SourceDraft {
   final String? guideUrl;
   final bool guideFull;
 
+  /// Addresses tried when the main one does not answer.
+  final List<String> backups;
+
   Map<String, Object?> toJson() => {
     'kind': kind.name,
     'name': name,
@@ -60,6 +65,7 @@ class SourceDraft {
       'm3u': m3u,
     'guide': ?guideUrl,
     'guideFull': guideFull,
+    if (backups.isNotEmpty) 'backups': backups,
   };
 
   @override

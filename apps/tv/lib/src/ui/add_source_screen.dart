@@ -34,6 +34,7 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
   bool _showPassword = false;
   final _m3u = TextEditingController();
   final _guideUrl = TextEditingController();
+  final _backups = TextEditingController();
   bool _guideFull = false;
   bool _busy = false;
   String? _error;
@@ -54,6 +55,9 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
     _kind = source.kind;
     _name.text = source.name;
     final secrets = ref.read(sourceSecretsProvider);
+    secrets.backups(source.id).then((b) {
+      if (mounted) _backups.text = b.join(' ');
+    });
     secrets.guide(source.id).then((g) {
       if (!mounted) return;
       _guideUrl.text = g.url ?? '';
@@ -75,7 +79,15 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
 
   @override
   void dispose() {
-    for (final c in [_name, _server, _username, _password, _m3u, _guideUrl]) {
+    for (final c in [
+      _name,
+      _server,
+      _username,
+      _password,
+      _m3u,
+      _guideUrl,
+      _backups,
+    ]) {
       c.dispose();
     }
     super.dispose();
@@ -109,6 +121,7 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
               m3u: _m3u.text,
               guideUrl: _guideUrl.text,
               guideFull: _guideFull,
+              backups: _backups.text.split(RegExp(r'\s+')),
             ),
             editing: _editing,
           );
@@ -199,6 +212,16 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
                   hint: 'https://… ou C:\\…\\liste.m3u',
                   keyboard: TextInputType.url,
                 ),
+              _field(
+                _backups,
+                _kind == SourceKind.xtream
+                    ? 'Serveurs de secours (facultatif)'
+                    : 'Liens de secours (facultatif)',
+                hint:
+                    'Séparés par un espace ; essayés quand l’adresse ne '
+                    'répond pas',
+                keyboard: TextInputType.url,
+              ),
               const SizedBox(height: 8),
               Text(
                 'Guide des programmes',
