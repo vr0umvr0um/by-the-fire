@@ -12,7 +12,7 @@ export 'src/import/xtream_importer.dart';
 export 'src/m3u/m3u_parser.dart';
 export 'src/model.dart';
 export 'src/parsing/language_label.dart';
-export 'src/parsing/language_table.dart' show multiLanguage;
+export 'src/parsing/language_table.dart' show languageCodes, multiLanguage;
 export 'src/parsing/normalize.dart';
 export 'src/parsing/title_parser.dart';
 export 'src/store/catalog_browse.dart';

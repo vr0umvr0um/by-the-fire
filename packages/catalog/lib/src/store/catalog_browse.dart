@@ -105,6 +105,7 @@ class CatalogItem {
     this.originalName,
     this.hidden = false,
     this.providerEpgId,
+    this.providerAudio = const {},
     this.edited = false,
     this.archiveDays,
   });
@@ -153,6 +154,7 @@ class CatalogItem {
     hidden: (r['hidden'] as int? ?? 0) != 0,
     edited: (r['edited'] as int? ?? 0) != 0,
     providerEpgId: r['provider_epg_id'] as String?,
+    providerAudio: split(r['provider_audio'] as String? ?? ''),
     archiveDays: r['archive_days'] as int?,
   );
 
@@ -210,6 +212,10 @@ class CatalogItem {
   /// Guide channel id given by the provider.
   final String? providerEpgId;
 
+  /// Audio languages found in the provider's name; [audio] holds the ones
+  /// corrected by hand, if any.
+  final Set<String> providerAudio;
+
   /// Days of replay the provider keeps for a live channel; null without.
   final int? archiveDays;
 
@@ -249,6 +255,7 @@ class CatalogItem {
     originalName: originalName,
     hidden: hidden,
     providerEpgId: providerEpgId,
+    providerAudio: providerAudio,
     archiveDays: archiveDays,
   );
 
@@ -276,7 +283,8 @@ const itemSelect =
     COALESCE(ie.name, i.title) AS title, i.title AS provider_title,
     ie.name AS edited_name, COALESCE(ie.hidden, 0) AS hidden, i.raw_name,
     ie.external_id IS NOT NULL AS edited,
-    i.audio, i.subtitles, i.quality,
+    COALESCE(ie.audio, i.audio) AS audio, i.audio AS provider_audio,
+    i.subtitles, i.quality,
     COALESCE(ie.position, i.position) AS position, i.category_external_id,
     i.year, i.logo, i.container, i.url,
     COALESCE(ie.epg_id, i.epg_id) AS epg_id, i.epg_id AS provider_epg_id,
