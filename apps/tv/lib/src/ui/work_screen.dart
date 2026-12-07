@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../data/providers.dart';
 import '../data/watch.dart';
+import '../platform/android_apps.dart';
 import 'edit_actions.dart';
 import 'focus_tile.dart';
 import 'live_screen.dart';
@@ -305,8 +306,8 @@ class _Header extends StatelessWidget {
   final bool? inList;
   final VoidCallback? onList;
 
-  /// YouTube page of the trailer (TMDB), opened in the YouTube app or the
-  /// browser.
+  /// YouTube page of the trailer (TMDB), opened in SmartTube when there,
+  /// else in the YouTube app or the browser.
   final Uri? trailer;
   final List<TmdbCastMember> cast;
   final String? original;
@@ -409,16 +410,19 @@ class _Header extends StatelessWidget {
                 icon: const Icon(Icons.smart_display_outlined),
                 label: const Text('Bande-annonce'),
                 onPressed: () async {
-                  final opened = await launchUrl(
-                    url,
-                    mode: LaunchMode.externalApplication,
-                  ).catchError((Object _) => false);
+                  final opened =
+                      await openInSmartTube(url) ||
+                      await launchUrl(
+                        url,
+                        mode: LaunchMode.externalApplication,
+                      ).catchError((Object _) => false);
                   if (!opened && context.mounted) {
                     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
                       const SnackBar(
                         content: Text(
-                          'Impossible d’ouvrir la bande-annonce : ni YouTube '
-                          'ni navigateur sur cet appareil.',
+                          'Impossible d’ouvrir la bande-annonce : ni '
+                          'SmartTube, ni YouTube, ni navigateur sur cet '
+                          'appareil.',
                         ),
                       ),
                     );

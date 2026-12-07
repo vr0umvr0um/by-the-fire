@@ -851,6 +851,34 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.pump();
       expect(field.focusNode!.hasFocus, isFalse);
+      // Dictation is for the TV's remote.
+      expect(find.text('Dicter'), findsNothing);
+    });
+
+    testWidgets('on the TV, a title can be dictated', (tester) async {
+      final store = (await tester.runAsync(
+        () => _storeWithChannels(3, extra: movies),
+      ))!;
+      addTearDown(store.close);
+      const device = MethodChannel('app.bythefire.tv/device');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        device,
+        (call) async => call.method == 'recognizeSpeech' ? ' incep ' : null,
+      );
+      addTearDown(() => messenger.setMockMethodCallHandler(device, null));
+      await tester.pumpWidget(_app(store, FormFactor.tv));
+      await tester.pump();
+      await tester.tap(find.text('Recherche'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Dicter'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        'incep',
+      );
+      expect(find.text('Inception (2010)'), findsOneWidget);
     });
   });
 }
