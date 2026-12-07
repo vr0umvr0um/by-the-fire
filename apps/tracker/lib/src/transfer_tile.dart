@@ -59,13 +59,20 @@ String importSummary(TrackerImportReport r) {
       r.libraryAdded == 1
           ? '1 œuvre dans la bibliothèque'
           : '${r.libraryAdded} œuvres dans la bibliothèque',
+    if (r.ratingsAdded > 0)
+      r.ratingsAdded == 1 ? '1 note' : '${r.ratingsAdded} notes',
+    if (r.favoritesAdded > 0)
+      r.favoritesAdded == 1 ? '1 favori' : '${r.favoritesAdded} favoris',
   ];
   final skipped = r.skipped == 0
       ? ''
       : r.skipped == 1
       ? ' 1 élément sans identifiant TMDB laissé de côté.'
       : ' ${r.skipped} éléments sans identifiant TMDB laissés de côté.';
-  return 'Importé : ${parts.join(' et ')}.$skipped';
+  final added = parts.length == 1
+      ? parts.single
+      : '${parts.take(parts.length - 1).join(', ')} et ${parts.last}';
+  return 'Importé : $added.$skipped';
 }
 
 /// Import (an export of this app, or of Trakt) and export (JSON, CSV).

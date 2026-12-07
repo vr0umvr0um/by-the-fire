@@ -169,6 +169,33 @@ void main() {
       expect(m.merged['other'], SyncEntry(v(1), 10));
     });
 
+    test('elements of a newer version are kept for it, never deleted', () {
+      final store = CatalogStore.inMemory();
+      addTearDown(store.close);
+      const future = 'future:["x"]';
+      expect(store.syncInScope(future), isFalse);
+      expect(store.syncInScope('loved:["tv",1]'), isTrue);
+      var remote = {future: SyncEntry(v(1), 10)};
+      var base = <String, SyncEntry>{};
+      // Two synchronisations in a row, the base saved as the engine does.
+      for (final now in [20, 30]) {
+        final m = mergeSync(
+          local: store.syncElements().values,
+          base: base,
+          remote: remote,
+          now: now,
+          inScope: store.syncInScope,
+        );
+        expect(m.apply, isEmpty);
+        expect(m.merged[future], SyncEntry(v(1), 10));
+        remote = m.merged;
+        base = {
+          for (final e in m.merged.entries)
+            if (store.syncInScope(e.key)) e.key: e.value,
+        };
+      }
+    });
+
     test('a source removed elsewhere stays here; old deletions go', () {
       final m = mergeSync(
         local: {'source': v('tv')},

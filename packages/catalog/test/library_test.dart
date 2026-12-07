@@ -218,6 +218,41 @@ void main() {
     expect(seen.map((m) => (m.tmdbId, m.title, m.times)), [(603, 'Matrix', 2)]);
   });
 
+  test('favorites: added, listed by kind, shared, taken away', () {
+    store.setTrackerFavorite(
+      TmdbKind.tv,
+      1396,
+      title: 'Breaking Bad',
+      favorite: true,
+      at: DateTime(2026, 1, 1),
+    );
+    store.setTrackerFavorite(
+      TmdbKind.movie,
+      603,
+      title: 'Matrix',
+      favorite: true,
+    );
+    expect(store.isTrackerFavorite(TmdbKind.tv, 1396), isTrue);
+    expect(store.isTrackerFavorite(TmdbKind.movie, 1396), isFalse);
+    expect(
+      [for (final f in store.trackerFavorites()) f.title],
+      ['Matrix', 'Breaking Bad'],
+    );
+    expect(store.trackerFavorites(kind: TmdbKind.tv).single.tmdbId, 1396);
+
+    final other = CatalogStore.inMemory();
+    addTearDown(other.close);
+    final elements = store.syncElements().values;
+    expect(elements.keys, contains('loved:["tv",1396]'));
+    other.applySync(elements);
+    expect(other.trackerFavorites().length, 2);
+    other.applySync({'loved:["movie",603]': null});
+    expect(other.isTrackerFavorite(TmdbKind.movie, 603), isFalse);
+
+    store.setTrackerFavorite(TmdbKind.tv, 1396, title: '', favorite: false);
+    expect(store.isTrackerFavorite(TmdbKind.tv, 1396), isFalse);
+  });
+
   test('the library travels with the synchronisation', () {
     final other = CatalogStore.inMemory();
     addTearDown(other.close);
