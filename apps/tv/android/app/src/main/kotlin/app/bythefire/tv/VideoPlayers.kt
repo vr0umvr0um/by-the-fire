@@ -260,6 +260,10 @@ class VideoPlayers(private val activity: Activity, messenger: BinaryMessenger) :
                 )
                 .setHandleAudioBecomingNoisy(true)
                 .build()
+            // Subtitles only come on by themselves when forced.
+            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                .setIgnoredTextSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+                .build()
             player.addListener(this)
             player.addAnalyticsListener(this)
             player.setVideoFrameMetadataListener(frames)
