@@ -2,9 +2,8 @@ import 'package:flutter/widgets.dart';
 
 import 'colors.dart';
 
-/// The By The Fire flame: the same drawing in the apps and in their icons
-/// (Windows, Android, Android TV banner), generated from [FlamePainter] by
-/// `tool/make_icons_test.dart`.
+/// The By The Fire flame, at the heart of both apps' marks (TvLogo,
+/// TrackerLogo) and of the Android TV banner.
 class FlameLogo extends StatelessWidget {
   const FlameLogo({super.key, this.size = 36, this.background = false});
 
