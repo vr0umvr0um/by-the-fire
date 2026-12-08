@@ -150,6 +150,38 @@ void main() {
     expect(store.trackerStats(since: DateTime(2100)).isEmpty, isTrue);
   });
 
+  test('series finished in the year, streak, days of the week, hours', () {
+    store.cacheShow(_show(), language: 'fr');
+    store.putInLibrary(
+      LibraryEntry(
+        kind: TmdbKind.tv,
+        tmdbId: 1,
+        status: LibraryStatus.following,
+        title: 'Mini',
+        addedAt: DateTime(2025),
+      ),
+    );
+    // Monday 3, Tuesday 4, Wednesday 5 March 2025, then Saturday 8.
+    watch(WatchTarget.episode(1, 1, 1), DateTime(2025, 3, 3, 21));
+    watch(WatchTarget.episode(1, 1, 2), DateTime(2025, 3, 4, 21));
+    watch(WatchTarget.episode(1, 1, 3), DateTime(2025, 3, 5, 22));
+    store.logWatch(
+      const WatchTarget.movie(603),
+      device: 'TV',
+      at: DateTime(2025, 3, 8, 15),
+      title: 'Matrix',
+    );
+    final y = store.trackerStats(year: 2025);
+    expect(y.finishedSeries, ['Mini']);
+    expect(store.trackerStats(year: 2026).finishedSeries, isEmpty);
+    expect(y.longestStreak, 3);
+    expect(y.byWeekday[DateTime.monday - 1], 50);
+    expect(y.byWeekday[DateTime.saturday - 1], movieGuess);
+    expect(y.byWeekday[DateTime.sunday - 1], 0);
+    expect(y.byHour[21], 100);
+    expect(y.byHour[15], movieGuess);
+  });
+
   test('imported works get their poster from the facts', () {
     // As a WeTrakr import leaves them: no poster.
     store.putInLibrary(
