@@ -487,8 +487,9 @@ class _Series extends ConsumerWidget {
       ...?show?.seasons.where((s) => !s.isSpecials),
       ...?show?.seasons.where((s) => s.isSpecials),
     ];
-    return _Columns(
-      left: [
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 32),
+      children: [
         _Header(
           kind: TmdbKind.tv,
           id: id,
@@ -591,8 +592,6 @@ class _Series extends ConsumerWidget {
           ),
         ),
         _RatingTile(kind: TmdbKind.tv, id: id),
-      ],
-      right: [
         if (show == null)
           Padding(
             padding: const EdgeInsets.all(16),
@@ -625,36 +624,6 @@ class _Series extends ConsumerWidget {
                 seasons.first.number,
           ),
         _Related(kind: TmdbKind.tv, id: id),
-      ],
-    );
-  }
-}
-
-/// One list on a phone; side by side on a wide window, the sheet on the
-/// left and what follows (seasons, saga, similar) on the right.
-class _Columns extends StatelessWidget {
-  const _Columns({required this.left, required this.right});
-
-  final List<Widget> left;
-  final List<Widget> right;
-
-  @override
-  Widget build(BuildContext context) {
-    const padding = EdgeInsets.only(bottom: 32);
-    if (MediaQuery.sizeOf(context).width < 900) {
-      return ListView(padding: padding, children: [...left, ...right]);
-    }
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          flex: 2,
-          child: ListView(padding: padding, children: left),
-        ),
-        Expanded(
-          flex: 3,
-          child: ListView(padding: padding.copyWith(top: 16), children: right),
-        ),
       ],
     );
   }
@@ -1027,8 +996,9 @@ class _Movie extends ConsumerWidget {
     final watched = store.watchState(target(id)) ?? false;
     final days = store.watchedDays(target(id));
     final title = movie?.title ?? entry?.title ?? '';
-    return _Columns(
-      left: [
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 32),
+      children: [
         _Header(
           kind: TmdbKind.movie,
           id: id,
@@ -1106,8 +1076,6 @@ class _Movie extends ConsumerWidget {
           ),
         ),
         _RatingTile(kind: TmdbKind.movie, id: id),
-      ],
-      right: [
         _Saga(id),
         _Related(kind: TmdbKind.movie, id: id),
       ],
