@@ -499,11 +499,22 @@ class _UpNextScreenState extends ConsumerState<UpNextScreen> {
     });
   }
 
-  void _mark(UpNext item, List<ShowEpisode> episodes, {DateTime? at}) {
+  /// Marks [episodes] watched [at] a day already chosen, else on the day
+  /// asked.
+  Future<void> _mark(
+    UpNext item,
+    List<ShowEpisode> episodes, {
+    DateTime? at,
+  }) async {
     final show = item.show;
     if (show == null || episodes.isEmpty) return;
-    final tracker = ref.read(trackerProvider)
-      ..markEpisodes(show, episodes, at: at);
+    final tracker = ref.read(trackerProvider);
+    if (at != null) {
+      tracker.markEpisodes(show, episodes, at: at);
+    } else if (!await markEpisodesAsked(context, ref, show, episodes) ||
+        !mounted) {
+      return;
+    }
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -1337,14 +1348,20 @@ class _Swipe extends ConsumerWidget {
   }
 }
 
-/// Marks the next episode of [item] watched, with « Annuler ».
-void markNextWatched(BuildContext context, WidgetRef ref, UpNext item) {
+/// Marks the next episode of [item] watched, on the day asked, with
+/// « Annuler ».
+Future<void> markNextWatched(
+  BuildContext context,
+  WidgetRef ref,
+  UpNext item,
+) async {
   final show = item.show;
   final next = item.progress?.next;
   if (show == null || next == null) return;
-  // Kept: the tile moves on to the next episode (and away) at once.
-  final tracker = ref.read(trackerProvider)..markEpisodes(show, [next]);
-  ScaffoldMessenger.of(context)
+  final messenger = ScaffoldMessenger.of(context);
+  if (!await markEpisodesAsked(context, ref, show, [next])) return;
+  final tracker = ref.read(trackerProvider);
+  messenger
     ..hideCurrentSnackBar()
     ..showSnackBar(
       SnackBar(

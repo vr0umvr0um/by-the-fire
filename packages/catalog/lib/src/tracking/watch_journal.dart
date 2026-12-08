@@ -127,10 +127,25 @@ extension WatchJournal on CatalogStore {
       device: device,
       watched: watched,
       title: title,
-      at: at,
+      at: watched && at != null ? watchedAt(target, at) : at,
     );
     mergeWatchEvents([event]);
     return event;
+  }
+
+  /// [at], unless [target] was marked not watched later: then just after
+  /// that. The last event says the state, so watched on an older day after
+  /// being taken back would otherwise not count.
+  DateTime watchedAt(WatchTarget target, DateTime at) {
+    final last =
+        db.select(
+              'SELECT MAX(at) AS at FROM watch_events '
+              'WHERE target = ? AND watched = 0',
+              [target.key],
+            ).first['at']
+            as int?;
+    if (last == null || at.millisecondsSinceEpoch > last) return at;
+    return DateTime.fromMillisecondsSinceEpoch(last + 1000);
   }
 
   /// Adds events read elsewhere (another device); those already known are
@@ -190,6 +205,16 @@ extension WatchJournal on CatalogStore {
           as int;
 
   /// When [target] was last marked watched, if it was.
+  /// Every time [target] was marked watched, the most recent first.
+  List<DateTime> watchedDays(WatchTarget target) => [
+    for (final r in db.select(
+      'SELECT at FROM watch_events WHERE target = ? AND watched = 1 '
+      'ORDER BY at DESC',
+      [target.key],
+    ))
+      DateTime.fromMillisecondsSinceEpoch(r['at'] as int),
+  ];
+
   DateTime? lastWatched(WatchTarget target) {
     final rows = db.select(
       'SELECT MAX(at) AS at FROM watch_events '

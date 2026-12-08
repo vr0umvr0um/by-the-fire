@@ -270,24 +270,33 @@ extension TrackerLibrary on CatalogStore {
     );
   }
 
-  /// Marks [episodes] of [show] watched (or not) in the journal, in one go.
+  /// Marks [episodes] of [show] watched (or not) in the journal, in one go:
+  /// now, [at], or with [onRelease] each on its air day (at noon, so the
+  /// day is the same in every time zone).
   void markEpisodes(
     TmdbShow show,
     Iterable<ShowEpisode> episodes, {
     required String device,
     bool watched = true,
     DateTime? at,
+    bool onRelease = false,
   }) {
-    final when = at ?? DateTime.now();
+    final now = DateTime.now();
+    DateTime when(ShowEpisode e) => switch ((onRelease, e.airDate, at)) {
+      (true, final d?, _) => DateTime(d.year, d.month, d.day, 12),
+      (_, _, final a?) => a,
+      _ => now,
+    };
     mergeWatchEvents([
       for (final e in episodes)
-        newWatchEvent(
-          WatchTarget.episode(show.id, e.season, e.number),
-          device: device,
-          watched: watched,
-          title: '${show.title} · ${e.code}',
-          at: when,
-        ),
+        if (WatchTarget.episode(show.id, e.season, e.number) case final t)
+          newWatchEvent(
+            t,
+            device: device,
+            watched: watched,
+            title: '${show.title} · ${e.code}',
+            at: watched ? watchedAt(t, when(e)) : when(e),
+          ),
     ]);
   }
 
