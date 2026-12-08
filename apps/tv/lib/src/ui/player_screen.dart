@@ -680,6 +680,83 @@ class _InfoOverlay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final item = this.item;
+    // A phone held upright: the buttons go under the channel.
+    final narrow = MediaQuery.sizeOf(context).width < 600;
+    final info = <Widget>[
+      ChannelLogo(url: item?.logo, size: 64),
+      const SizedBox(width: 20),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '$number / $total',
+              style: const TextStyle(
+                color: BtfColors.rose,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            Text(
+              item?.title ?? '',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
+            if (item != null) ...[
+              const SizedBox(height: 4),
+              Wrap(children: [...itemTags(item)]),
+              _NowNext(item: item),
+            ],
+            if (remoteHint)
+              const Text(
+                '← → : boutons · Retour : quitter les boutons',
+                style: TextStyle(color: BtfColors.blush, fontSize: 12),
+              ),
+          ],
+        ),
+      ),
+    ];
+    final buttons = <Widget>[
+      if (showButtons) ...[
+        IconButton(
+          icon: const Icon(Icons.keyboard_arrow_up),
+          onPressed: onPrevious,
+        ),
+        IconButton(
+          icon: const Icon(Icons.keyboard_arrow_down),
+          onPressed: onNext,
+        ),
+      ],
+      if (onBack != null)
+        IconButton(
+          tooltip: 'Chaîne précédente (0 ou R)',
+          icon: const Icon(Icons.history),
+          onPressed: onBack,
+        ),
+      IconButton(
+        focusNode: barFocus,
+        tooltip: favorite
+            ? 'Retirer des favoris (touche rouge ou S)'
+            : 'Ajouter aux favoris (touche rouge ou S)',
+        icon: Icon(
+          favorite ? Icons.star : Icons.star_border,
+          color: favorite ? BtfColors.rose : null,
+        ),
+        onPressed: onFavorite,
+      ),
+      IconButton(
+        tooltip: 'Pistes audio et sous-titres',
+        icon: const Icon(Icons.subtitles_outlined),
+        onPressed: onTracks,
+      ),
+      if (onFullscreen != null)
+        IconButton(
+          tooltip: fullscreen ? 'Quitter le plein écran' : 'Plein écran',
+          icon: Icon(fullscreen ? Icons.fullscreen_exit : Icons.fullscreen),
+          onPressed: onFullscreen,
+        ),
+    ];
     return Column(
       children: [
         if (showButtons)
@@ -695,7 +772,9 @@ class _InfoOverlay extends StatelessWidget {
         const Spacer(),
         Container(
           width: double.infinity,
-          padding: const EdgeInsets.fromLTRB(32, 48, 32, 28),
+          padding: narrow
+              ? const EdgeInsets.fromLTRB(16, 32, 16, 16)
+              : const EdgeInsets.fromLTRB(32, 48, 32, 28),
           decoration: const BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topCenter,
@@ -705,88 +784,15 @@ class _InfoOverlay extends StatelessWidget {
           ),
           child: SafeArea(
             top: false,
-            child: Row(
-              children: [
-                ChannelLogo(url: item?.logo, size: 64),
-                const SizedBox(width: 20),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
+            child: narrow
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      Text(
-                        '$number / $total',
-                        style: const TextStyle(
-                          color: BtfColors.rose,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      Text(
-                        item?.title ?? '',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.headlineSmall,
-                      ),
-                      if (item != null) ...[
-                        const SizedBox(height: 4),
-                        Row(children: [...itemTags(item)]),
-                        _NowNext(item: item),
-                      ],
-                      if (remoteHint)
-                        const Text(
-                          '← → : boutons · Retour : quitter les boutons',
-                          style: TextStyle(
-                            color: BtfColors.blush,
-                            fontSize: 12,
-                          ),
-                        ),
+                      Row(children: info),
+                      Row(mainAxisSize: MainAxisSize.min, children: buttons),
                     ],
-                  ),
-                ),
-                if (showButtons) ...[
-                  IconButton(
-                    icon: const Icon(Icons.keyboard_arrow_up),
-                    onPressed: onPrevious,
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.keyboard_arrow_down),
-                    onPressed: onNext,
-                  ),
-                ],
-                if (onBack != null)
-                  IconButton(
-                    tooltip: 'Chaîne précédente (0 ou R)',
-                    icon: const Icon(Icons.history),
-                    onPressed: onBack,
-                  ),
-                IconButton(
-                  focusNode: barFocus,
-                  tooltip: favorite
-                      ? 'Retirer des favoris (touche rouge ou S)'
-                      : 'Ajouter aux favoris (touche rouge ou S)',
-                  icon: Icon(
-                    favorite ? Icons.star : Icons.star_border,
-                    color: favorite ? BtfColors.rose : null,
-                  ),
-                  onPressed: onFavorite,
-                ),
-                IconButton(
-                  tooltip: 'Pistes audio et sous-titres',
-                  icon: const Icon(Icons.subtitles_outlined),
-                  onPressed: onTracks,
-                ),
-                if (onFullscreen != null)
-                  IconButton(
-                    tooltip: fullscreen
-                        ? 'Quitter le plein écran'
-                        : 'Plein écran',
-                    icon: Icon(
-                      fullscreen ? Icons.fullscreen_exit : Icons.fullscreen,
-                    ),
-                    onPressed: onFullscreen,
-                  ),
-              ],
-            ),
+                  )
+                : Row(children: [...info, ...buttons]),
           ),
         ),
       ],

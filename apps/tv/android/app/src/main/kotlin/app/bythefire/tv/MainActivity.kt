@@ -51,12 +51,30 @@ class MainActivity : FlutterActivity() {
         super.onDestroy()
     }
 
+    /**
+     * Android 12 and later: the system shrinks the player by itself on the
+     * Home gesture, told beforehand. Leaving by the Home gesture goes
+     * through the recent apps, too late for [onUserLeaveHint].
+     */
+    private fun updatePip() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !canPip()) return
+        val params = PictureInPictureParams.Builder().setAutoEnterEnabled(pipAspect != null)
+        pipAspect?.let { params.setAspectRatio(it).setSeamlessResizeEnabled(true) }
+        try {
+            setPictureInPictureParams(params.build())
+        } catch (_: IllegalStateException) {
+            // Picture in picture turned off for the app in the system settings.
+        }
+    }
+
+    private fun canPip() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+        packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+
+    /** Android 8 to 11: Home shrinks the player from here. */
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         val aspect = pipAspect ?: return
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
-            !packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
-        ) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S || !canPip()) return
         try {
             enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(aspect).build())
         } catch (_: IllegalStateException) {
@@ -93,6 +111,7 @@ class MainActivity : FlutterActivity() {
                     }
                     "setPip" -> {
                         pipAspect = pipAspect(call.argument<Int>("width"), call.argument<Int>("height"))
+                        updatePip()
                         result.success(null)
                     }
                     "openInSmartTube" -> result.success(openInSmartTube(call.argument<String>("url")!!))
