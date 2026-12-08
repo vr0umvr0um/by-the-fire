@@ -76,6 +76,7 @@ class _Header extends ConsumerWidget {
     this.poster,
     this.overview,
     this.extra,
+    this.more = const [],
   });
 
   final TmdbKind kind;
@@ -87,15 +88,24 @@ class _Header extends ConsumerWidget {
   final String? overview;
   final String? extra;
 
+  /// Facts added after TMDB's (seasons, episodes, time left).
+  final List<String> more;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final text = Theme.of(context).textTheme;
     final sheet = ref.watch(sheetProvider((kind, id))).value;
     final facts = [
+      if (kind == TmdbKind.movie)
+        if (sheet?.released case final d?) 'Sortie le ${formatDay(d)}',
       ...?sheet?.genres.take(3),
       if (sheet?.runtime case final m?)
         kind == TmdbKind.tv ? '$m min par épisode' : _runtime(m),
+      ...?sheet?.networks.take(2),
+      ...more,
+      if (sheet?.certification case final c? when c.isNotEmpty) _age(c),
     ].join(' · ');
+    const blush = TextStyle(color: BtfColors.blush);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -107,8 +117,42 @@ class _Header extends ConsumerWidget {
               _titleRow(text),
               if (facts.isNotEmpty) ...[
                 const SizedBox(height: 8),
-                Text(facts, style: const TextStyle(color: BtfColors.blush)),
+                Text(facts, style: blush),
               ],
+              if (sheet?.voteAverage case final avg?) ...[
+                const SizedBox(height: 4),
+                Text(
+                  'TMDB ★ ${avg.toStringAsFixed(1).replaceAll('.', ',')}'
+                  ' · ${_thousands(sheet!.voteCount!)} votes',
+                  style: blush,
+                ),
+              ],
+              if (sheet != null && sheet.makers.isNotEmpty)
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      kind == TmdbKind.movie ? 'Réalisation :' : 'Création :',
+                      style: blush,
+                    ),
+                    for (final m in sheet.makers.take(3))
+                      TextButton(
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                        ),
+                        onPressed: m.id == null
+                            ? null
+                            : () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) =>
+                                      PersonScreen(id: m.id!, name: m.name),
+                                ),
+                              ),
+                        child: Text(m.name),
+                      ),
+                  ],
+                ),
               if (overview != null) ...[
                 const SizedBox(height: 12),
                 Text(overview!),
@@ -462,6 +506,19 @@ class _Series extends ConsumerWidget {
               ? 'Terminée'
               : '${progress.watched}/${progress.total} épisodes vus'
                     '${show!.ended ? ' · série finie' : ''}',
+          more: [
+            if (show != null) ...[
+              switch (show.seasons.where((s) => !s.isSpecials).length) {
+                1 => '1 saison',
+                final n => '$n saisons',
+              },
+              '${show.episodes.length} épisodes',
+            ],
+            if (progress != null &&
+                progress.minutesToWatch > 0 &&
+                round == null)
+              'reste ${_runtime(progress.minutesToWatch)}',
+          ],
         ),
         PlaylistBar(
           kind: TmdbKind.tv,
@@ -1019,6 +1076,7 @@ class _Movie extends ConsumerWidget {
           ),
         ),
         _RatingTile(kind: TmdbKind.movie, id: id),
+        _Saga(id),
         _Related(kind: TmdbKind.movie, id: id),
       ],
     );
@@ -1031,10 +1089,46 @@ String _seenOn(List<DateTime> days) =>
     'Vu ${days.take(3).map((d) => 'le ${formatDay(d)}').join(', ')}'
     '${days.length > 3 ? ' · ${days.length} fois' : ''}';
 
+/// « 15 000 », a narrow space between thousands.
+String _thousands(int n) =>
+    '$n'.replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => '\u202f');
+
+/// « 12+ » for a French rating, « Tous publics » for U, else as it is.
+String _age(String rating) => switch (rating) {
+  'U' => 'Tous publics',
+  _ when int.tryParse(rating) != null => '$rating+',
+  _ => rating,
+};
+
 /// « 2 h 28 » or « 95 min ».
 String _runtime(int minutes) => minutes < 60
     ? '$minutes min'
     : '${minutes ~/ 60} h ${(minutes % 60).toString().padLeft(2, '0')}';
+
+/// The other films of the movie's saga, in order; a check on those seen.
+class _Saga extends ConsumerWidget {
+  const _Saga(this.id);
+
+  final int id;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final saga = ref
+        .watch(sheetProvider((TmdbKind.movie, id)))
+        .value
+        ?.collection;
+    if (saga == null) return const SizedBox.shrink();
+    final parts = ref.watch(collectionProvider(saga.id)).value ?? const [];
+    return WorkRow(
+      title: saga.name,
+      kind: TmdbKind.movie,
+      works: [
+        for (final p in parts)
+          if (p.id != id) p,
+      ],
+    );
+  }
+}
 
 /// « Recommandés » and « Titres similaires », from TMDB: what to watch
 /// after this one.

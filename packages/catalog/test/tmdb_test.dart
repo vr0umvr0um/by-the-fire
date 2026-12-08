@@ -226,6 +226,7 @@ void main() {
       ],
     );
     expect(sheet.credits.first.kind, TmdbKind.tv);
+    expect([for (final c in sheet.credits) c.crew], [false, false, true]);
   });
 
   test('the sheet of a work: backdrop, cast and the best trailer', () {
@@ -273,6 +274,67 @@ void main() {
       }).trailer,
       isNull,
     );
+  });
+
+  test('the sheet: TMDB rating, release, makers, channel, saga, age', () {
+    final movie = TmdbSheet.fromJson(TmdbKind.movie, {
+      'vote_average': 8.43,
+      'vote_count': 1200,
+      'release_date': '2021-09-15',
+      'belongs_to_collection': {'id': 726871, 'name': 'Dune - Saga'},
+      'credits': {
+        'crew': [
+          {'id': 137427, 'name': 'Denis Villeneuve', 'job': 'Director'},
+          {'id': 1, 'name': 'Quelqu’un', 'job': 'Producer'},
+        ],
+      },
+      'release_dates': {
+        'results': [
+          {
+            'iso_3166_1': 'US',
+            'release_dates': [
+              {'certification': 'PG-13'},
+            ],
+          },
+          {
+            'iso_3166_1': 'FR',
+            'release_dates': [
+              {'certification': ''},
+              {'certification': '12'},
+            ],
+          },
+        ],
+      },
+    });
+    expect(movie.voteAverage, 8.43);
+    expect(movie.voteCount, 1200);
+    expect(movie.released, DateTime(2021, 9, 15));
+    expect(movie.makers.single.name, 'Denis Villeneuve');
+    expect(movie.makers.single.id, 137427);
+    expect(movie.collection, (id: 726871, name: 'Dune - Saga'));
+    expect(movie.certification, '12');
+    expect(movie.networks, isEmpty);
+
+    final show = TmdbSheet.fromJson(TmdbKind.tv, {
+      'first_air_date': '2021-04-29',
+      'created_by': [
+        {'id': 5, 'name': 'Alice Chegaray-Breugnot'},
+      ],
+      'networks': [
+        {'name': 'TF1'},
+      ],
+      'content_ratings': {
+        'results': [
+          {'iso_3166_1': 'US', 'rating': 'TV-14'},
+        ],
+      },
+    });
+    expect(show.released, DateTime(2021, 4, 29));
+    expect(show.makers.single.name, 'Alice Chegaray-Breugnot');
+    expect(show.networks, ['TF1']);
+    // No French rating: the American one.
+    expect(show.certification, 'TV-14');
+    expect(show.voteCount, isNull);
   });
 
   late FakeTmdb tmdb;

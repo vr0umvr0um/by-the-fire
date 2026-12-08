@@ -10,7 +10,9 @@ import 'package:btf_tracker/src/settings_screen.dart';
 import 'package:btf_tracker/src/stats_screen.dart';
 import 'package:btf_tracker/src/transfer_tile.dart';
 import 'package:btf_tracker/src/up_next_screen.dart';
+import 'package:btf_tracker/src/data.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -116,10 +118,15 @@ void main() {
   });
   tearDown(() => store.close());
 
-  Future<void> start(WidgetTester tester, {bool settle = true}) async {
+  Future<void> start(
+    WidgetTester tester, {
+    bool settle = true,
+    List<Override> overrides = const [],
+  }) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          ...overrides,
           catalogStoreProvider.overrideWithValue(store),
           appSecretsProvider.overrideWithValue(_Secrets()),
           preferredLanguagesProvider.overrideWithValue(['fr']),
@@ -381,6 +388,33 @@ void main() {
     expect(find.byTooltip('Marquer S02E02 vu'), findsNothing);
   });
 
+  testWidgets('the sheet: TMDB rating, creator, channel, seasons, age', (
+    tester,
+  ) async {
+    follow();
+    await start(
+      tester,
+      overrides: [
+        sheetProvider((TmdbKind.tv, 1396)).overrideWith(
+          (ref) async => const TmdbSheet(
+            voteAverage: 8.91,
+            voteCount: 15000,
+            makers: [TmdbCastMember(id: 66633, name: 'Vince Gilligan')],
+            networks: ['AMC'],
+            certification: '16',
+          ),
+        ),
+      ],
+    );
+    await tester.tap(find.text('Breaking Bad'));
+    await tester.pumpAndSettle();
+    expect(find.text('TMDB ★ 8,9 · 15\u202f000 votes'), findsOneWidget);
+    expect(find.text('Création :'), findsOneWidget);
+    expect(find.text('Vince Gilligan'), findsOneWidget);
+    expect(find.textContaining('AMC · 2 saisons · 5 épisodes'), findsOneWidget);
+    expect(find.textContaining('16+'), findsOneWidget);
+  });
+
   testWidgets('the series screen marks a season and « tout jusqu’ici »', (
     tester,
   ) async {
@@ -634,6 +668,54 @@ void main() {
     await tester.tap(find.text('Notifications de sortie'));
     await tester.pumpAndSettle();
     expect(store.setting(notifySetting), isNull);
+  });
+
+  test('people followed: their next films on the release day', () {
+    final now = DateTime(2026, 12, 8, 10);
+    String day(int d) => '2026-12-${d.toString().padLeft(2, '0')}';
+    final villeneuve = TmdbPersonSheet.fromJson({
+      'id': 1,
+      'name': 'Denis Villeneuve',
+      'combined_credits': {
+        'crew': [
+          for (final (id, title, date) in [
+            (10, 'Dune 3', day(18)),
+            (11, 'Déjà sorti', day(1)),
+            (12, 'Trop loin', '2027-06-01'),
+            (13, 'Sans date', null),
+          ])
+            {
+              'media_type': 'movie',
+              'id': id,
+              'title': title,
+              'release_date': ?date,
+              'job': 'Director',
+            },
+        ],
+      },
+    });
+    final zendaya = TmdbPersonSheet.fromJson({
+      'id': 2,
+      'name': 'Zendaya',
+      'combined_credits': {
+        'cast': [
+          {
+            'media_type': 'movie',
+            'id': 10,
+            'title': 'Dune 3',
+            'release_date': day(18),
+            'character': 'Chani',
+          },
+        ],
+      },
+    });
+    final planned = plannedReleases([villeneuve, zendaya], now);
+    final n = planned.single;
+    expect(n.at, DateTime(2026, 12, 18, notifyHour));
+    expect(n.title, 'Dune 3');
+    expect(n.body, 'Nouveau film de Denis Villeneuve, aujourd’hui');
+    expect(n.id, isNot(notificationId(10, 0, 0)));
+    expect(n.id, inInclusiveRange(0, 0x7fffffff));
   });
 
   test('reminders: at 9 h on the air day, ahead, not watched', () {
