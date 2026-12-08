@@ -44,6 +44,10 @@ class FlutterWindow : public Win32Window {
   // Shows the hover of the player again under a still mouse.
   void NudgeMouse();
 
+  // While a player is open: the media keys come here even when another
+  // window has the focus, and go on to Dart ("mediaKey").
+  void SetMediaKeys(bool on);
+
   // The project to run.
   flutter::DartProject project_;
 
@@ -56,6 +60,7 @@ class FlutterWindow : public Win32Window {
   bool fullscreen_ = false;
   WINDOWPLACEMENT placement_before_fullscreen_{};
   bool pip_ = false;
+  bool media_keys_ = false;
   WINDOWPLACEMENT placement_before_pip_{};
 };
 
