@@ -1,5 +1,7 @@
 import 'dart:math';
 
+import 'package:sqlite3/sqlite3.dart' show Row;
+
 import '../store/catalog_store.dart';
 
 /// What was watched, by its TMDB identity: a movie, or an episode of a
@@ -250,11 +252,43 @@ extension WatchJournal on CatalogStore {
   }
 
   /// The journal, most recent first.
-  List<WatchEvent> watchHistory({int limit = 200, int offset = 0}) => [
-    for (final r in db.select(
-      'SELECT * FROM watch_events ORDER BY at DESC, id DESC LIMIT ? OFFSET ?',
+  List<WatchEvent> watchHistory({int limit = 200, int offset = 0}) => _events(
+    db.select(
+      'SELECT * FROM watch_events ORDER BY at DESC, id DESC '
+      'LIMIT ? OFFSET ?',
       [limit, offset],
-    ))
+    ),
+  );
+
+  /// Every time [target] was marked watched, the most recent first.
+  List<WatchEvent> watches(WatchTarget target) => _events(
+    db.select(
+      'SELECT * FROM watch_events WHERE target = ? AND watched = 1 '
+      'ORDER BY at DESC, id DESC',
+      [target.key],
+    ),
+  );
+
+  /// Another day for a watch. The synchronisation passes it on.
+  void moveWatch(String id, DateTime at) {
+    final rows = db.select('SELECT target FROM watch_events WHERE id = ?', [
+      id,
+    ]);
+    if (rows.isEmpty) return;
+    final target = WatchTarget.parse(rows.first['target'] as String);
+    if (target == null) return;
+    db.execute('UPDATE watch_events SET at = ? WHERE id = ?', [
+      watchedAt(target, at).millisecondsSinceEpoch,
+      id,
+    ]);
+  }
+
+  /// Forgets a watch, here and, through the synchronisation, everywhere.
+  void deleteWatch(String id) =>
+      db.execute('DELETE FROM watch_events WHERE id = ?', [id]);
+
+  List<WatchEvent> _events(Iterable<Row> rows) => [
+    for (final r in rows)
       if (WatchTarget.parse(r['target'] as String) case final t?)
         WatchEvent(
           id: r['id'] as String,

@@ -1059,6 +1059,15 @@ class _Movie extends ConsumerWidget {
                   onPressed: () => tracker.markMovie(id, title, watched: false),
                   child: const Text('Pas vu finalement'),
                 ),
+              if (days.isNotEmpty)
+                TextButton.icon(
+                  icon: const Icon(Icons.edit_calendar_outlined),
+                  label: const Text('Dates'),
+                  onPressed: () => showModalBottomSheet<void>(
+                    context: context,
+                    builder: (_) => _WatchDates(target(id)),
+                  ),
+                ),
               ChoiceChip(
                 label: const Text('Abandonné'),
                 selected: entry?.status == LibraryStatus.stopped,
@@ -1085,6 +1094,60 @@ class _Movie extends ConsumerWidget {
 
 /// « Vu le 8 décembre, le 12 mars 2024 », the three latest; « · 5 fois »
 /// beyond.
+/// The days a film was seen on: each one changed or deleted.
+class _WatchDates extends ConsumerWidget {
+  const _WatchDates(this.target);
+
+  final WatchTarget target;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(userDataRevisionProvider);
+    final tracker = ref.read(trackerProvider);
+    final watches = ref.read(catalogStoreProvider).watches(target);
+    return SafeArea(
+      child: ListView(
+        shrinkWrap: true,
+        children: [
+          const ListTile(title: Text('Vu le')),
+          for (final w in watches)
+            ListTile(
+              title: Text(formatDay(w.at)),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    icon: const Icon(Icons.edit_calendar_outlined),
+                    tooltip: 'Changer le ${formatDay(w.at)}',
+                    onPressed: () async {
+                      final day = await showDatePicker(
+                        context: context,
+                        helpText: 'Vu le',
+                        initialDate: w.at,
+                        firstDate: DateTime(1900),
+                        lastDate: DateTime.now(),
+                      );
+                      if (day == null) return;
+                      tracker.moveWatch(
+                        w.id,
+                        DateTime(day.year, day.month, day.day, 12),
+                      );
+                    },
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.delete_outline),
+                    tooltip: 'Supprimer le ${formatDay(w.at)}',
+                    onPressed: () => tracker.deleteWatch(w.id),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 String _seenOn(List<DateTime> days) =>
     'Vu ${days.take(3).map((d) => 'le ${formatDay(d)}').join(', ')}'
     '${days.length > 3 ? ' · ${days.length} fois' : ''}';

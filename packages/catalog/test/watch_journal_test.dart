@@ -14,6 +14,27 @@ void main() {
     expect(WatchTarget.parse('nope'), isNull);
   });
 
+  test('a watch is moved or deleted; the last one gone, not watched', () {
+    const movie = WatchTarget.movie(603);
+    final once = store.logWatch(
+      movie,
+      device: 'TV',
+      title: 'Matrix',
+      at: DateTime(2026, 5, 1, 12),
+    );
+    final twice = store.logWatch(movie, device: 'TV', at: DateTime(2026, 6, 1));
+    expect(store.watches(movie).map((e) => e.id), [twice.id, once.id]);
+    store.moveWatch(twice.id, DateTime(2026, 4, 1, 12));
+    expect(store.watches(movie).map((e) => e.at), [
+      DateTime(2026, 5, 1, 12),
+      DateTime(2026, 4, 1, 12),
+    ]);
+    store.deleteWatch(once.id);
+    store.deleteWatch(twice.id);
+    expect(store.watches(movie), isEmpty);
+    expect(store.watchState(movie), isNull);
+  });
+
   test('watched, taken back, watched again', () {
     const movie = WatchTarget.movie(603);
     expect(store.watchState(movie), isNull);
