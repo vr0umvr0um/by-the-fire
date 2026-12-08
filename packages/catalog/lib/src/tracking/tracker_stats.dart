@@ -45,6 +45,9 @@ class TrackerStats {
   /// Series with the most episodes watched (title, episodes).
   final List<(String, int)> topSeries = [];
 
+  /// The actors of the most works watched, two at least.
+  final List<({int id, String name, String? photo, int works})> topActors = [];
+
   /// Films seen, the best rated first, then the first seen (title, my
   /// rating or null).
   final List<(String, int?)> films = [];
@@ -86,16 +89,26 @@ extension TrackerStatistics on CatalogStore {
   /// What TMDB said of a work, kept; null when never asked.
   TmdbFacts? cachedFacts(TmdbKind kind, int id) {
     final rows = db.select(
-      'SELECT runtime, genres, poster FROM tmdb_facts '
+      'SELECT runtime, genres, poster, actors FROM tmdb_facts '
       'WHERE kind = ? AND tmdb_id = ?',
       [kind.name, id],
     );
     if (rows.isEmpty) return null;
+    final actors = rows.first['actors'] as String?;
     return TmdbFacts(
       runtime: rows.first['runtime'] as int?,
       genres: (jsonDecode(rows.first['genres'] as String) as List)
           .cast<String>(),
       poster: rows.first['poster'] as String?,
+      cast: [
+        if (actors != null)
+          for (final a in (jsonDecode(actors) as List).cast<Map>())
+            TmdbCastMember(
+              id: a['id'] as int?,
+              name: a['name'] as String,
+              photo: a['photo'] as String?,
+            ),
+      ],
     );
   }
 
@@ -104,13 +117,17 @@ extension TrackerStatistics on CatalogStore {
   void cacheFacts(TmdbKind kind, int id, TmdbFacts facts, {DateTime? at}) {
     db.execute(
       'INSERT OR REPLACE INTO tmdb_facts (kind, tmdb_id, runtime, genres, '
-      'poster, fetched_at) VALUES (?, ?, ?, ?, ?, ?)',
+      'poster, actors, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
       [
         kind.name,
         id,
         facts.runtime,
         jsonEncode(facts.genres),
         facts.poster,
+        jsonEncode([
+          for (final a in facts.cast)
+            {'id': a.id, 'name': a.name, 'photo': a.photo},
+        ]),
         (at ?? DateTime.now()).millisecondsSinceEpoch,
       ],
     );
@@ -139,7 +156,9 @@ extension TrackerStatistics on CatalogStore {
   /// The works watched or in the library that TMDB was never asked about.
   List<(TmdbKind, int)> missingFacts() {
     final known = {
-      for (final r in db.select('SELECT kind, tmdb_id FROM tmdb_facts'))
+      for (final r in db.select(
+        'SELECT kind, tmdb_id FROM tmdb_facts WHERE actors IS NOT NULL',
+      ))
         (TmdbKind.values.byName(r['kind'] as String), r['tmdb_id'] as int),
     };
     final out = <(TmdbKind, int)>{};
@@ -294,6 +313,25 @@ extension TrackerStatistics on CatalogStore {
         stats.finishedSeries.add(e.title);
       }
     }
+    final actors = <int, ({String name, String? photo, int works})>{};
+    for (final f in facts.values) {
+      for (final a in f?.cast ?? const <TmdbCastMember>[]) {
+        if (a.id case final id?) {
+          final had = actors[id];
+          actors[id] = (
+            name: a.name,
+            photo: had?.photo ?? a.photo,
+            works: (had?.works ?? 0) + 1,
+          );
+        }
+      }
+    }
+    final byWorks = actors.entries.where((e) => e.value.works >= 2).toList()
+      ..sort((a, b) => b.value.works.compareTo(a.value.works));
+    stats.topActors.addAll([
+      for (final MapEntry(key: id, :value) in byWorks.take(10))
+        (id: id, name: value.name, photo: value.photo, works: value.works),
+    ]);
     final top = episodesByShow.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
     for (final e in top.take(5)) {

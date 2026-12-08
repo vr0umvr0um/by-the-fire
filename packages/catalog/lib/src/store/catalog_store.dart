@@ -25,7 +25,7 @@ class CatalogStore {
   /// categories come first until the user orders the list by hand.
   List<String> preferredLanguages = const [];
 
-  static const schemaVersion = 20;
+  static const schemaVersion = 21;
 
   static const _busyTimeoutMs = 10000;
 
@@ -88,6 +88,7 @@ class CatalogStore {
       if (version < 17) _createV17();
       if (version < 19) _createV19();
       if (version < 20) _createV20();
+      if (version < 21) _createV21();
       db.execute('PRAGMA user_version = $schemaVersion');
       db.execute('COMMIT');
     } catch (_) {
@@ -395,6 +396,14 @@ class CatalogStore {
         PRIMARY KEY (source_uid, kind, tmdb_id)
       );
     ''');
+  }
+
+  /// The first actors of a work, read with its facts (« Acteurs les plus
+  /// vus »). Null: kept before, read again once; the rest stays meanwhile.
+  void _createV21() {
+    final columns = db.select('PRAGMA table_info(tmdb_facts)');
+    if (columns.any((c) => c['name'] == 'actors')) return;
+    db.execute('ALTER TABLE tmdb_facts ADD COLUMN actors TEXT');
   }
 
   /// The poster of a work, read with its facts: imported works (Trakt,
