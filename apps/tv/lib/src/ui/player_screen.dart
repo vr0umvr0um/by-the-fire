@@ -140,6 +140,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   Timer? _healthyTimer;
   bool _fullscreen = false;
 
+  /// Windows: shrunk into a small window over the others.
+  bool _small = false;
+
   String _digits = '';
 
   /// What was typed, zeros included: a lone 0 goes back to the previous
@@ -210,6 +213,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     _digitsTimer?.cancel();
     _sleep.cancel();
     if (_fullscreen) setFullscreen(false);
+    if (_small) setWindowPip(false);
     _rate?.leave();
     _window?.leave();
     _player.dispose();
@@ -366,9 +370,21 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
 
   Future<void> _toggleFullscreen() async {
     if (ref.read(formFactorProvider) != FormFactor.desktop) return;
+    if (_small) return _toggleSmall();
     setState(() => _fullscreen = !_fullscreen);
     await setFullscreen(_fullscreen);
     // The controls in sight (and clickable) right after the change.
+    if (mounted) _showOverlay();
+  }
+
+  /// Windows: the player in a small window over the others, or back.
+  Future<void> _toggleSmall() async {
+    if (ref.read(formFactorProvider) != FormFactor.desktop) return;
+    setState(() {
+      _small = !_small;
+      _fullscreen = false;
+    });
+    await setWindowPip(_small);
     if (mounted) _showOverlay();
   }
 
@@ -429,7 +445,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     } else if (key == LogicalKeyboardKey.keyF ||
         key == LogicalKeyboardKey.f11) {
       _toggleFullscreen();
-    } else if (key == LogicalKeyboardKey.escape && _fullscreen) {
+    } else if (key == LogicalKeyboardKey.escape && (_fullscreen || _small)) {
       _toggleFullscreen();
     } else if (key == LogicalKeyboardKey.escape ||
         key == LogicalKeyboardKey.backspace ||
@@ -529,13 +545,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                         ),
                       ),
                     AnimatedOpacity(
-                      opacity: _overlay && !_inPip ? 1 : 0,
+                      opacity: _overlay && !_inPip && !_small ? 1 : 0,
                       duration: const Duration(milliseconds: 200),
                       child: IgnorePointer(
-                        ignoring: !_overlay || _inPip,
+                        ignoring: !_overlay || _inPip || _small,
                         // Hidden, its buttons cannot take the focus.
                         child: ExcludeFocus(
-                          excluding: !_overlay || _inPip,
+                          excluding: !_overlay || _inPip || _small,
                           child: RemoteButtons(
                             child: _InfoOverlay(
                               barFocus: _barFocus,
@@ -561,12 +577,18 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                               onClose: () => Navigator.of(context).maybePop(),
                               fullscreen: _fullscreen,
                               onFullscreen: desktop ? _toggleFullscreen : null,
+                              onSmall: desktop ? _toggleSmall : null,
                             ),
                           ),
                         ),
                       ),
                     ),
-                    if (_sleepWarning)
+                    if (_small)
+                      SmallWindowControls(
+                        visible: _overlay,
+                        onExpand: _toggleSmall,
+                      ),
+                    if (_sleepWarning && !_small)
                       PlayerBanner(
                         text: 'Mise en veille dans 1 min',
                         hint: mobile ? null : 'OK : continuer à regarder',
@@ -657,6 +679,7 @@ class _InfoOverlay extends StatelessWidget {
     required this.onClose,
     this.fullscreen = false,
     this.onFullscreen,
+    this.onSmall,
   });
 
   final CatalogItem? item;
@@ -676,6 +699,9 @@ class _InfoOverlay extends StatelessWidget {
 
   /// Null where the window cannot fill the screen (TV, phone).
   final VoidCallback? onFullscreen;
+
+  /// Null where the window cannot shrink (TV, phone).
+  final VoidCallback? onSmall;
 
   @override
   Widget build(BuildContext context) {
@@ -750,6 +776,12 @@ class _InfoOverlay extends StatelessWidget {
         icon: const Icon(Icons.subtitles_outlined),
         onPressed: onTracks,
       ),
+      if (onSmall != null)
+        IconButton(
+          tooltip: "Image dans l'image",
+          icon: const Icon(Icons.picture_in_picture_alt),
+          onPressed: onSmall,
+        ),
       if (onFullscreen != null)
         IconButton(
           tooltip: fullscreen ? 'Quitter le plein écran' : 'Plein écran',

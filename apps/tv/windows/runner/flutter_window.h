@@ -27,6 +27,16 @@ class FlutterWindow : public Win32Window {
   // Fills the monitor with the window, or puts it back as it was.
   void SetFullscreen(bool on);
 
+  // A small window without borders over the others, in the bottom right
+  // corner of the screen; or the window as it was.
+  void SetPip(bool on);
+
+  // The mouse moves the window, as if it held its title bar.
+  void StartDrag();
+
+  // Shows the hover of the player again under a still mouse.
+  void NudgeMouse();
+
   // The project to run.
   flutter::DartProject project_;
 
@@ -38,6 +48,8 @@ class FlutterWindow : public Win32Window {
       window_channel_;
   bool fullscreen_ = false;
   WINDOWPLACEMENT placement_before_fullscreen_{};
+  bool pip_ = false;
+  WINDOWPLACEMENT placement_before_pip_{};
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

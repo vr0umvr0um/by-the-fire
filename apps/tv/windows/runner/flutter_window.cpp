@@ -2,6 +2,7 @@
 
 #include <flutter/method_channel.h>
 #include <flutter/standard_method_codec.h>
+#include <flutter_windows.h>
 
 #include <optional>
 
@@ -43,6 +44,13 @@ bool FlutterWindow::OnCreate() {
         if (call.method_name() == "setFullscreen") {
           const auto* on = std::get_if<bool>(call.arguments());
           SetFullscreen(on != nullptr && *on);
+          result->Success();
+        } else if (call.method_name() == "setPip") {
+          const auto* on = std::get_if<bool>(call.arguments());
+          SetPip(on != nullptr && *on);
+          result->Success();
+        } else if (call.method_name() == "startDrag") {
+          StartDrag();
           result->Success();
         } else {
           result->NotImplemented();
@@ -89,6 +97,60 @@ void FlutterWindow::SetFullscreen(bool on) {
                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER |
                        SWP_FRAMECHANGED);
   }
+  NudgeMouse();
+}
+
+void FlutterWindow::SetPip(bool on) {
+  HWND window = GetHandle();
+  if (window == nullptr || on == pip_) {
+    return;
+  }
+  if (on && fullscreen_) {
+    SetFullscreen(false);
+  }
+  pip_ = on;
+  LONG_PTR style = ::GetWindowLongPtr(window, GWL_STYLE);
+  if (on) {
+    placement_before_pip_.length = sizeof(WINDOWPLACEMENT);
+    ::GetWindowPlacement(window, &placement_before_pip_);
+    HMONITOR screen = ::MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
+    MONITORINFO monitor{};
+    monitor.cbSize = sizeof(MONITORINFO);
+    ::GetMonitorInfo(screen, &monitor);
+    // 480 x 270 at 100 %, scaled with the screen; 16:9 like most videos.
+    const double scale = FlutterDesktopGetDpiForMonitor(screen) / 96.0;
+    const int width = static_cast<int>(480 * scale);
+    const int height = static_cast<int>(270 * scale);
+    const int margin = static_cast<int>(24 * scale);
+    if (::IsZoomed(window)) {
+      ::ShowWindow(window, SW_RESTORE);
+    }
+    ::SetWindowLongPtr(window, GWL_STYLE, style & ~WS_OVERLAPPEDWINDOW);
+    ::SetWindowPos(window, HWND_TOPMOST, monitor.rcWork.right - width - margin,
+                   monitor.rcWork.bottom - height - margin, width, height,
+                   SWP_NOOWNERZORDER | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+  } else {
+    ::SetWindowLongPtr(window, GWL_STYLE, style | WS_OVERLAPPEDWINDOW);
+    ::SetWindowPos(window, HWND_NOTOPMOST, 0, 0, 0, 0,
+                   SWP_NOMOVE | SWP_NOSIZE | SWP_NOOWNERZORDER);
+    ::SetWindowPlacement(window, &placement_before_pip_);
+    ::SetWindowPos(window, nullptr, 0, 0, 0, 0,
+                   SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER |
+                       SWP_FRAMECHANGED);
+  }
+  NudgeMouse();
+}
+
+void FlutterWindow::StartDrag() {
+  HWND window = GetHandle();
+  if (window == nullptr || !pip_) {
+    return;
+  }
+  ::ReleaseCapture();
+  ::SendMessage(window, WM_NCLBUTTONDOWN, HTCAPTION, 0);
+}
+
+void FlutterWindow::NudgeMouse() {
   // The view shrank or grew under a still mouse: without a move, Flutter
   // shows no hover (the player's controls) until the next click.
   HWND view = flutter_controller_ ? flutter_controller_->view()->GetNativeWindow()
@@ -130,6 +192,7 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   switch (message) {
     case WM_CLOSE:
       // The placement saved for the next start is the normal window's.
+      SetPip(false);
       SetFullscreen(false);
       break;
     case WM_FONTCHANGE:

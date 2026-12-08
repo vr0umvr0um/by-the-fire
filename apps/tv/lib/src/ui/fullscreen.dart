@@ -1,8 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter/gestures.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 const _window = MethodChannel('bythefire/window');
@@ -20,6 +20,76 @@ Future<void> setFullscreen(bool on) async {
     }
   }
   await (on ? defaultEnterNativeFullscreen() : defaultExitNativeFullscreen());
+}
+
+/// Windows: a small window over the others in the corner of the screen,
+/// or the window as it was.
+Future<void> setWindowPip(bool on) => _window.invokeMethod<void>('setPip', on);
+
+/// Windows, in the small window: the mouse held down moves it.
+Future<void> startWindowDrag() => _window.invokeMethod<void>('startDrag');
+
+/// The player's controls in the small window: the buttons show on hover,
+/// and the mouse moves the window from anywhere else.
+class SmallWindowControls extends StatelessWidget {
+  const SmallWindowControls({
+    super.key,
+    required this.visible,
+    required this.onExpand,
+    this.playing,
+    this.playingNow = false,
+    this.onPlayPause,
+  });
+
+  final bool visible;
+  final VoidCallback onExpand;
+
+  /// Null for a channel: there is nothing to pause.
+  final Stream<bool>? playing;
+  final bool playingNow;
+  final VoidCallback? onPlayPause;
+
+  @override
+  Widget build(BuildContext context) {
+    final playing = this.playing;
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onPanStart: (_) => startWindowDrag(),
+      child: AnimatedOpacity(
+        opacity: visible ? 1 : 0,
+        duration: const Duration(milliseconds: 150),
+        child: IgnorePointer(
+          ignoring: !visible,
+          child: Stack(
+            children: [
+              if (playing != null && onPlayPause != null)
+                Center(
+                  child: StreamBuilder<bool>(
+                    stream: playing,
+                    initialData: playingNow,
+                    builder: (context, on) => IconButton.filledTonal(
+                      iconSize: 32,
+                      tooltip: on.data! ? 'Pause' : 'Lecture',
+                      icon: Icon(on.data! ? Icons.pause : Icons.play_arrow),
+                      onPressed: onPlayPause,
+                    ),
+                  ),
+                ),
+              Positioned(
+                top: 6,
+                right: 6,
+                child: IconButton.filledTonal(
+                  tooltip: 'Agrandir',
+                  icon: const Icon(Icons.open_in_full),
+                  onPressed: onExpand,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// Calls [onDoubleClick] on a mouse double click. Read from the raw pointer
