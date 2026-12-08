@@ -78,15 +78,19 @@ extension CatalogWorks on CatalogStore {
       // Titles TMDB recognised as the same work (e.g. "Le Parrain" and
       // "The Godfather") make one tile.
       // Across categories, the works follow the menu's order of categories.
-      '${categoryId == null ? categoryOrderWith(sourceId, kind) : ''}'
-      'SELECT i.id, MIN(${categoryId == null ? 'COALESCE(cr.k, 999999999) * 10000000 + ' : ''}'
+      'SELECT i.id, MIN(${categoryId == null ? 'COALESCE((${categoryRank()}) * 100000000 + COALESCE(e.position, c.position), 999999999) * 10000000 + ' : ''}'
       // MIN() alone picks the row of i.id (SQLite's bare column): the
       // sort keys are averages over the versions.
       'i.position) AS p, AVG(i.added_at) AS a, '
       'AVG(COALESCE(m.rating, i.rating)) AS r, '
       'AVG(COALESCE(m.year, i.year)) AS y FROM items i '
       'LEFT JOIN tmdb_matches m ON m.group_key = i.group_key $editJoins'
-      '${categoryId == null ? 'LEFT JOIN cr ON cr.id = i.category_external_id ' : ''}'
+      // Joined by its index: a precomputed table of ranks would be read
+      // through once per entry.
+      '${categoryId == null ? 'LEFT JOIN categories c ON c.source_id = i.source_id '
+                'AND c.kind = i.kind AND c.external_id = i.category_external_id '
+                'LEFT JOIN category_edits e ON e.source_id = c.source_id '
+                'AND e.kind = c.kind AND e.external_id = c.external_id ' : ''}'
       'WHERE i.source_id = ? AND i.kind = ? AND $visibleItem'
       '${categoryId == null ? '' : ' AND i.category_external_id = ?'} '
       'GROUP BY COALESCE(m.tmdb_id, i.group_key) '

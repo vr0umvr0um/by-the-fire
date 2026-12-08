@@ -332,18 +332,6 @@ extension CatalogBrowse on CatalogStore {
     return 'CASE WHEN $home THEN 0 WHEN $preferred THEN 1 ELSE 2 END';
   }
 
-  /// A `WITH` clause naming `cr`: for each category id, `k`, its place in
-  /// the menu ([categoryRank], then position). Computed once, then joined.
-  String categoryOrderWith(int sourceId, ContentKind kind) =>
-      '''
-  WITH cr AS MATERIALIZED (SELECT c.external_id AS id,
-      (${categoryRank()}) * 100000000 + COALESCE(e.position, c.position) AS k
-    FROM categories c
-    LEFT JOIN category_edits e ON e.source_id = c.source_id
-      AND e.kind = c.kind AND e.external_id = c.external_id
-    WHERE c.source_id = $sourceId AND c.kind = '${kind.name}')
-''';
-
   /// Categories of a kind, in the personal order, with their entry count.
   /// Empty and hidden categories are left out, unless [includeHidden]
   /// (playlist editor), which also counts hidden entries.
