@@ -195,12 +195,18 @@ extension CatalogWorks on CatalogStore {
     bool includeHidden = false,
   }) => [
     for (final r in db.select(
-      '$itemSelect WHERE i.source_id = ? AND i.kind = ? '
-      'AND (i.group_key = ? OR m.tmdb_id = '
-      '(SELECT tmdb_id FROM tmdb_matches WHERE group_key = ?)) '
+      // Two indexed lookups: an OR between them reads the whole source.
+      '$itemSelect WHERE i.id IN ('
+      'SELECT id FROM items WHERE source_id = ?1 AND kind = ?2 '
+      'AND group_key = ?3 '
+      'UNION SELECT v.id FROM tmdb_matches o '
+      'CROSS JOIN tmdb_matches s ON s.tmdb_id = o.tmdb_id '
+      'CROSS JOIN items v ON v.source_id = ?1 AND v.kind = ?2 '
+      'AND v.group_key = s.group_key '
+      'WHERE o.group_key = ?3) '
       '${includeHidden ? '' : 'AND $visibleItem '}'
       'ORDER BY i.position',
-      [sourceId, kind.name, groupKey, groupKey],
+      [sourceId, kind.name, groupKey],
     ))
       CatalogItem.fromRow(r),
   ];
