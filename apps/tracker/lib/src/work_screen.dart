@@ -60,7 +60,7 @@ class WorkScreen extends ConsumerWidget {
   }
 }
 
-/// Backdrop, poster, titles, facts, summary, trailer and cast.
+/// Poster, titles, facts, summary, trailer and cast.
 class _Header extends ConsumerWidget {
   const _Header({
     required this.kind,
@@ -94,24 +94,6 @@ class _Header extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (sheet?.backdropUrl case final url?)
-          AspectRatio(
-            aspectRatio: 16 / 9,
-            child: ShaderMask(
-              shaderCallback: (r) => const LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [Colors.white, Colors.transparent],
-                stops: [0.55, 1],
-              ).createShader(r),
-              blendMode: BlendMode.dstIn,
-              child: Image.network(
-                url,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => const SizedBox.shrink(),
-              ),
-            ),
-          ),
         Padding(
           padding: const EdgeInsets.all(16),
           child: Column(
@@ -265,17 +247,26 @@ class _RatingTile extends ConsumerWidget {
         color: rating == null ? null : BtfColors.rose,
       ),
       title: Text(rating == null ? 'Noter' : 'Ma note : $rating/10'),
-      onTap: () async {
-        final chosen = await showDialog<int>(
-          context: context,
-          builder: (context) => _RatingDialog(rating),
-        );
-        // 0: « Retirer la note ».
-        if (chosen != null) {
-          ref.read(trackerProvider).rate(kind, id, chosen == 0 ? null : chosen);
-        }
-      },
+      onTap: () => rateWork(context, ref, kind, id),
     );
+  }
+}
+
+/// Asks for a rating out of 10, from the sheet or a poster held down.
+Future<void> rateWork(
+  BuildContext context,
+  WidgetRef ref,
+  TmdbKind kind,
+  int id,
+) async {
+  final rating = ref.read(catalogStoreProvider).rating(kind, id);
+  final chosen = await showDialog<int>(
+    context: context,
+    builder: (context) => _RatingDialog(rating),
+  );
+  // 0: « Retirer la note ».
+  if (chosen != null) {
+    ref.read(trackerProvider).rate(kind, id, chosen == 0 ? null : chosen);
   }
 }
 

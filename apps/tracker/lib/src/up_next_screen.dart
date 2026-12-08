@@ -608,6 +608,11 @@ class _UpNextScreenState extends ConsumerState<UpNextScreen> {
                   pinned ? 'Ne plus épingler' : 'Épingler en haut',
                   () => _togglePin(item),
                 ),
+                action(
+                  Icons.star_border,
+                  'Noter',
+                  () => rateWork(this.context, ref, TmdbKind.tv, id),
+                ),
                 if (ready) ...[
                   action(Icons.tv, 'Lire ${next.code} sur la TV', () {
                     ref.read(trackerProvider).playOnTv(show, next);

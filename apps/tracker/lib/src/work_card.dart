@@ -109,6 +109,14 @@ class WorkCard extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               ListTile(title: Text(work.title)),
+              ListTile(
+                leading: const Icon(Icons.star_border),
+                title: const Text('Noter'),
+                onTap: () {
+                  Navigator.pop(sheet);
+                  rateWork(context, ref, kind, work.id);
+                },
+              ),
               if (!kept)
                 ListTile(
                   leading: const Icon(Icons.bookmark_add_outlined),

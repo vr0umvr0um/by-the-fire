@@ -503,7 +503,7 @@ class _EntryCard extends StatelessWidget {
   }
 }
 
-class _PosterCard extends StatelessWidget {
+class _PosterCard extends ConsumerWidget {
   const _PosterCard({
     required this.kind,
     required this.id,
@@ -527,9 +527,11 @@ class _PosterCard extends StatelessWidget {
   final double? progress;
 
   @override
-  Widget build(BuildContext context) => InkWell(
+  Widget build(BuildContext context, WidgetRef ref) => InkWell(
     borderRadius: BorderRadius.circular(6),
     onTap: () => _open(context, kind, id, title),
+    onLongPress: () => rateWork(context, ref, kind, id),
+    onSecondaryTap: () => rateWork(context, ref, kind, id),
     child: LayoutBuilder(
       builder: (context, box) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
