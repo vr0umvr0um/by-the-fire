@@ -110,6 +110,23 @@ void main() {
     expect(store.cachedShow(1), isNull);
   });
 
+  test('a series read again from TMDB replaces the one kept', () {
+    store.cacheShow(
+      TmdbShow.fromJson(_showJson()),
+      language: 'fr',
+      at: DateTime(2026, 12, 5),
+    );
+    expect(store.cachedShow(1396)!.show.ended, isFalse);
+    store.cacheShow(
+      TmdbShow.fromJson(_showJson(status: 'Ended')),
+      language: 'fr',
+      at: DateTime(2026, 12, 6),
+    );
+    final cached = store.cachedShow(1396)!;
+    expect(cached.show.ended, isTrue);
+    expect(cached.fetchedAt, DateTime(2026, 12, 6));
+  });
+
   test('progression: next episode, everything up to here, take back', () {
     final show = TmdbShow.fromJson(_showJson());
     var p = store.showProgress(show);
