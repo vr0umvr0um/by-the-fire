@@ -138,6 +138,24 @@ final upNextProvider = FutureProvider<List<UpNext>>((ref) async {
   ];
 });
 
+/// A movie to watch, with its release day when TMDB answers.
+typedef WatchlistFilm = ({LibraryEntry entry, DateTime? released});
+
+/// The movies of « À voir », for « À suivre ».
+final watchlistFilmsProvider = FutureProvider<List<WatchlistFilm>>((ref) async {
+  ref.watch(userDataRevisionProvider);
+  final films = ref
+      .watch(catalogStoreProvider)
+      .library(kind: TmdbKind.movie, status: LibraryStatus.watchlist);
+  final details = await Future.wait([
+    for (final e in films) ref.watch(movieProvider(e.tmdbId).future),
+  ]);
+  return [
+    for (var i = 0; i < films.length; i++)
+      (entry: films[i], released: details[i]?.released),
+  ];
+});
+
 final trackerProvider = Provider<Tracker>(Tracker.new);
 
 /// What the user does in the tracker; every change reaches the other
@@ -223,21 +241,44 @@ class Tracker {
     _changed();
   }
 
+  /// « Lire sur la TV »: the TV offers [episode] of [show] once the
+  /// synchronisation brings it there.
+  void playOnTv(TmdbShow show, ShowEpisode episode) {
+    _store.setPlayRequest(
+      PlayRequest(
+        kind: TmdbKind.tv,
+        tmdbId: show.id,
+        title: '${show.title} · ${episode.code}',
+        at: DateTime.now(),
+        season: episode.season,
+        episode: episode.number,
+      ),
+    );
+    _changed();
+  }
+
   /// Rates a work out of 10, or takes the rating back (null).
   void rate(TmdbKind kind, int id, int? rating) {
     _store.setRating(kind, id, rating);
     _changed();
   }
 
-  /// Marks episodes of [show] watched (or not). A series not in the
-  /// library yet is then followed.
+  /// Marks episodes of [show] watched (or not), now or [at] another day.
+  /// A series not in the library yet is then followed.
   void markEpisodes(
     TmdbShow show,
     Iterable<ShowEpisode> episodes, {
     bool watched = true,
+    DateTime? at,
   }) {
     if (episodes.isEmpty) return;
-    _store.markEpisodes(show, episodes, device: _device, watched: watched);
+    _store.markEpisodes(
+      show,
+      episodes,
+      device: _device,
+      watched: watched,
+      at: at,
+    );
     final entry = _store.libraryEntry(TmdbKind.tv, show.id);
     if (watched && (entry == null || entry.status == LibraryStatus.watchlist)) {
       _store.putInLibrary(
@@ -294,7 +335,7 @@ Future<T?> withTmdbFrom<T>(
 final trackerTabProvider = NotifierProvider<TrackerTab, int>(TrackerTab.new);
 
 class TrackerTab extends Notifier<int> {
-  static const upNext = 0, calendar = 1, library = 2, forYou = 3, search = 4;
+  static const upNext = 0, library = 1, forYou = 2, search = 3;
 
   @override
   int build() => upNext;

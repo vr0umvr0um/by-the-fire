@@ -33,6 +33,7 @@ export 'src/tracking/availability.dart';
 export 'src/tracking/favorites.dart';
 export 'src/tracking/followed.dart';
 export 'src/tracking/library.dart';
+export 'src/tracking/play_request.dart';
 export 'src/tracking/ratings.dart';
 export 'src/tracking/recent_channels.dart';
 export 'src/tracking/tracker_stats.dart';

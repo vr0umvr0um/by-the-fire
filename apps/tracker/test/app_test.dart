@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:btf_catalog/btf_catalog.dart';
 import 'package:btf_common/btf_common.dart';
 import 'package:btf_tracker/main.dart';
-import 'package:btf_tracker/src/calendar_screen.dart';
 import 'package:btf_tracker/src/for_you_screen.dart';
 import 'package:btf_tracker/src/notifications.dart';
 import 'package:btf_tracker/src/playlist.dart';
@@ -11,6 +10,7 @@ import 'package:btf_tracker/src/search_screen.dart';
 import 'package:btf_tracker/src/settings_screen.dart';
 import 'package:btf_tracker/src/stats_screen.dart';
 import 'package:btf_tracker/src/transfer_tile.dart';
+import 'package:btf_tracker/src/up_next_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -77,7 +77,7 @@ String _date(DateTime d) =>
     '${d.day.toString().padLeft(2, '0')}';
 
 /// A series airing now: an episode two days ago, one in three days, one in
-/// a year (out of the calendar).
+/// a year (beyond the reminders).
 TmdbShow _airing() {
   final now = DateTime.now();
   final today = DateTime(now.year, now.month, now.day);
@@ -189,6 +189,100 @@ void main() {
     });
     expect(find.text('S01E02 · Titre 2'), findsOneWidget);
     expect(find.text('Breaking Bad · S01E01 vu'), findsOneWidget);
+  });
+
+  testWidgets('from a series: the whole season, a pause, then back', (
+    tester,
+  ) async {
+    follow();
+    await start(tester);
+    await tester.longPress(find.text('Breaking Bad'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Toute la saison 1 vue'));
+    await tester.pumpAndSettle();
+    expect(store.watchedEpisodes(1396).length, 3);
+
+    await tester.drag(find.text('Breaking Bad').first, const Offset(-500, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mettre en pause'));
+    await tester.pumpAndSettle();
+    expect(find.text('En pause (1)'), findsOneWidget);
+    expect(find.text('Breaking Bad'), findsNothing);
+
+    await tester.tap(find.text('En pause (1)'));
+    await tester.pumpAndSettle();
+    await tester.longPress(find.text('Breaking Bad'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Reprendre'));
+    await tester.pumpAndSettle();
+    expect(find.text('En pause (1)'), findsNothing);
+    expect(find.text('Breaking Bad'), findsOneWidget);
+  });
+
+  testWidgets('the next episode is sent to the TV', (tester) async {
+    follow();
+    await start(tester);
+    await tester.longPress(find.text('Breaking Bad'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Lire S01E01 sur la TV'));
+    await tester.pumpAndSettle();
+    final r = store.playRequest()!;
+    expect((r.tmdbId, r.season, r.episode), (1396, 1, 1));
+    expect(r.title, 'Breaking Bad · S01E01');
+  });
+
+  testWidgets('« À suivre »: films, search, playlist filter and views', (
+    tester,
+  ) async {
+    follow();
+    store.putInLibrary(
+      LibraryEntry(
+        kind: TmdbKind.movie,
+        tmdbId: 603,
+        status: LibraryStatus.watchlist,
+        title: 'Matrix',
+        year: 1999,
+        addedAt: DateTime(2026, 12, 2),
+      ),
+    );
+    store.applySync({
+      'available:["src1","tv",1396]': '{"langs":["fr"],"name":"Maison"}',
+    });
+    await start(tester);
+    expect(find.text('Films à voir'), findsOneWidget);
+    expect(find.text('Sorti en 1999'), findsOneWidget);
+    expect(find.text('FR'), findsOneWidget); // Next to the playlist mark.
+
+    await tester.tap(find.byTooltip('Dans ma playlist seulement'));
+    await tester.pumpAndSettle();
+    expect(find.text('Matrix'), findsNothing);
+    expect(find.text('Breaking Bad'), findsOneWidget);
+    await tester.tap(find.byTooltip('Tout afficher'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Chercher'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'matr');
+    await tester.pumpAndSettle();
+    expect(find.text('Breaking Bad'), findsNothing);
+    expect(find.text('Matrix'), findsOneWidget);
+    await tester.tap(find.byTooltip('Fermer la recherche'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Affichage : Liste'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Galerie'));
+    await tester.pumpAndSettle();
+    expect(store.setting(upNextViewKey), 'gallery');
+    expect(find.text('S01E01'), findsOneWidget);
+    expect(find.byTooltip('Marquer S01E01 vu'), findsNothing);
+
+    await tester.tap(find.byTooltip('Affichage : Galerie'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Compacte'));
+    await tester.pumpAndSettle();
+    expect(find.text('S01E01 · Titre 1'), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
   });
 
   testWidgets('an empty « À suivre » leads to the search', (tester) async {
@@ -504,44 +598,6 @@ void main() {
     expect(find.text('Colle ta clé d’API TMDB.'), findsOneWidget);
   });
 
-  testWidgets('the calendar lists the coming episodes by day', (tester) async {
-    store.cacheShow(_airing(), language: 'fr');
-    store.putInLibrary(
-      LibraryEntry(
-        kind: TmdbKind.tv,
-        tmdbId: 100,
-        status: LibraryStatus.following,
-        title: 'Severance',
-        addedAt: DateTime(2026, 12, 1),
-      ),
-    );
-    await start(tester);
-    await tester.tap(find.text('Calendrier').last);
-    await tester.pumpAndSettle();
-    final now = DateTime.now();
-    expect(
-      find.text(calendarDayLabel(now.subtract(const Duration(days: 2)), now)),
-      findsOneWidget,
-    );
-    expect(find.text('S03E01 · Épisode 1'), findsOneWidget);
-    expect(find.text('S03E02 · Épisode 2'), findsOneWidget);
-    expect(find.text('S03E03 · Épisode 3'), findsNothing);
-    // Only the aired one can be ticked.
-    expect(find.byTooltip('Marquer S03E02 vu'), findsNothing);
-    await tester.tap(find.byTooltip('Marquer S03E01 vu'));
-    await tester.pumpAndSettle();
-    expect(store.watchedEpisodes(100), {const WatchTarget.episode(100, 3, 1)});
-    expect(find.byTooltip('Vu'), findsOneWidget);
-  });
-
-  testWidgets('the calendar says when nothing is coming', (tester) async {
-    follow();
-    await start(tester);
-    await tester.tap(find.text('Calendrier').last);
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Aucun épisode'), findsOneWidget);
-  });
-
   testWidgets('release notifications can be turned off', (tester) async {
     await start(tester);
     await tester.tap(find.byTooltip('Réglages'));
@@ -561,18 +617,6 @@ void main() {
     await tester.tap(find.text('Notifications de sortie'));
     await tester.pumpAndSettle();
     expect(store.setting(notifySetting), isNull);
-  });
-
-  test('day labels of the calendar', () {
-    final now = DateTime(2026, 12, 5, 22);
-    expect(calendarDayLabel(DateTime(2026, 12, 5), now), 'Aujourd’hui');
-    expect(calendarDayLabel(DateTime(2026, 12, 6), now), 'Demain');
-    expect(calendarDayLabel(DateTime(2026, 12, 4), now), 'Hier');
-    expect(calendarDayLabel(DateTime(2026, 12, 10), now), 'jeudi 10 décembre');
-    expect(
-      calendarDayLabel(DateTime(2027, 1, 1), now),
-      'vendredi 1er janvier 2027',
-    );
   });
 
   test('reminders: at 9 h on the air day, ahead, not watched', () {
@@ -868,12 +912,7 @@ void main() {
     try {
       await start(tester, settle: false);
       await settle();
-      for (final tab in [
-        'Calendrier',
-        'Bibliothèque',
-        'Pour toi',
-        'Rechercher',
-      ]) {
+      for (final tab in ['Bibliothèque', 'Pour toi', 'Rechercher']) {
         screen = tab;
         await tester.tap(find.text(tab).last);
         await settle();

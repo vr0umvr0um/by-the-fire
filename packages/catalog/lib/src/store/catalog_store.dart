@@ -25,7 +25,7 @@ class CatalogStore {
   /// categories come first until the user orders the list by hand.
   List<String> preferredLanguages = const [];
 
-  static const schemaVersion = 19;
+  static const schemaVersion = 20;
 
   static const _busyTimeoutMs = 10000;
 
@@ -87,6 +87,7 @@ class CatalogStore {
       if (version < 16) _createV16();
       if (version < 17) _createV17();
       if (version < 19) _createV19();
+      if (version < 20) _createV20();
       db.execute('PRAGMA user_version = $schemaVersion');
       db.execute('COMMIT');
     } catch (_) {
@@ -465,6 +466,20 @@ class CatalogStore {
         .select('PRAGMA table_info(item_edits)')
         .any((r) => r['name'] == 'audio');
     if (has) db.execute('ALTER TABLE item_edits DROP COLUMN audio');
+  }
+
+  /// « Lire sur la TV » (see PlayRequests).
+  void _createV20() {
+    db.execute('''
+      CREATE TABLE IF NOT EXISTS play_request (
+        kind TEXT NOT NULL,
+        tmdb_id INTEGER NOT NULL,
+        season INTEGER,
+        episode INTEGER,
+        title TEXT NOT NULL,
+        at INTEGER NOT NULL
+      );
+    ''');
   }
 
   /// SQL giving a random identity (32 hexadecimal digits).

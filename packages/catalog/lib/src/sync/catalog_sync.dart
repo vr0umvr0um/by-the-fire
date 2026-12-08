@@ -160,6 +160,16 @@ extension CatalogSync on CatalogStore {
         {'title': r['title'], 'at': r['added_at']},
       );
     }
+    for (final r in db.select('SELECT * FROM play_request')) {
+      put('play', const [], {
+        'kind': r['kind'],
+        'tmdb': r['tmdb_id'],
+        'season': r['season'],
+        'episode': r['episode'],
+        'title': r['title'],
+        'at': r['at'],
+      });
+    }
     for (final r in db.select('SELECT * FROM ratings')) {
       put(
         'rating',
@@ -215,6 +225,7 @@ extension CatalogSync on CatalogStore {
       'match' ||
       'loved' ||
       'rating' ||
+      'play' ||
       'library' ||
       'available' ||
       'setting' => true,
@@ -400,6 +411,23 @@ extension CatalogSync on CatalogStore {
             'VALUES (?, ${List.filled(_matchColumns.length, '?').join(', ')},'
             ' 1)',
             [name[0], for (final c in _matchColumns) v[c]],
+          );
+        }
+      case 'play':
+        db.execute('DELETE FROM play_request');
+        if (v != null) {
+          db.execute(
+            'INSERT INTO play_request '
+            '(kind, tmdb_id, season, episode, title, at) '
+            'VALUES (?, ?, ?, ?, ?, ?)',
+            [
+              v['kind'],
+              v['tmdb'],
+              v['season'],
+              v['episode'],
+              v['title'],
+              v['at'],
+            ],
           );
         }
       case 'rating':

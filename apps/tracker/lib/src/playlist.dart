@@ -105,18 +105,43 @@ class PlaylistBar extends ConsumerWidget {
 
 /// A small mark in the lists: the playlist has it.
 class PlaylistMark extends ConsumerWidget {
-  const PlaylistMark({super.key, required this.kind, required this.id});
+  const PlaylistMark({
+    super.key,
+    required this.kind,
+    required this.id,
+    this.languages = false,
+  });
 
   final TmdbKind kind;
   final int id;
 
+  /// « FR, EN » next to the mark.
+  final bool languages;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final line = availabilityLine(ref.watch(availabilityProvider)[(kind, id)]);
+    final versions = ref.watch(availabilityProvider)[(kind, id)];
+    final line = availabilityLine(versions);
     if (line == null) return const SizedBox.shrink();
+    const icon = Icon(Icons.live_tv, size: 18, color: BtfColors.rose);
+    final codes = {
+      for (final v in versions!) ...v.languages.map(languageLabel),
+    };
     return Tooltip(
       message: line,
-      child: const Icon(Icons.live_tv, size: 18, color: BtfColors.rose),
+      child: !languages || codes.isEmpty
+          ? icon
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                icon,
+                const SizedBox(width: 4),
+                Text(
+                  codes.join(', '),
+                  style: const TextStyle(fontSize: 12, color: BtfColors.rose),
+                ),
+              ],
+            ),
     );
   }
 }
