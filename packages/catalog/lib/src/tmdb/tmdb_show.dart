@@ -48,9 +48,14 @@ class ShowEpisode {
       'E${number.toString().padLeft(2, '0')}';
 
   /// Already shown somewhere: its day has come.
-  bool airedBy(DateTime now) =>
-      airDate != null &&
-      !airDate!.isAfter(DateTime(now.year, now.month, now.day));
+  /// Compares the days field by field: building a local DateTime here made
+  /// the progress of the series of the list take 150 ms.
+  bool airedBy(DateTime now) => switch (airDate) {
+    null => false,
+    final d when d.year != now.year => d.year < now.year,
+    final d when d.month != now.month => d.month < now.month,
+    final d => d.day <= now.day,
+  };
 
   Map<String, Object?> toJson() => {
     'season_number': season,
