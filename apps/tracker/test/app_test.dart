@@ -161,7 +161,7 @@ void main() {
   ) async {
     follow();
     await start(tester);
-    expect(find.text('À regarder'), findsOneWidget);
+    expect(find.text('En retard'), findsOneWidget);
     expect(find.text('S01E01 · Titre 1'), findsOneWidget);
     expect(find.text('0/5 · encore 4'), findsOneWidget);
 
@@ -272,7 +272,8 @@ void main() {
     store.markEpisodes(show, show.episodes.take(4), device: 'TV');
     await start(tester);
     expect(find.text('Bientôt'), findsOneWidget);
-    expect(find.text('S02E02 le 1er janvier 2999'), findsOneWidget);
+    expect(find.textContaining('S02E02 · dans'), findsOneWidget);
+    expect(find.textContaining('(1er janvier 2999)'), findsOneWidget);
     expect(find.byTooltip('Marquer S02E02 vu'), findsNothing);
   });
 

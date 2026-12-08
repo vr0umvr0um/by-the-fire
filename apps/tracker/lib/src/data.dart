@@ -104,11 +104,14 @@ final sheetProvider = FutureProvider.family<TmdbSheet?, (TmdbKind, int)>((
 
 /// A series followed, and where the user is in it.
 class UpNext {
-  const UpNext(this.entry, this.show, this.progress);
+  const UpNext(this.entry, this.show, this.progress, {this.lastWatched});
 
   final LibraryEntry entry;
   final TmdbShow? show;
   final ShowProgress? progress;
+
+  /// When an episode of it was last marked watched.
+  final DateTime? lastWatched;
 }
 
 /// The series followed, with their next episode: those to watch now first
@@ -123,12 +126,14 @@ final upNextProvider = FutureProvider<List<UpNext>>((ref) async {
   final shows = await Future.wait([
     for (final e in followed) ref.watch(showProvider(e.tmdbId).future),
   ]);
+  final last = store.lastEpisodeWatches();
   return [
     for (var i = 0; i < followed.length; i++)
       UpNext(
         followed[i],
         shows[i],
         shows[i] == null ? null : store.showProgress(shows[i]!),
+        lastWatched: last[followed[i].tmdbId],
       ),
   ];
 });

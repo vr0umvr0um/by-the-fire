@@ -116,6 +116,7 @@ void main() {
     expect((p.watched, p.aired, p.total), (0, 4, 5));
     expect(p.next!.code, 'S01E01');
     expect(p.nextAvailable(DateTime.now()), isTrue);
+    expect(p.toWatch, 4);
 
     // « Tout jusqu'ici » on S02E01: the whole first season too.
     final s2e1 = show.episodes[3];
@@ -130,6 +131,7 @@ void main() {
     expect(p.watched, 4);
     expect(p.next!.code, 'S02E02');
     expect(p.nextAvailable(DateTime.now()), isFalse); // Not aired yet.
+    expect(p.toWatch, 0);
     expect(p.finished, isFalse);
     expect(
       store.watchHistory().map((e) => e.title),
@@ -142,6 +144,15 @@ void main() {
     expect(p.watched, 3);
     expect(p.next!.code, 'S02E02');
     expect(store.unwatchedUpTo(show, s2e1).map((e) => e.code), ['S01E02']);
+  });
+
+  test('episodes left to watch, from the furthest one watched', () {
+    final show = TmdbShow.fromJson(_showJson());
+    store.markEpisodes(show, [show.episodes[1]], device: 'TV');
+    final p = store.showProgress(show);
+    expect(p.next!.code, 'S01E03');
+    expect(p.toWatch, 2); // S01E03 and S02E01; S02E02 is not out.
+    expect(store.lastEpisodeWatches().keys, [1396]);
   });
 
   test('an ended series, all watched, is finished', () {
