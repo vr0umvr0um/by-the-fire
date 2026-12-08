@@ -20,23 +20,33 @@ String downloadLine(Download d) => switch (d.status) {
         ? formatBytes(d.received)
         : '${formatBytes(d.received)} sur ${formatBytes(d.total!)}',
   DownloadStatus.done => 'Téléchargé · ${formatBytes(d.received)}',
-  DownloadStatus.failed => 'Interrompu',
+  DownloadStatus.failed => 'Interrompu, à reprendre',
 };
 
-Future<bool> _confirmRemove(BuildContext context, VodEntry e) async =>
+/// Asked before a file, or the part already received, is thrown away.
+Future<bool> _confirmRemove(
+  BuildContext context,
+  VodEntry e, {
+  bool running = false,
+}) async =>
     await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Supprimer le téléchargement ?'),
+        title: Text(
+          running
+              ? 'Arrêter le téléchargement ?'
+              : 'Supprimer le téléchargement ?',
+        ),
         content: Text([e.title, ?e.subtitle].join(' · ')),
         actions: [
           TextButton(
+            autofocus: true,
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Garder'),
+            child: Text(running ? 'Continuer' : 'Garder'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Supprimer'),
+            child: Text(running ? 'Arrêter' : 'Supprimer'),
           ),
         ],
       ),
@@ -72,8 +82,12 @@ class DownloadButton extends ConsumerWidget {
         },
       ),
       _ => IconButton(
-        tooltip: 'Annuler le téléchargement',
-        onPressed: () => downloads.remove(entry),
+        tooltip: 'Arrêter le téléchargement',
+        onPressed: () async {
+          if (await _confirmRemove(context, entry, running: true)) {
+            downloads.remove(entry);
+          }
+        },
         icon: SizedBox(
           width: 22,
           height: 22,

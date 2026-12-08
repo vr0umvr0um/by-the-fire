@@ -138,7 +138,7 @@ class PlaylistMark extends ConsumerWidget {
                 const SizedBox(width: 4),
                 Text(
                   codes.join(', '),
-                  style: const TextStyle(fontSize: 12, color: BtfColors.rose),
+                  style: const TextStyle(fontSize: 12, color: BtfColors.blush),
                 ),
               ],
             ),
