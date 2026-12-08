@@ -233,6 +233,7 @@ class SettingsScreen extends ConsumerWidget {
         LocalBackupTile(device: ref.watch(deviceNameProvider)),
         const SizedBox(height: 32),
         const UpdateSettingsTile(tvUpdates),
+        const CrashLogTile(),
         if (ref.watch(formFactorProvider) == FormFactor.desktop)
           TextButton.icon(
             icon: const Icon(Icons.keyboard),

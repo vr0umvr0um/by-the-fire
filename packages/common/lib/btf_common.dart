@@ -4,6 +4,7 @@ library;
 
 export 'src/app_providers.dart';
 export 'src/app_secrets.dart';
+export 'src/crash_log.dart';
 export 'src/local_backup.dart';
 export 'src/local_backup_tile.dart';
 export 'src/sync_controller.dart';

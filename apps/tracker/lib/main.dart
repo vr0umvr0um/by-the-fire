@@ -12,6 +12,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final dir = await getApplicationSupportDirectory();
   await dir.create(recursive: true);
+  CrashLog.install(File('${dir.path}${Platform.pathSeparator}errors.log'));
   runApp(
     ProviderScope(
       overrides: [
