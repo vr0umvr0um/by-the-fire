@@ -397,6 +397,40 @@ void main() {
       expect(b.favoriteChannels(tvB), isEmpty);
     });
 
+    test(
+      'a watch deleted or moved on one device follows on the others',
+      () async {
+        const inception = WatchTarget.movie(27205);
+        final a = device();
+        final first = a.logWatch(
+          inception,
+          device: 'pc',
+          title: 'Inception',
+          at: DateTime(2026, 1, 10, 12),
+        );
+        final second = a.logWatch(
+          inception,
+          device: 'pc',
+          title: 'Inception',
+          at: DateTime(2026, 3, 10, 12),
+        );
+        final t0 = DateTime(2026, 12, 5, 10);
+        await sync(a, at: t0);
+        final b = device();
+        await sync(b, at: t0.add(const Duration(minutes: 1)));
+        expect(b.watches(inception), hasLength(2));
+
+        a.deleteWatch(first.id);
+        a.moveWatch(second.id, DateTime(2026, 2, 10, 12));
+        await sync(a, at: t0.add(const Duration(minutes: 2)));
+        await sync(b, at: t0.add(const Duration(minutes: 3)));
+        expect(b.watches(inception).map((e) => e.at), [
+          DateTime(2026, 2, 10, 12),
+        ]);
+        expect(b.watchState(inception), isTrue);
+      },
+    );
+
     test('removing a source here leaves it on the other devices', () async {
       final a = device();
       final tv = await addSource(a);

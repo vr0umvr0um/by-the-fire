@@ -325,6 +325,16 @@ class Tracker {
     );
     _changed();
   }
+
+  void moveWatch(String id, DateTime at) {
+    _store.moveWatch(id, at);
+    _changed();
+  }
+
+  void deleteWatch(String id) {
+    _store.deleteWatch(id);
+    _changed();
+  }
 }
 
 /// [withTmdb] from a widget.

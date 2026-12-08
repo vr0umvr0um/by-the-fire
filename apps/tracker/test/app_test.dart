@@ -1254,6 +1254,36 @@ void main() {
     expect(find.text('Dans ma liste'), findsOneWidget);
   });
 
+  testWidgets('a film: a date it was seen on is deleted', (tester) async {
+    const parrain = WatchTarget.movie(238);
+    store.logWatch(
+      parrain,
+      device: 'TV',
+      title: 'Le Parrain',
+      at: DateTime(2025, 3, 4),
+    );
+    store.logWatch(
+      parrain,
+      device: 'TV',
+      title: 'Le Parrain',
+      at: DateTime(2025, 6, 7),
+    );
+    await start(tester);
+    await tester.tap(find.text('Bibliothèque').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Films'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Le Parrain'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Dates'));
+    await tester.pumpAndSettle();
+    expect(find.text('7 juin 2025'), findsOneWidget);
+    await tester.tap(find.byTooltip('Supprimer le 4 mars 2025'));
+    await tester.pumpAndSettle();
+    expect(find.text('4 mars 2025'), findsNothing);
+    expect(store.watches(parrain).map((e) => e.at), [DateTime(2025, 6, 7)]);
+  });
+
   testWidgets('« Pour toi » without TMDB says what it needs', (tester) async {
     await start(tester);
     await tester.tap(find.text('Pour toi').last);
