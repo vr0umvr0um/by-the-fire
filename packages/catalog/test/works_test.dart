@@ -71,6 +71,24 @@ void main() {
     expect(titles(en), ['Inception', 'Dune', 'Alien']);
   });
 
+  test('works sorted by year, or kept from a rating up', () {
+    expect(
+      titles(store.workIds(sourceId, ContentKind.movie, sort: WorkSort.year)),
+      ['Dune', 'Inception', 'Alien'],
+    );
+    store.db.execute('UPDATE items SET rating = 8.1 WHERE title = ?', [
+      'Alien',
+    ]);
+    store.db.execute('UPDATE items SET rating = 6.5 WHERE title = ?', ['Dune']);
+    expect(
+      titles(store.workIds(sourceId, ContentKind.movie, sort: WorkSort.rating)),
+      ['Alien', 'Dune', 'Inception'],
+    );
+    expect(titles(store.workIds(sourceId, ContentKind.movie, minRating: 7)), [
+      'Alien',
+    ]);
+  });
+
   test('a work without poster borrows one from another version', () {
     final dune = store.itemsByIds(
       store.workIds(sourceId, ContentKind.movie),
