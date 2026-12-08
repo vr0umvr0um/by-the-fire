@@ -6,9 +6,12 @@ import 'package:material_ui/material_ui.dart';
 
 import 'data.dart';
 import 'empty_state.dart';
+import 'for_you_screen.dart';
 import 'library_screen.dart';
 import 'playlist.dart';
 import 'poster.dart';
+import 'stats_screen.dart';
+import 'work_card.dart';
 import 'work_screen.dart';
 
 /// Order of the series to watch, within each section.
@@ -767,6 +770,22 @@ class _UpNextScreenState extends ConsumerState<UpNextScreen> {
                   _FilmTile(f, compact: view == UpNextView.compact),
               ];
         final upToDate = s.waiting.length + s.finished.length;
+        final monday = DateTime(
+          now.year,
+          now.month,
+          now.day,
+        ).subtract(Duration(days: now.weekday - 1));
+        final week = _store.trackerStats(now: now, since: monday);
+        final advice = ref.watch(forYouProvider(TmdbKind.tv)).value;
+        final (adviceTitle, adviceWorks) = switch (advice) {
+          ForYou(because: [(final liked, final works), ...]) => (
+            'Parce que tu as aimé $liked',
+            works,
+          ),
+          ForYou(:final trending) => ('Tendances de la semaine', trending),
+          null => ('', const <TmdbCandidate>[]),
+        };
+        final suggestions = freshWorks(_store, TmdbKind.tv, adviceWorks);
         Widget fold(String label, bool open, VoidCallback toggle) => ListTile(
           title: Text(
             label,
@@ -806,6 +825,7 @@ class _UpNextScreenState extends ConsumerState<UpNextScreen> {
                   onChanged: (q) => setState(() => _query = q),
                 ),
               ),
+            if (week.episodes + week.movies > 0) _WeekLine(week),
             if (s.resume case final r? when view != UpNextView.compact)
               _Swipe(
                 r,
@@ -839,6 +859,12 @@ class _UpNextScreenState extends ConsumerState<UpNextScreen> {
                 ...series(group),
               ],
             ],
+            if (_query.isEmpty && suggestions.isNotEmpty)
+              WorkRow(
+                title: adviceTitle,
+                kind: TmdbKind.tv,
+                works: suggestions,
+              ),
             if (out.isNotEmpty || soon.isNotEmpty) ...[
               const _Header('Films à voir'),
               if (out.isNotEmpty) ...[
@@ -981,6 +1007,31 @@ class _Summary extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// « Cette semaine : 6 épisodes · 1 film · 5 h », to the statistics.
+class _WeekLine extends StatelessWidget {
+  const _WeekLine(this.week);
+
+  final TrackerStats week;
+
+  @override
+  Widget build(BuildContext context) {
+    final e = week.episodes, m = week.movies;
+    final text = [
+      if (e > 0) '$e épisode${e > 1 ? 's' : ''}',
+      if (m > 0) '$m film${m > 1 ? 's' : ''}',
+      formatDuration(week.minutes),
+    ].join(' · ');
+    return ListTile(
+      dense: true,
+      leading: const Icon(Icons.insights),
+      title: Text('Cette semaine : $text'),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => Navigator.of(context)
+          .push(MaterialPageRoute<void>(builder: (_) => const StatsScreen())),
     );
   }
 }

@@ -145,6 +145,9 @@ void main() {
     expect(y.films, [('Matrix', 9), ('Star Wars', null), ('Le Parrain', null)]);
     expect(store.trackerStats(year: 2024).isEmpty, isTrue);
     expect(store.trackerStats(year: 2024).bestMonth, isNull);
+    final june = store.trackerStats(since: DateTime(2025, 6, 1));
+    expect(june.movies + june.episodes, lessThan(y.movies + y.episodes));
+    expect(store.trackerStats(since: DateTime(2100)).isEmpty, isTrue);
   });
 
   test('imported works get their poster from the facts', () {
