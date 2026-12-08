@@ -1,13 +1,18 @@
 package app.bythefire.tv
 
+import android.app.PendingIntent
 import android.app.PictureInPictureParams
+import android.app.RemoteAction
 import android.app.UiModeManager
 import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -16,6 +21,7 @@ import android.provider.MediaStore
 import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.util.Rational
+import androidx.annotation.RequiresApi
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.android.TransparencyMode
@@ -29,8 +35,18 @@ class MainActivity : FlutterActivity() {
     private var videoPlayers: VideoPlayers? = null
     private var device: MethodChannel? = null
 
-    /** Set by a phone's player while it plays: Home shrinks it into a small window. */
+    /** Set by a phone's player while it is shown: its small window's shape. */
     private var pipAspect: Rational? = null
+
+    /** Home shrinks the player only while it plays. */
+    private var pipPlaying = false
+
+    /** The play / pause button of the small window. */
+    private val pipButton = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            device?.invokeMethod("pipPlayPause", null)
+        }
+    }
 
     /** Waits for the words heard by [recognizeSpeech]. */
     private var speech: MethodChannel.Result? = null
@@ -44,27 +60,51 @@ class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         videoPlayers?.attach(findViewById(android.R.id.content))
+        val filter = IntentFilter(PIP_PLAY_PAUSE)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(pipButton, filter, RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(pipButton, filter)
+        }
     }
 
     override fun onDestroy() {
+        unregisterReceiver(pipButton)
         videoPlayers?.releaseAll()
         super.onDestroy()
     }
 
     /**
-     * Android 12 and later: the system shrinks the player by itself on the
-     * Home gesture, told beforehand. Leaving by the Home gesture goes
-     * through the recent apps, too late for [onUserLeaveHint].
+     * The small window's shape and play / pause button. Android 12 and
+     * later: the system shrinks the player by itself on the Home gesture,
+     * told beforehand; that gesture goes through the recent apps, too late
+     * for [onUserLeaveHint].
      */
     private fun updatePip() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !canPip()) return
-        val params = PictureInPictureParams.Builder().setAutoEnterEnabled(pipAspect != null)
-        pipAspect?.let { params.setAspectRatio(it).setSeamlessResizeEnabled(true) }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !canPip()) return
+        val params = PictureInPictureParams.Builder()
+        pipAspect?.let { params.setAspectRatio(it).setActions(listOf(playPauseAction())) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            params.setAutoEnterEnabled(pipAspect != null && pipPlaying).setSeamlessResizeEnabled(true)
+        }
         try {
             setPictureInPictureParams(params.build())
         } catch (_: IllegalStateException) {
             // Picture in picture turned off for the app in the system settings.
         }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.O)
+    private fun playPauseAction(): RemoteAction {
+        val label = if (pipPlaying) "Pause" else "Lecture"
+        val icon = if (pipPlaying) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play
+        val tap = PendingIntent.getBroadcast(
+            this,
+            0,
+            Intent(PIP_PLAY_PAUSE).setPackage(packageName),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
+        return RemoteAction(Icon.createWithResource(this, icon), label, label, tap)
     }
 
     private fun canPip() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
@@ -74,9 +114,14 @@ class MainActivity : FlutterActivity() {
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         val aspect = pipAspect ?: return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S || !canPip()) return
+        if (!pipPlaying || Build.VERSION.SDK_INT >= Build.VERSION_CODES.S || !canPip()) return
         try {
-            enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(aspect).build())
+            enterPictureInPictureMode(
+                PictureInPictureParams.Builder()
+                    .setAspectRatio(aspect)
+                    .setActions(listOf(playPauseAction()))
+                    .build(),
+            )
         } catch (_: IllegalStateException) {
             // Picture in picture turned off for the app in the system settings.
         }
@@ -111,6 +156,7 @@ class MainActivity : FlutterActivity() {
                     }
                     "setPip" -> {
                         pipAspect = pipAspect(call.argument<Int>("width"), call.argument<Int>("height"))
+                        pipPlaying = call.argument<Boolean>("playing") == true
                         updatePip()
                         result.success(null)
                     }
@@ -296,5 +342,6 @@ class MainActivity : FlutterActivity() {
 
     private companion object {
         const val SPEECH_REQUEST = 4701
+        const val PIP_PLAY_PAUSE = "app.bythefire.tv.PIP_PLAY_PAUSE"
     }
 }

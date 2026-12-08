@@ -10,7 +10,8 @@ import '../player/playback.dart';
 /// - Home pauses it;
 /// - on a phone, while it plays, Home shrinks it into a small window
 ///   instead (picture in picture), where it goes on; [onPip] says when that
-///   window opens and closes. Closing it pauses the player.
+///   window opens and closes. Its button plays and pauses; closing it
+///   pauses the player.
 class PlayerWindow {
   PlayerWindow._(this._player, this._onPip, {required bool pip}) {
     _current = this;
@@ -46,14 +47,21 @@ class PlayerWindow {
   }
 
   static Future<void> _onCall(MethodCall call) async {
-    if (call.method == 'pipChanged') _current?._onPip(call.arguments == true);
+    switch (call.method) {
+      case 'pipChanged':
+        _current?._onPip(call.arguments == true);
+      case 'pipPlayPause':
+        await _current?._player.playOrPause();
+    }
   }
 
   void _update() {
     final state = _player.state;
-    final args = state.playing
-        ? {'width': state.width ?? 0, 'height': state.height ?? 0}
-        : const <String, Object?>{};
+    final args = {
+      'width': state.width ?? 0,
+      'height': state.height ?? 0,
+      'playing': state.playing,
+    };
     final key = args.toString();
     if (key == _sent) return;
     _sent = key;
