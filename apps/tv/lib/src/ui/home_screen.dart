@@ -54,6 +54,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       _resumeLastChannel();
       _warnSubscription();
       if (mounted) await checkForUpdate(context, ref, tvUpdates);
+      if (mounted) await showNotesAfterUpdate(context, ref, tvUpdates);
     });
     // The app may stay open for days on a TV: the sources are refreshed
     // as they get old, not only at launch.

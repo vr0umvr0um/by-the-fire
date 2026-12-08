@@ -124,6 +124,7 @@ class _TrackerHomeState extends ConsumerState<TrackerHome> {
       ref.read(notificationSchedulerProvider);
       ref.read(factsFetchProvider.notifier).run();
       checkForUpdate(context, ref, trackerUpdates);
+      unawaited(showNotesAfterUpdate(context, ref, trackerUpdates));
       unawaited(runWeeklyBackup(ref));
     });
   }
