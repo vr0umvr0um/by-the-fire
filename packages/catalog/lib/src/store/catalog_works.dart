@@ -163,8 +163,9 @@ extension CatalogWorks on CatalogStore {
       final logos = <String, String>{
         for (final part in _parts(missing))
           for (final r in db.select(
+            // `+`: through group_key, not through the whole source.
             'SELECT group_key, MAX(logo) AS logo FROM items '
-            'WHERE source_id = ? AND group_key IN (${_marks(part.length)}) '
+            'WHERE +source_id = ? AND group_key IN (${_marks(part.length)}) '
             "AND logo IS NOT NULL AND logo <> '' GROUP BY group_key",
             [part.first.sourceId, ...part.map((i) => i.groupKey)],
           ))
