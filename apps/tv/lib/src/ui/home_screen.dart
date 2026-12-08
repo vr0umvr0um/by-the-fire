@@ -27,8 +27,8 @@ class HomeScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
-  /// Opens on « Direct ».
-  int _tab = 1;
+  /// Opens on « Suivie ».
+  int _tab = 0;
 
   static const _destinations = [
     (Icons.bookmark_border, Icons.bookmark, 'Suivie'),

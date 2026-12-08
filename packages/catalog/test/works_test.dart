@@ -259,4 +259,21 @@ void main() {
     db.close();
     await dir.delete(recursive: true);
   });
+
+  test('the corrected language of version 18 is dropped', () async {
+    final dir = await Directory.systemTemp.createTemp('btf');
+    final path = '${dir.path}/catalog.db';
+    var db = CatalogStore.open(path);
+    db.db.execute(
+      'ALTER TABLE item_edits ADD COLUMN audio TEXT; PRAGMA user_version = 18;',
+    );
+    db.close();
+    db = CatalogStore.open(path);
+    expect(
+      db.db.select('PRAGMA table_info(item_edits)').map((r) => r['name']),
+      isNot(contains('audio')),
+    );
+    db.close();
+    await dir.delete(recursive: true);
+  });
 }

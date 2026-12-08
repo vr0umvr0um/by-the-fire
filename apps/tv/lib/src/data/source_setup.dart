@@ -157,20 +157,6 @@ class SourceSetup {
           credentials.server.toString(),
         );
         await _vault(() => secrets.saveXtream(id, credentials));
-        final backups = <String>[];
-        for (final b in draft.backups.map(cleanAddress)) {
-          if (b.isEmpty) continue;
-          try {
-            // A pasted M3U link gives its server.
-            final server =
-                XtreamCredentials.fromM3uLink(b)?.server ??
-                XtreamCredentials.normalizeServer(b);
-            if (server != credentials.server) backups.add(server.toString());
-          } on FormatException {
-            throw SourceSetupException('Adresse de secours invalide : $b');
-          }
-        }
-        await _vault(() => secrets.saveBackups(id, backups));
       } else {
         final location = cleanAddress(draft.m3u);
         if (location.isEmpty) {
@@ -185,11 +171,6 @@ class SourceSetup {
           remote ? '${uri.scheme}://${uri.host}' : 'fichier local',
         );
         await _vault(() => secrets.saveM3u(id, location));
-        final backups = [
-          for (final b in draft.backups.map(cleanAddress))
-            if (b.isNotEmpty && b != location) b,
-        ];
-        await _vault(() => secrets.saveBackups(id, backups));
       }
       final guideUrl = cleanAddress(draft.guideUrl ?? '');
       guide = GuideSettings(
@@ -234,7 +215,6 @@ class SourceSetup {
   Future<SourceDraft?> draftOf(CatalogSource source) async {
     final secrets = ref.read(sourceSecretsProvider);
     final guide = await secrets.guide(source.id);
-    final backups = await secrets.backups(source.id);
     if (source.kind == SourceKind.xtream) {
       final c = await secrets.xtream(source.id);
       if (c == null) return null;
@@ -247,7 +227,6 @@ class SourceSetup {
         password: c.password,
         guideUrl: guide.url,
         guideFull: guide.full,
-        backups: backups,
       );
     }
     final location = await secrets.m3uLocation(source.id);
@@ -258,7 +237,6 @@ class SourceSetup {
       uid: source.uid,
       m3u: location,
       guideUrl: guide.url,
-      backups: backups,
     );
   }
 }

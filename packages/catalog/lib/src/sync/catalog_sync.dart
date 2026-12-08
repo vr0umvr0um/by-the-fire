@@ -79,8 +79,6 @@ extension CatalogSync on CatalogStore {
           'hidden': r['hidden'],
           'position': r['position'],
           'epg': r['epg_id'],
-          // Only when set: older entries stay as they were in the file.
-          if (r['audio'] != null) 'audio': r['audio'],
         },
       );
     }
@@ -277,14 +275,14 @@ extension CatalogSync on CatalogStore {
           final epg = family == 'item';
           db.execute(
             'INSERT OR REPLACE INTO $table (source_id, kind, external_id, '
-            'name, hidden, position${epg ? ', epg_id, audio' : ''}) '
-            'VALUES (?, ?, ?, ?, ?, ?${epg ? ', ?, ?' : ''})',
+            'name, hidden, position${epg ? ', epg_id' : ''}) '
+            'VALUES (?, ?, ?, ?, ?, ?${epg ? ', ?' : ''})',
             [
               ...key,
               v['name'],
               v['hidden'] ?? 0,
               v['position'],
-              if (epg) ...[v['epg'], v['audio']],
+              if (epg) v['epg'],
             ],
           );
         }

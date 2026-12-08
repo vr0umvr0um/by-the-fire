@@ -263,32 +263,6 @@ class _WorkScreenState extends ConsumerState<WorkScreen> {
       EditAction(Icons.travel_explore, 'Corriger la fiche TMDB', () {
         showTmdbCorrection(context, ref, lead, versions);
       }),
-      EditAction(Icons.translate, 'Corriger la langue…', () async {
-        final version = versions.length == 1
-            ? versions.single
-            : await showDialog<CatalogItem>(
-                context: context,
-                builder: (context) => SimpleDialog(
-                  title: const Text('Quelle version ?'),
-                  children: [
-                    for (final (i, v) in versions.indexed)
-                      ListTile(
-                        autofocus: i == 0,
-                        title: Text(v.rawName),
-                        subtitle: Text(
-                          v.audio.isEmpty
-                              ? 'Langue inconnue'
-                              : v.audio.map(languageLabel).join(', '),
-                        ),
-                        onTap: () => Navigator.pop(context, v),
-                      ),
-                  ],
-                ),
-              );
-        if (version != null && mounted) {
-          await correctLanguage(context, ref, version);
-        }
-      }),
       EditAction(Icons.visibility_off_outlined, 'Masquer $what', () {
         applyEdit(
           ref,

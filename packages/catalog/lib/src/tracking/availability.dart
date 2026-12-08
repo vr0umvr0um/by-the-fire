@@ -33,7 +33,7 @@ extension PlaylistAvailability on CatalogStore {
     for (final r in db.select(
       'SELECT m.tmdb_id AS t, '
       "CASE WHEN i.kind = 'movie' THEN 'movie' ELSE 'tv' END AS k, "
-      "GROUP_CONCAT(DISTINCT COALESCE(ie.audio, i.audio)) AS a "
+      "GROUP_CONCAT(DISTINCT i.audio) AS a "
       'FROM items i JOIN tmdb_matches m ON m.group_key = i.group_key '
       '$editJoins '
       "WHERE i.source_id = ? AND i.kind IN ('movie', 'series', 'episode') "
