@@ -136,6 +136,50 @@ List<PlannedNotification> plannedReleases(
   return out;
 }
 
+/// The release days of the films of « À voir » coming in the next
+/// [notifyDays] days, at [notifyHour].
+List<PlannedNotification> plannedFilms(
+  Iterable<WatchlistFilm> films,
+  DateTime now,
+) => [
+  for (final f in films)
+    if (f.released case final d?)
+      if (DateTime(d.year, d.month, d.day, notifyHour) case final at
+          when at.isAfter(now) &&
+              at.difference(now) <= const Duration(days: notifyDays))
+        PlannedNotification(
+          // As in [plannedReleases]: the same film is told once.
+          (0x40000000 | (f.entry.tmdbId * 2 + TmdbKind.movie.index)) &
+              0x7fffffff,
+          at,
+          f.entry.title,
+          'Un film de ta liste sort aujourd’hui',
+        ),
+];
+
+/// Local setting: the seasons known of each series followed
+/// (`1396:5,1399:8`), to tell when one more is announced.
+const seasonsSetting = 'tracker.seasons';
+
+/// The series of [shows] with more seasons (specials left out) than
+/// [known] says, with the number of their last season; and the counts to
+/// keep. A series never counted is only counted.
+(List<(LibraryEntry, int)>, Map<int, int>) newSeasons(
+  Map<int, int> known,
+  Iterable<(LibraryEntry, TmdbShow)> shows,
+) {
+  final fresh = <(LibraryEntry, int)>[];
+  final counts = <int, int>{};
+  for (final (entry, show) in shows) {
+    final n = show.seasons.where((s) => !s.isSpecials).length;
+    counts[show.id] = n;
+    if (known[show.id] case final before? when n > before) {
+      fresh.add((entry, n));
+    }
+  }
+  return (fresh, counts);
+}
+
 /// Plans the notifications again when the series followed, what was
 /// watched or the setting change. Android only: nothing elsewhere, nor in
 /// the tests.
@@ -148,6 +192,9 @@ final notificationSchedulerProvider = Provider<void>((ref) {
   }, fireImmediately: true);
   ref.listen(notifyEnabledProvider, (_, _) => plan());
   ref.listen(followedPeopleProvider, (_, _) => plan());
+  ref.listen(watchlistFilmsProvider, (_, next) {
+    if (next.hasValue) plan();
+  });
 });
 
 class _Scheduler {
@@ -174,9 +221,11 @@ class _Scheduler {
     final people = ref.read(followedPeopleProvider);
     final key = ref.read(tmdbKeyProvider.future);
     final language = ref.read(tmdbLanguageProvider);
+    final films = ref.read(watchlistFilmsProvider).value ?? const [];
     _last = _last
         .then(
-          (_) async => _plan(store, on, await _people(people, key, language)),
+          (_) async =>
+              _plan(store, on, await _people(people, key, language), films),
         )
         .catchError((Object _) {});
   }
@@ -217,6 +266,7 @@ class _Scheduler {
     CatalogStore store,
     bool on,
     List<TmdbPersonSheet> people,
+    List<WatchlistFilm> films,
   ) async {
     if (!await (_ready ??= _init())) return;
     // Pending only: a reminder already shown stays.
@@ -231,9 +281,49 @@ class _Scheduler {
       store.calendar(now, now.add(const Duration(days: notifyDays))),
       now,
     );
-    final releases = plannedReleases(people, now);
-    if (planned.isEmpty && releases.isEmpty) return;
+    final releases = [
+      ...plannedReleases(people, now),
+      ...plannedFilms(films, now),
+    ];
+    final (seasons, counts) = newSeasons(
+      {
+        for (final pair in (store.setting(seasonsSetting) ?? '').split(','))
+          if (pair.split(':') case [final id, final n])
+            if ((int.tryParse(id), int.tryParse(n)) case (final i?, final c?))
+              i: c,
+      },
+      [
+        for (final e in store.library(
+          kind: TmdbKind.tv,
+          status: LibraryStatus.following,
+        ))
+          if (store.cachedShow(e.tmdbId)?.show case final show?) (e, show),
+      ],
+    );
+    store.setSetting(
+      seasonsSetting,
+      counts.isEmpty
+          ? null
+          : [for (final c in counts.entries) '${c.key}:${c.value}'].join(','),
+    );
+    if (planned.isEmpty && releases.isEmpty && seasons.isEmpty) return;
     if (await android?.requestNotificationsPermission() == false) return;
+    for (final (entry, n) in seasons) {
+      await _plugin.show(
+        id: (0x20000000 | entry.tmdbId) & 0x3fffffff,
+        title: entry.title,
+        body: 'Saison $n annoncée',
+        notificationDetails: const NotificationDetails(
+          android: AndroidNotificationDetails(
+            'seasons',
+            'Nouvelles saisons',
+            channelDescription:
+                'Quand une nouvelle saison d’une série que tu regardes est '
+                'annoncée.',
+          ),
+        ),
+      );
+    }
     const details = NotificationDetails(
       android: AndroidNotificationDetails(
         'episodes',
@@ -245,9 +335,10 @@ class _Scheduler {
     const releaseDetails = NotificationDetails(
       android: AndroidNotificationDetails(
         'releases',
-        'Sorties des personnes suivies',
+        'Sorties de films et séries',
         channelDescription:
-            'Le jour où sort un film ou une série d’une personne que tu suis.',
+            'Le jour où sort un film de ta liste, ou un film ou une série '
+            'd’une personne que tu suis.',
       ),
     );
     for (final (n, d) in [

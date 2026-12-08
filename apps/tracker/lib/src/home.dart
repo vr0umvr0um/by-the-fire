@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:btf_common/btf_common.dart';
 import 'package:btf_ui/btf_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -13,6 +14,91 @@ import 'search_screen.dart';
 import 'settings_screen.dart';
 import 'stats_screen.dart';
 import 'up_next_screen.dart';
+
+/// The keys of the computer: Échap goes back, Ctrl+1 to 4 open a place,
+/// Ctrl+F the search, F1 lists them. Above every screen of [navigator].
+class TrackerShortcuts extends ConsumerWidget {
+  const TrackerShortcuts({
+    super.key,
+    required this.navigator,
+    required this.child,
+  });
+
+  final GlobalKey<NavigatorState> navigator;
+  final Widget child;
+
+  static const _keys = [
+    ('Échap', 'Revenir en arrière'),
+    ('Ctrl+1 à Ctrl+4', 'À suivre, Bibliothèque, Pour toi, Rechercher'),
+    ('Ctrl+F', 'Rechercher'),
+    ('Clic droit, touche Menu, Maj+F10', 'Actions d’une affiche'),
+    ('F1', 'Cette aide'),
+  ];
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    void open(int tab) {
+      navigator.currentState?.popUntil((r) => r.isFirst);
+      ref.read(trackerTabProvider.notifier).show(tab);
+    }
+
+    void help() {
+      final context = navigator.currentContext;
+      if (context == null) return;
+      showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Raccourcis clavier'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final (key, what) in _keys)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: '$key  ',
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        TextSpan(text: what),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Fermer'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): () =>
+            navigator.currentState?.maybePop(),
+        const SingleActivator(LogicalKeyboardKey.f1): help,
+        const SingleActivator(LogicalKeyboardKey.keyF, control: true): () =>
+            open(TrackerTab.search),
+        for (final (i, key) in const [
+          LogicalKeyboardKey.digit1,
+          LogicalKeyboardKey.digit2,
+          LogicalKeyboardKey.digit3,
+          LogicalKeyboardKey.digit4,
+        ].indexed)
+          SingleActivator(key, control: true): () => open(i),
+      },
+      child: child,
+    );
+  }
+}
 
 /// The four places of the tracker, at the bottom of the screen; the
 /// settings behind the gear above.

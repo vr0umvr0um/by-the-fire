@@ -192,7 +192,12 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                     ),
                   ),
                 const SizedBox(height: 12),
-                if (_year case final year?) _YearRecap(year: year, stats: s),
+                if (_year case final year?)
+                  _YearRecap(
+                    year: year,
+                    stats: s,
+                    previous: ref.watch(statsProvider(year - 1)),
+                  ),
                 if (fetch case (final done, final total))
                   Padding(
                     padding: const EdgeInsets.only(bottom: 12),
@@ -218,6 +223,8 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                     _Tile(_thousands(s.episodes), 'épisodes'),
                     _Tile(_thousands(s.movies), 'films'),
                     _Tile('${s.seriesFinished}', 'séries terminées'),
+                    if (s.longestStreak > 1)
+                      _Tile('${s.longestStreak}', 'jours d’affilée au plus'),
                   ],
                 ),
                 const SizedBox(height: 28),
@@ -238,6 +245,38 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                   Text('Par genre', style: text.titleMedium),
                   const SizedBox(height: 12),
                   _GenreBars(s.genres.take(8).toList()),
+                ],
+                if (s.minutes > 0) ...[
+                  const SizedBox(height: 28),
+                  Text('Par jour de la semaine', style: text.titleMedium),
+                  const SizedBox(height: 12),
+                  _GenreBars([
+                    for (final (i, d) in const [
+                      'Lundi',
+                      'Mardi',
+                      'Mercredi',
+                      'Jeudi',
+                      'Vendredi',
+                      'Samedi',
+                      'Dimanche',
+                    ].indexed)
+                      (d, s.byWeekday[i]),
+                  ]),
+                  const SizedBox(height: 28),
+                  Text('Au fil de la journée', style: text.titleMedium),
+                  const SizedBox(height: 12),
+                  _GenreBars([
+                    for (final (label, from, to) in const [
+                      ('Matin', 6, 12),
+                      ('Après-midi', 12, 18),
+                      ('Soirée', 18, 24),
+                      ('Nuit', 0, 6),
+                    ])
+                      (
+                        label,
+                        s.byHour.sublist(from, to).fold(0, (a, b) => a + b),
+                      ),
+                  ]),
                 ],
                 if (s.topSeries.isNotEmpty) ...[
                   const SizedBox(height: 28),
@@ -371,7 +410,7 @@ class _GenreBars extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final most = genres.first.$2;
+    final most = genres.map((g) => g.$2).fold(1, max);
     return Column(
       children: [
         for (final (name, minutes) in genres)
@@ -389,7 +428,9 @@ class _GenreBars extends StatelessWidget {
                       alignment: Alignment.centerLeft,
                       child: Container(
                         height: 12,
-                        width: max(c.maxWidth * minutes / most, 2),
+                        width: minutes == 0
+                            ? 0
+                            : max(c.maxWidth * minutes / most, 2),
                         decoration: const BoxDecoration(
                           color: BtfColors.violet,
                           borderRadius: BorderRadius.horizontal(
@@ -417,10 +458,13 @@ class _GenreBars extends StatelessWidget {
 
 /// « Mon année »: the year told in a few lines.
 class _YearRecap extends StatelessWidget {
-  const _YearRecap({required this.year, required this.stats});
+  const _YearRecap({required this.year, required this.stats, this.previous});
 
   final int year;
   final TrackerStats stats;
+
+  /// The year before, to compare.
+  final TrackerStats? previous;
 
   @override
   Widget build(BuildContext context) {
@@ -441,6 +485,26 @@ class _YearRecap extends StatelessWidget {
           '${_thousands(s.episodes)} épisodes et '
               '${_thousands(s.movies)} ${s.movies > 1 ? 'films' : 'film'}',
         ),
+        if (previous case final p? when p.minutes > 0)
+          (
+            Icons.compare_arrows,
+            switch (((s.minutes - p.minutes) * 100 / p.minutes).round()) {
+              0 => 'Autant qu’en ${year - 1}',
+              final d when d > 0 => '$d % de plus qu’en ${year - 1}',
+              final d => '${-d} % de moins qu’en ${year - 1}',
+            },
+          ),
+        if (s.longestStreak > 1)
+          (
+            Icons.local_fire_department_outlined,
+            '${s.longestStreak} jours d’affilée au plus',
+          ),
+        if (s.finishedSeries.isNotEmpty)
+          (
+            Icons.flag_outlined,
+            '${s.finishedSeries.length > 1 ? 'Séries terminées' : 'Série terminée'}'
+                ' : ${s.finishedSeries.join(', ')}',
+          ),
         if (best != null)
           (
             Icons.calendar_month,

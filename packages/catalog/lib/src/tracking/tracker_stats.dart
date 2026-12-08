@@ -52,6 +52,16 @@ class TrackerStats {
   /// Days with something watched.
   int activeDays = 0;
 
+  /// Most days in a row with something watched.
+  int longestStreak = 0;
+
+  /// Minutes by day of the week (Monday first) and by hour, local time.
+  final List<int> byWeekday = List.filled(7, 0);
+  final List<int> byHour = List.filled(24, 0);
+
+  /// Series all seen of which the last episode was watched in the period.
+  final List<String> finishedSeries = [];
+
   /// The month watched the most; null when nothing was.
   MonthStats? get bestMonth {
     MonthStats? best;
@@ -227,6 +237,8 @@ extension TrackerStatistics on CatalogStore {
       }
       final minutes = runtime ?? (t.isEpisode ? episodeGuess : movieGuess);
       stats.minutes += minutes;
+      stats.byWeekday[local.weekday - 1] += minutes;
+      stats.byHour[local.hour] += minutes;
       if (runtime != null) stats.knownMinutes += minutes;
       for (final g in f?.genres ?? const <String>[]) {
         genres[g] = (genres[g] ?? 0) + minutes;
@@ -242,6 +254,14 @@ extension TrackerStatistics on CatalogStore {
     }
     stats.months.addAll(months.values);
     stats.activeDays = days.length;
+    final sorted = [for (final (y, m, d) in days) DateTime.utc(y, m, d)]
+      ..sort();
+    for (var i = 0, run = 0; i < sorted.length; i++) {
+      run = i > 0 && sorted[i].difference(sorted[i - 1]).inDays == 1
+          ? run + 1
+          : 1;
+      if (run > stats.longestStreak) stats.longestStreak = run;
+    }
     final rated = ratings(TmdbKind.movie);
     final seen = films.entries.where((f) => f.value.isNotEmpty).toList();
     // Sorted by rating; the same rating keeps the order they were seen.
@@ -261,10 +281,18 @@ extension TrackerStatistics on CatalogStore {
       for (final e in this.library(kind: TmdbKind.tv)) e.tmdbId: e,
     };
     stats.seriesStarted = episodesByShow.length;
+    final lastSeen = lastEpisodeWatches();
     for (final e in library.values) {
       if (e.status == LibraryStatus.following) stats.seriesFollowing++;
       final show = shows[e.tmdbId] ?? cachedShow(e.tmdbId)?.show;
-      if (show != null && showProgress(show).finished) stats.seriesFinished++;
+      if (show == null || !showProgress(show).finished) continue;
+      stats.seriesFinished++;
+      final last = lastSeen[e.tmdbId]?.toLocal();
+      if (last != null &&
+          (year == null || last.year == year) &&
+          (since == null || !last.isBefore(since))) {
+        stats.finishedSeries.add(e.title);
+      }
     }
     final top = episodesByShow.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));

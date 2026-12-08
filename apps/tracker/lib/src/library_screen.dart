@@ -15,10 +15,34 @@ enum LibrarySort {
   added('Ajout récent'),
   title('Titre'),
   year('Année'),
-  rating('Ma note');
+  rating('Ma note'),
+  lastSeen('Vu récemment'),
+  timeLeft('Temps restant');
 
   const LibrarySort(this.label);
   final String label;
+}
+
+/// What the library keeps: a genre, a decade (its first year), a lowest
+/// rating of mine; null for any.
+class LibraryFilter {
+  const LibraryFilter({this.genre, this.decade, this.minRating});
+
+  final String? genre;
+  final int? decade;
+  final int? minRating;
+
+  bool get isEmpty => genre == null && decade == null && minRating == null;
+
+  /// [genres]: null when TMDB was never asked (left out by a genre).
+  bool matches({
+    required int? year,
+    required int? rating,
+    required List<String>? genres,
+  }) =>
+      (genre == null || (genres?.contains(genre) ?? false)) &&
+      (decade == null || (year != null && year ~/ 10 * 10 == decade)) &&
+      (minRating == null || (rating != null && rating >= minRating!));
 }
 
 /// Whether [entry] answers [query] (title or original title, accents and
@@ -32,12 +56,15 @@ bool libraryMatches(LibraryEntry entry, String query) {
   ].any((t) => foldDiacritics(t.toLowerCase()).contains(q));
 }
 
-/// [entries] in the order of [sort]; [ratings] by TMDB id.
+/// [entries] in the order of [sort]; [ratings], [lastSeen] (last time
+/// watched) and [minutesLeft] by TMDB id. Those without come last.
 List<LibraryEntry> sortLibrary(
   List<LibraryEntry> entries,
   LibrarySort sort,
-  Map<int, int> ratings,
-) {
+  Map<int, int> ratings, {
+  Map<int, DateTime> lastSeen = const {},
+  Map<int, int> minutesLeft = const {},
+}) {
   int byTitle(LibraryEntry a, LibraryEntry b) =>
       foldDiacritics(a.title.toLowerCase())
           .compareTo(foldDiacritics(b.title.toLowerCase()));
@@ -55,6 +82,23 @@ List<LibraryEntry> sortLibrary(
     case LibrarySort.rating:
       out.sort((a, b) {
         final c = (ratings[b.tmdbId] ?? 0).compareTo(ratings[a.tmdbId] ?? 0);
+        return c != 0 ? c : byTitle(a, b);
+      });
+    case LibrarySort.lastSeen:
+      final never = DateTime(0);
+      out.sort((a, b) {
+        final c = (lastSeen[b.tmdbId] ?? never).compareTo(
+          lastSeen[a.tmdbId] ?? never,
+        );
+        return c != 0 ? c : byTitle(a, b);
+      });
+    case LibrarySort.timeLeft:
+      // The shortest first: what can be finished soon.
+      const unknown = 1 << 30;
+      out.sort((a, b) {
+        final c = (minutesLeft[a.tmdbId] ?? unknown).compareTo(
+          minutesLeft[b.tmdbId] ?? unknown,
+        );
         return c != 0 ? c : byTitle(a, b);
       });
   }
@@ -77,6 +121,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   /// Only what a playlist of the user has.
   bool _inPlaylist = false;
+  LibraryFilter _filter = const LibraryFilter();
 
   @override
   void dispose() {
@@ -95,22 +140,17 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final q = foldDiacritics(_query.trim().toLowerCase());
     final available = ref.watch(availabilityProvider);
     final inPlaylist = _inPlaylist && available.isNotEmpty;
-    bool shown(TmdbKind kind, int id) =>
-        !inPlaylist || available.containsKey((kind, id));
-
-    List<LibraryEntry> pick(TmdbKind kind, bool Function(LibraryEntry) keep) =>
-        sortLibrary(
-          [
-            for (final e in library)
-              if (e.kind == kind &&
-                  keep(e) &&
-                  libraryMatches(e, _query) &&
-                  shown(kind, e.tmdbId))
-                e,
-          ],
-          _sort,
-          kind == TmdbKind.tv ? tvRatings : movieRatings,
-        );
+    final filter = _filter;
+    bool shown(TmdbKind kind, int id, {int? year}) =>
+        (!inPlaylist || available.containsKey((kind, id))) &&
+        (filter.isEmpty ||
+            filter.matches(
+              year: year,
+              rating: (kind == TmdbKind.tv ? tvRatings : movieRatings)[id],
+              genres: filter.genre == null
+                  ? null
+                  : store.cachedFacts(kind, id)?.genres,
+            ));
 
     final now = DateTime.now();
     final progress = <int, ShowProgress>{
@@ -119,6 +159,29 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           if (store.cachedShow(e.tmdbId)?.show case final show?)
             e.tmdbId: store.showProgress(show),
     };
+    final tvSeen = store.lastEpisodeWatches();
+    final movieSeen = {for (final m in seen) m.tmdbId: m.at};
+
+    List<LibraryEntry> pick(TmdbKind kind, bool Function(LibraryEntry) keep) =>
+        sortLibrary(
+          [
+            for (final e in library)
+              if (e.kind == kind &&
+                  keep(e) &&
+                  libraryMatches(e, _query) &&
+                  shown(kind, e.tmdbId, year: e.year))
+                e,
+          ],
+          _sort,
+          kind == TmdbKind.tv ? tvRatings : movieRatings,
+          lastSeen: kind == TmdbKind.tv ? tvSeen : movieSeen,
+          minutesLeft: kind == TmdbKind.tv
+              ? {
+                  for (final MapEntry(:key, :value) in progress.entries)
+                    if (value.minutesToWatch > 0) key: value.minutesToWatch,
+                }
+              : const {},
+        );
     bool finished(LibraryEntry e) => progress[e.tmdbId]?.finished ?? false;
     // Following, all that is out is seen: waiting for the next episode.
     bool upToDate(LibraryEntry e) => switch (progress[e.tmdbId]) {
@@ -126,10 +189,19 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       null => false,
     };
 
+    // From the journal: known even before TMDB describes the series.
+    bool started(LibraryEntry e) => tvSeen.containsKey(e.tmdbId);
     final following = pick(
       TmdbKind.tv,
       (e) =>
-          e.status == LibraryStatus.following && !finished(e) && !upToDate(e),
+          e.status == LibraryStatus.following &&
+          started(e) &&
+          !finished(e) &&
+          !upToDate(e),
+    );
+    final notStarted = pick(
+      TmdbKind.tv,
+      (e) => e.status == LibraryStatus.following && !started(e),
     );
     final waiting = pick(
       TmdbKind.tv,
@@ -177,9 +249,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       for (final m in seen)
         if ((q.isEmpty ||
                 foldDiacritics((m.title ?? '').toLowerCase()).contains(q)) &&
-            shown(TmdbKind.movie, m.tmdbId))
+            shown(
+              TmdbKind.movie,
+              m.tmdbId,
+              year: store.libraryEntry(TmdbKind.movie, m.tmdbId)?.year,
+            ))
           m,
     ];
+    if (_sort == LibrarySort.lastSeen) {
+      seenShown.sort((a, b) => b.at.compareTo(a.at));
+    }
     if (_sort == LibrarySort.title) {
       seenShown.sort(
         (a, b) =>
@@ -249,6 +328,23 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     ),
                     onPressed: () => setState(() => _inPlaylist = !_inPlaylist),
                   ),
+                IconButton(
+                  tooltip: 'Filtrer',
+                  isSelected: !_filter.isEmpty,
+                  icon: const Icon(Icons.filter_list),
+                  selectedIcon: const Icon(
+                    Icons.filter_list,
+                    color: BtfColors.rose,
+                  ),
+                  onPressed: () => _chooseFilter(
+                    context,
+                    store,
+                    library,
+                    seen,
+                    current: () => _filter,
+                    apply: (f) => setState(() => _filter = f),
+                  ),
+                ),
                 PopupMenuButton<LibrarySort>(
                   tooltip: 'Trier',
                   icon: const Icon(Icons.sort),
@@ -292,6 +388,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                       ('Favoris', favorites(TmdbKind.tv)),
                       for (final (title, entries) in [
                         ('En cours', following),
+                        ('Pas commencées', notStarted),
                         ('À jour', waiting),
                         ('À commencer', toWatch),
                         ('Terminées', done),
@@ -377,6 +474,127 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       ),
     );
   }
+}
+
+/// Genre, decade and lowest rating, chosen in a sheet; every change is
+/// [apply]ed at once.
+Future<void> _chooseFilter(
+  BuildContext context,
+  CatalogStore store,
+  List<LibraryEntry> library,
+  List<SeenMovie> seen, {
+  required LibraryFilter Function() current,
+  required void Function(LibraryFilter) apply,
+}) {
+  final works = [
+    for (final e in library) (e.kind, e.tmdbId, e.year),
+    for (final m in seen)
+      (
+        TmdbKind.movie,
+        m.tmdbId,
+        store.libraryEntry(TmdbKind.movie, m.tmdbId)?.year,
+      ),
+  ];
+  final genres = {
+    for (final (kind, id, _) in works) ...?store.cachedFacts(kind, id)?.genres,
+  }.toList()..sort();
+  final decades = {
+    for (final (_, _, year) in works)
+      if (year != null) year ~/ 10 * 10,
+  }.toList()..sort((a, b) => b.compareTo(a));
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    builder: (sheet) => StatefulBuilder(
+      builder: (sheet, refresh) {
+        void set(LibraryFilter f) {
+          apply(f);
+          refresh(() {});
+        }
+
+        final f = current();
+        Widget title(String text) => Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          child: Text(text, style: Theme.of(sheet).textTheme.titleSmall),
+        );
+        Widget chips<T>(
+          List<T> values,
+          T? chosen,
+          String Function(T) label,
+          LibraryFilter Function(T?) pick,
+        ) => Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final v in values)
+                ChoiceChip(
+                  label: Text(label(v)),
+                  selected: v == chosen,
+                  onSelected: (on) => set(pick(on ? v : null)),
+                ),
+            ],
+          ),
+        );
+        return SafeArea(
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (genres.isNotEmpty) ...[
+                  title('Genre'),
+                  chips(
+                    genres,
+                    f.genre,
+                    (g) => g,
+                    (g) => LibraryFilter(
+                      genre: g,
+                      decade: f.decade,
+                      minRating: f.minRating,
+                    ),
+                  ),
+                ],
+                if (decades.isNotEmpty) ...[
+                  title('Décennie'),
+                  chips(
+                    decades,
+                    f.decade,
+                    (d) => 'Années $d',
+                    (d) => LibraryFilter(
+                      genre: f.genre,
+                      decade: d,
+                      minRating: f.minRating,
+                    ),
+                  ),
+                ],
+                title('Ma note'),
+                chips(
+                  const [6, 7, 8, 9],
+                  f.minRating,
+                  (n) => '$n et plus',
+                  (n) => LibraryFilter(
+                    genre: f.genre,
+                    decade: f.decade,
+                    minRating: n,
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: TextButton(
+                    onPressed: f.isEmpty
+                        ? null
+                        : () => set(const LibraryFilter()),
+                    child: const Text('Tout afficher'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    ),
+  );
 }
 
 void _open(BuildContext context, TmdbKind kind, int id, String title) =>

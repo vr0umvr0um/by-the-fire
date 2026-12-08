@@ -11,6 +11,8 @@ import 'package:btf_tracker/src/stats_screen.dart';
 import 'package:btf_tracker/src/transfer_tile.dart';
 import 'package:btf_tracker/src/up_next_screen.dart';
 import 'package:btf_tracker/src/data.dart';
+import 'package:btf_tracker/src/library_screen.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -329,6 +331,34 @@ void main() {
     expect(store.rating(TmdbKind.tv, 1396), isNull);
   });
 
+  testWidgets('the library is filtered by decade and rating', (tester) async {
+    follow();
+    store.putInLibrary(
+      LibraryEntry(
+        kind: TmdbKind.tv,
+        tmdbId: 2,
+        status: LibraryStatus.following,
+        title: 'Alien',
+        year: 1979,
+        addedAt: DateTime(2026),
+      ),
+    );
+    store.setRating(TmdbKind.tv, 2, 9);
+    await start(tester);
+    await tester.tap(find.text('Bibliothèque').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Filtrer'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('9 et plus'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Années 1970'));
+    await tester.pumpAndSettle();
+    Navigator.of(tester.element(find.text('Ma note'))).pop();
+    await tester.pumpAndSettle();
+    expect(find.text('Alien'), findsOneWidget);
+    expect(find.text('Breaking Bad'), findsNothing);
+  });
+
   testWidgets('the library is searched and sorted', (tester) async {
     follow();
     for (final (id, title, year) in [(1, 'Été 85', 2020), (2, 'Alien', 1979)]) {
@@ -347,7 +377,8 @@ void main() {
     await start(tester);
     await tester.tap(find.text('Bibliothèque').last);
     await tester.pumpAndSettle();
-    expect(find.text('En cours (3)'), findsOneWidget);
+    // Followed, nothing seen yet.
+    expect(find.text('Pas commencées (3)'), findsOneWidget);
     // Posters only, read row by row.
     expect(find.byTooltip('Afficher en liste'), findsNothing);
     bool before(String a, String b) {
@@ -370,7 +401,7 @@ void main() {
     // Accents do not matter.
     await tester.enterText(find.byType(TextField).first, 'ete');
     await tester.pumpAndSettle();
-    expect(find.text('En cours (1)'), findsOneWidget);
+    expect(find.text('Pas commencées (1)'), findsOneWidget);
     expect(find.text('Été 85'), findsOneWidget);
     await tester.enterText(find.byType(TextField).first, 'zzz');
     await tester.pumpAndSettle();
@@ -512,6 +543,56 @@ void main() {
     expect(find.text('Retirer'), findsNothing);
   });
 
+  test('the library: watched lately, time left, and its filters', () {
+    LibraryEntry e(int id, int year) => LibraryEntry(
+      kind: TmdbKind.tv,
+      tmdbId: id,
+      status: LibraryStatus.following,
+      title: 'S$id',
+      year: year,
+      addedAt: DateTime(2026),
+    );
+    final all = [e(1, 1995), e(2, 2008), e(3, 2021)];
+    List<int> ids(List<LibraryEntry> l) => [for (final x in l) x.tmdbId];
+    expect(
+      ids(
+        sortLibrary(
+          all,
+          LibrarySort.lastSeen,
+          const {},
+          lastSeen: {2: DateTime(2026, 12), 3: DateTime(2025)},
+        ),
+      ),
+      [2, 3, 1],
+    );
+    expect(
+      ids(
+        sortLibrary(
+          all,
+          LibrarySort.timeLeft,
+          const {},
+          minutesLeft: {1: 600, 2: 45},
+        ),
+      ),
+      [2, 1, 3],
+    );
+
+    const none = LibraryFilter();
+    expect(none.isEmpty, isTrue);
+    expect(none.matches(year: null, rating: null, genres: null), isTrue);
+    const nineties = LibraryFilter(decade: 1990);
+    expect(nineties.matches(year: 1995, rating: null, genres: null), isTrue);
+    expect(nineties.matches(year: 2001, rating: null, genres: null), isFalse);
+    const good = LibraryFilter(minRating: 8);
+    expect(good.matches(year: null, rating: 8, genres: null), isTrue);
+    expect(good.matches(year: null, rating: 7, genres: null), isFalse);
+    expect(good.matches(year: null, rating: null, genres: null), isFalse);
+    const drama = LibraryFilter(genre: 'Drame');
+    expect(drama.matches(year: null, rating: null, genres: ['Drame']), isTrue);
+    // Genres never read from TMDB: left out.
+    expect(drama.matches(year: null, rating: null, genres: null), isFalse);
+  });
+
   testWidgets('the library sorts series and movies', (tester) async {
     follow();
     store.putInLibrary(
@@ -541,7 +622,8 @@ void main() {
     await start(tester);
     await tester.tap(find.text('Bibliothèque').last);
     await tester.pumpAndSettle();
-    expect(find.text('En cours (1)'), findsOneWidget);
+    // Followed, nothing seen yet.
+    expect(find.text('Pas commencées (1)'), findsOneWidget);
     expect(find.text('À commencer (1)'), findsOneWidget);
     expect(find.text('Plus tard'), findsOneWidget);
 
@@ -571,6 +653,23 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
     expect(find.textContaining('Ajoute ta clé TMDB'), findsOneWidget);
+  });
+
+  testWidgets('the keyboard opens the search and the help', (tester) async {
+    await start(tester);
+    expect(find.byType(TextField), findsNothing);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.f1);
+    await tester.pumpAndSettle();
+    expect(find.text('Raccourcis clavier'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('Raccourcis clavier'), findsNothing);
   });
 
   testWidgets('a year alone searches, with a TMDB key', (tester) async {
@@ -716,6 +815,42 @@ void main() {
     expect(n.body, 'Nouveau film de Denis Villeneuve, aujourd’hui');
     expect(n.id, isNot(notificationId(10, 0, 0)));
     expect(n.id, inInclusiveRange(0, 0x7fffffff));
+  });
+
+  test('films of « À voir » on their release day; seasons announced', () {
+    final now = DateTime(2026, 12, 8, 10);
+    LibraryEntry film(int id, String title) => LibraryEntry(
+      kind: TmdbKind.movie,
+      tmdbId: id,
+      status: LibraryStatus.watchlist,
+      title: title,
+      addedAt: DateTime(2026),
+    );
+    final planned = plannedFilms([
+      (entry: film(1, 'Bientôt'), released: DateTime(2026, 12, 20)),
+      (entry: film(2, 'Déjà sorti'), released: DateTime(2026, 11, 1)),
+      (entry: film(3, 'Sans date'), released: null),
+    ], now);
+    final n = planned.single;
+    expect(n.at, DateTime(2026, 12, 20, notifyHour));
+    expect(n.title, 'Bientôt');
+    expect(n.body, 'Un film de ta liste sort aujourd’hui');
+
+    final show = _show();
+    final entry = LibraryEntry(
+      kind: TmdbKind.tv,
+      tmdbId: show.id,
+      status: LibraryStatus.following,
+      title: 'Breaking Bad',
+      addedAt: DateTime(2026),
+    );
+    // Never counted: nothing to tell, the count is kept.
+    var (fresh, known) = newSeasons(const {}, [(entry, show)]);
+    expect(fresh, isEmpty);
+    expect(known, {show.id: 2});
+    (fresh, known) = newSeasons({show.id: 1}, [(entry, show)]);
+    expect(fresh.single.$2, 2);
+    expect(known, {show.id: 2});
   });
 
   test('reminders: at 9 h on the air day, ahead, not watched', () {

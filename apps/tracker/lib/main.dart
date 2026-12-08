@@ -24,13 +24,23 @@ Future<void> main() async {
   );
 }
 
-class ByTheFireTrackerApp extends StatelessWidget {
+class ByTheFireTrackerApp extends StatefulWidget {
   const ByTheFireTrackerApp({super.key});
+
+  @override
+  State<ByTheFireTrackerApp> createState() => _ByTheFireTrackerAppState();
+}
+
+class _ByTheFireTrackerAppState extends State<ByTheFireTrackerApp> {
+  final _navigator = GlobalKey<NavigatorState>();
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'By The Fire Tracker',
+      navigatorKey: _navigator,
+      builder: (context, child) =>
+          TrackerShortcuts(navigator: _navigator, child: child!),
       debugShowCheckedModeBanner: false,
       theme: BtfTheme.dark(),
       // The app speaks French: so do the texts Flutter writes itself
