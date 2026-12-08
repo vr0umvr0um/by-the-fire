@@ -1,7 +1,9 @@
+import 'package:btf_catalog/btf_catalog.dart';
 import 'package:btf_ui/btf_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../app_providers.dart';
 import 'update_controller.dart';
 import 'updater.dart';
 
@@ -209,6 +211,27 @@ class UpdateSettingsTile extends ConsumerWidget {
       ],
     );
   }
+}
+
+/// Once after each update, the notes of the new version. Nothing on a first
+/// install nor on a development build. The version seen stays on this
+/// device (not synchronised).
+Future<void> showNotesAfterUpdate(
+  BuildContext context,
+  WidgetRef ref,
+  UpdateTarget target,
+) async {
+  if (AppVersion.tryParse(currentVersion) == null) return;
+  final store = ref.read(catalogStoreProvider);
+  final key = 'update.seen.${target.tagPrefix}';
+  final seen = store.setting(key);
+  if (seen == currentVersion) return;
+  store.setSetting(key, currentVersion);
+  if (seen == null || !context.mounted) return;
+  await showDialog<void>(
+    context: context,
+    builder: (_) => _NotesDialog(target: target),
+  );
 }
 
 /// What changed in the installed version, read from its published release.
