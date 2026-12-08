@@ -74,6 +74,68 @@ List<PlannedNotification> plannedNotifications(
   return out;
 }
 
+/// Local setting: the people whose new films and series are announced
+/// (TMDB ids, `1,2`).
+const peopleSetting = 'tracker.people';
+
+/// The people followed, on this device.
+final followedPeopleProvider = NotifierProvider<FollowedPeople, Set<int>>(
+  FollowedPeople.new,
+);
+
+class FollowedPeople extends Notifier<Set<int>> {
+  @override
+  Set<int> build() => {
+    for (final s
+        in (ref.watch(catalogStoreProvider).setting(peopleSetting) ?? '').split(
+          ',',
+        ))
+      ?int.tryParse(s),
+  };
+
+  void set(int id, bool follow) {
+    final next = {...state};
+    follow ? next.add(id) : next.remove(id);
+    ref
+        .read(catalogStoreProvider)
+        .setSetting(peopleSetting, next.isEmpty ? null : next.join(','));
+    state = next;
+  }
+}
+
+/// The release days of the films and series of [people] coming in the
+/// next [notifyDays] days, at [notifyHour]; each work once.
+List<PlannedNotification> plannedReleases(
+  Iterable<TmdbPersonSheet> people,
+  DateTime now,
+) {
+  final done = <(TmdbKind, int)>{};
+  final out = <PlannedNotification>[];
+  for (final p in people) {
+    for (final c in p.credits) {
+      final d = c.work.released;
+      if (d == null) continue;
+      final at = DateTime(d.year, d.month, d.day, notifyHour);
+      if (!at.isAfter(now) ||
+          at.difference(now) > const Duration(days: notifyDays) ||
+          !done.add((c.kind, c.work.id))) {
+        continue;
+      }
+      final what = c.kind == TmdbKind.movie ? 'Nouveau film' : 'Nouvelle série';
+      out.add(
+        PlannedNotification(
+          // Bit 30 set: apart from the episodes' ids.
+          (0x40000000 | (c.work.id * 2 + c.kind.index)) & 0x7fffffff,
+          at,
+          c.work.title,
+          '$what ${c.crew ? 'de' : 'avec'} ${p.person.name}, aujourd’hui',
+        ),
+      );
+    }
+  }
+  return out;
+}
+
 /// Plans the notifications again when the series followed, what was
 /// watched or the setting change. Android only: nothing elsewhere, nor in
 /// the tests.
@@ -85,6 +147,7 @@ final notificationSchedulerProvider = Provider<void>((ref) {
     if (next.hasValue) plan();
   }, fireImmediately: true);
   ref.listen(notifyEnabledProvider, (_, _) => plan());
+  ref.listen(followedPeopleProvider, (_, _) => plan());
 });
 
 class _Scheduler {
@@ -101,14 +164,60 @@ class _Scheduler {
     return ok ?? false;
   }
 
+  /// The sheets of the people followed, with when they were read.
+  final _sheets = <int, (DateTime, TmdbPersonSheet)>{};
+
   /// One plan at a time, in order.
   void plan(Ref ref) {
     final on = ref.read(notifyEnabledProvider);
     final store = ref.read(catalogStoreProvider);
-    _last = _last.then((_) => _plan(store, on)).catchError((Object _) {});
+    final people = ref.read(followedPeopleProvider);
+    final key = ref.read(tmdbKeyProvider.future);
+    final language = ref.read(tmdbLanguageProvider);
+    _last = _last
+        .then(
+          (_) async => _plan(store, on, await _people(people, key, language)),
+        )
+        .catchError((Object _) {});
   }
 
-  Future<void> _plan(CatalogStore store, bool on) async {
+  /// The sheets of [ids], read again from TMDB twice a day; those TMDB
+  /// does not give are left out.
+  Future<List<TmdbPersonSheet>> _people(
+    Set<int> ids,
+    Future<String?> key,
+    String language,
+  ) async {
+    final now = DateTime.now();
+    final stale = [
+      for (final id in ids)
+        if (_sheets[id] == null ||
+            now.difference(_sheets[id]!.$1) > showRefresh)
+          id,
+    ];
+    final k = stale.isEmpty ? null : await key;
+    if (k != null) {
+      final client = TmdbClient(k, language: language, retries: 1);
+      try {
+        for (final id in stale) {
+          try {
+            if (await client.person(id) case final s?) _sheets[id] = (now, s);
+          } on Object {
+            // Offline: the sheet read before, if any.
+          }
+        }
+      } finally {
+        client.close();
+      }
+    }
+    return [for (final id in ids) ?_sheets[id]?.$2];
+  }
+
+  Future<void> _plan(
+    CatalogStore store,
+    bool on,
+    List<TmdbPersonSheet> people,
+  ) async {
     if (!await (_ready ??= _init())) return;
     // Pending only: a reminder already shown stays.
     await _plugin.cancelAllPendingNotifications();
@@ -122,7 +231,8 @@ class _Scheduler {
       store.calendar(now, now.add(const Duration(days: notifyDays))),
       now,
     );
-    if (planned.isEmpty) return;
+    final releases = plannedReleases(people, now);
+    if (planned.isEmpty && releases.isEmpty) return;
     if (await android?.requestNotificationsPermission() == false) return;
     const details = NotificationDetails(
       android: AndroidNotificationDetails(
@@ -132,12 +242,23 @@ class _Scheduler {
             'Le jour où sort un épisode d’une série que tu regardes.',
       ),
     );
-    for (final n in planned) {
+    const releaseDetails = NotificationDetails(
+      android: AndroidNotificationDetails(
+        'releases',
+        'Sorties des personnes suivies',
+        channelDescription:
+            'Le jour où sort un film ou une série d’une personne que tu suis.',
+      ),
+    );
+    for (final (n, d) in [
+      for (final n in planned) (n, details),
+      for (final n in releases) (n, releaseDetails),
+    ]) {
       await _plugin.zonedSchedule(
         id: n.id,
         // An instant: the device's time zone needs no name.
         scheduledDate: tz.TZDateTime.from(n.at.toUtc(), tz.UTC),
-        notificationDetails: details,
+        notificationDetails: d,
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
         title: n.title,
         body: n.body,

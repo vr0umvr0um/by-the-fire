@@ -102,6 +102,18 @@ final sheetProvider = FutureProvider.family<TmdbSheet?, (TmdbKind, int)>((
   }
 });
 
+/// The films of a saga, in release order; null offline or without a key.
+final collectionProvider = FutureProvider.family<List<TmdbCandidate>?, int>((
+  ref,
+  id,
+) async {
+  try {
+    return await withTmdb<List<TmdbCandidate>>(ref, (c) => c.collection(id));
+  } on Object {
+    return null;
+  }
+});
+
 /// A series followed, and where the user is in it.
 class UpNext {
   const UpNext(this.entry, this.show, this.progress, {this.lastWatched});

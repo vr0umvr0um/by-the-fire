@@ -1,9 +1,11 @@
 import 'package:btf_catalog/btf_catalog.dart';
+import 'package:btf_common/btf_common.dart';
 import 'package:btf_ui/btf_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'data.dart';
+import 'notifications.dart';
 import 'work_card.dart';
 
 /// An actor or a director, with their films and series; null offline or
@@ -33,6 +35,9 @@ class PersonScreen extends ConsumerStatefulWidget {
 class _PersonScreenState extends ConsumerState<PersonScreen> {
   /// Null: films and series.
   TmdbKind? _kind;
+
+  /// Null: every role; true: directed or created; false: played in.
+  bool? _crew;
   bool _fullBio = false;
 
   @override
@@ -43,7 +48,9 @@ class _PersonScreenState extends ConsumerState<PersonScreen> {
     final credits =
         [
           for (final c in sheet?.credits ?? const <TmdbCredit>[])
-            if (_kind == null || c.kind == _kind) c,
+            if ((_kind == null || c.kind == _kind) &&
+                (_crew == null || c.crew == _crew))
+              c,
         ]..sort((a, b) {
           final da = a.work.released, db = b.work.released;
           return switch ((da, db)) {
@@ -54,7 +61,41 @@ class _PersonScreenState extends ConsumerState<PersonScreen> {
           };
         });
     return Scaffold(
-      appBar: AppBar(title: Text(widget.name)),
+      appBar: AppBar(
+        title: Text(widget.name),
+        actions: [
+          if (ref.watch(followedPeopleProvider).contains(widget.id)
+              case final followed)
+            IconButton(
+              tooltip: followed
+                  ? 'Ne plus me rappeler ses sorties'
+                  : 'Me rappeler ses sorties',
+              icon: Icon(
+                followed
+                    ? Icons.notifications_active
+                    : Icons.notifications_none,
+                color: followed ? BtfColors.rose : null,
+              ),
+              onPressed: () {
+                ref
+                    .read(followedPeopleProvider.notifier)
+                    .set(widget.id, !followed);
+                ScaffoldMessenger.of(context)
+                  ..hideCurrentSnackBar()
+                  ..showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        followed
+                            ? 'Plus de rappel pour ${widget.name}.'
+                            : 'Rappel le jour de sortie de ses prochains '
+                                  'films et séries.',
+                      ),
+                    ),
+                  );
+              },
+            ),
+        ],
+      ),
       body: sheet == null
           ? Center(
               child: async.isLoading
@@ -87,6 +128,20 @@ class _PersonScreenState extends ConsumerState<PersonScreen> {
                             selected: _kind == kind,
                             onSelected: (_) => setState(() => _kind = kind),
                           ),
+                        // Only for someone both in front of and behind the
+                        // camera.
+                        if (sheet.credits.any((c) => c.crew) &&
+                            sheet.credits.any((c) => !c.crew))
+                          for (final (crew, label) in const [
+                            (false, 'Joue'),
+                            (true, 'Réalise'),
+                          ])
+                            FilterChip(
+                              label: Text(label),
+                              selected: _crew == crew,
+                              onSelected: (on) =>
+                                  setState(() => _crew = on ? crew : null),
+                            ),
                       ],
                     ),
                   ),
@@ -124,6 +179,18 @@ class _PersonScreenState extends ConsumerState<PersonScreen> {
     );
   }
 
+  /// Films seen, and series with an episode seen.
+  int _seen(TmdbPersonSheet sheet) {
+    final store = ref.watch(catalogStoreProvider);
+    return sheet.credits
+        .where(
+          (c) => c.kind == TmdbKind.movie
+              ? store.watchState(WatchTarget.movie(c.work.id)) ?? false
+              : store.watchedEpisodes(c.work.id).isNotEmpty,
+        )
+        .length;
+  }
+
   Widget _header(TmdbPersonSheet sheet) {
     final person = sheet.person;
     final bio = sheet.biography;
@@ -158,7 +225,11 @@ class _PersonScreenState extends ConsumerState<PersonScreen> {
                         style: const TextStyle(color: BtfColors.blush),
                       ),
                     Text(
-                      '${sheet.credits.length} films et séries',
+                      '${sheet.credits.length} films et séries'
+                      '${switch (_seen(sheet)) {
+                        0 => '',
+                        final n => ' · $n vus',
+                      }}',
                       style: const TextStyle(color: BtfColors.blush),
                     ),
                   ],

@@ -135,9 +135,21 @@ class TmdbSheet {
     this.runtime,
     this.cast = const [],
     this.trailer,
+    this.voteAverage,
+    this.voteCount,
+    this.released,
+    this.makers = const [],
+    this.networks = const [],
+    this.collection,
+    this.certification,
   });
 
-  factory TmdbSheet.fromJson(TmdbKind kind, Map<String, Object?> j) {
+  /// [country]: whose age rating is shown (the American one otherwise).
+  factory TmdbSheet.fromJson(
+    TmdbKind kind,
+    Map<String, Object?> j, {
+    String country = 'FR',
+  }) {
     final runtimes = j['episode_run_time'];
     final runtime = kind == TmdbKind.movie
         ? asInt(j['runtime'])
@@ -164,7 +176,60 @@ class TmdbSheet {
     final trailer = clips.isEmpty || rank(clips.first) >= 4
         ? null
         : asString(clips.first['key']);
+    TmdbCastMember? person(Object? c) => c is Map && asString(c['name']) != null
+        ? TmdbCastMember(
+            id: asInt(c['id']),
+            name: asString(c['name'])!,
+            photo: asString(c['profile_path']),
+          )
+        : null;
+    final makers = kind == TmdbKind.movie
+        ? [
+            if (credits is Map)
+              for (final c in (credits['crew'] as List? ?? const []))
+                if (c is Map && c['job'] == 'Director') ?person(c),
+          ]
+        : [for (final c in (j['created_by'] as List? ?? const [])) ?person(c)];
+    // Age rating: the country's, else the American one.
+    String? ratingOf(String country) {
+      final results = switch (j[kind == TmdbKind.movie
+          ? 'release_dates'
+          : 'content_ratings']) {
+        {'results': final List r} => r,
+        _ => const [],
+      };
+      for (final r in results) {
+        if (r is! Map || r['iso_3166_1'] != country) continue;
+        if (kind == TmdbKind.tv) return asString(r['rating']);
+        for (final d in (r['release_dates'] as List? ?? const [])) {
+          if (d is Map && (asString(d['certification']) ?? '').isNotEmpty) {
+            return asString(d['certification']);
+          }
+        }
+      }
+      return null;
+    }
+
+    final votes = asInt(j['vote_count']);
+    final date = asString(
+      j[kind == TmdbKind.movie ? 'release_date' : 'first_air_date'],
+    );
     return TmdbSheet(
+      voteAverage: votes == null || votes == 0
+          ? null
+          : (j['vote_average'] as num?)?.toDouble(),
+      voteCount: votes == null || votes == 0 ? null : votes,
+      released: date == null ? null : DateTime.tryParse(date),
+      makers: makers,
+      networks: [
+        for (final n in (j['networks'] as List? ?? const []))
+          if (n is Map) ?asString(n['name']),
+      ],
+      collection: switch (j['belongs_to_collection']) {
+        {'id': final int id, 'name': final String name} => (id: id, name: name),
+        _ => null,
+      },
+      certification: ratingOf(country) ?? ratingOf('US'),
       backdrop: asString(j['backdrop_path']),
       genres: [
         for (final g in (j['genres'] as List? ?? const []))
@@ -195,6 +260,25 @@ class TmdbSheet {
 
   /// YouTube key of the trailer.
   final String? trailer;
+
+  /// TMDB's average out of 10 and its number of votes; null without votes.
+  final double? voteAverage;
+  final int? voteCount;
+
+  /// Release day of a movie, first air day of a series.
+  final DateTime? released;
+
+  /// Directors of a movie, creators of a series.
+  final List<TmdbCastMember> makers;
+
+  /// Channels or platforms a series is made for.
+  final List<String> networks;
+
+  /// The saga a movie belongs to.
+  final ({int id, String name})? collection;
+
+  /// Age rating (« 12 », « TV-14 »).
+  final String? certification;
 
   String? get backdropUrl =>
       backdrop == null ? null : 'https://image.tmdb.org/t/p/w780$backdrop';
@@ -367,11 +451,18 @@ class TmdbClient {
     try {
       final j = await _get('/${kind.name}/$id', {
         'language': lang,
-        'append_to_response': 'credits,videos',
+        'append_to_response':
+            'credits,videos,'
+            '${kind == TmdbKind.movie ? 'release_dates' : 'content_ratings'}',
         // Trailers in the app's language, else in English.
         'include_video_language': '${lang.split('-').first},en,null',
       });
-      return TmdbSheet.fromJson(kind, j);
+      final parts = lang.split('-');
+      return TmdbSheet.fromJson(
+        kind,
+        j,
+        country: parts.length > 1 ? parts[1].toUpperCase() : 'FR',
+      );
     } on TmdbException catch (e) {
       if (e.statusCode == 404) return null;
       rethrow;
@@ -518,6 +609,22 @@ class TmdbClient {
     });
     return [for (final r in _results(json)) TmdbPerson.fromJson(r)]
       ..sort((a, b) => b.popularity.compareTo(a.popularity));
+  }
+
+  /// The films of a saga, in release order; empty when TMDB does not know
+  /// it.
+  Future<List<TmdbCandidate>> collection(int id) async {
+    try {
+      final j = await _get('/collection/$id', {'language': language});
+      final far = DateTime(9999);
+      return [
+        for (final p in (j['parts'] as List? ?? const []))
+          if (p is Map) TmdbCandidate.fromJson(TmdbKind.movie, p.cast()),
+      ]..sort((a, b) => (a.released ?? far).compareTo(b.released ?? far));
+    } on TmdbException catch (e) {
+      if (e.statusCode == 404) return const [];
+      rethrow;
+    }
   }
 
   /// A person, with the films and series they played in or directed.
@@ -703,11 +810,19 @@ class TmdbPerson {
 
 /// One work of a person: the role played, or the job (« Réalisation »).
 class TmdbCredit {
-  const TmdbCredit({required this.kind, required this.work, this.role});
+  const TmdbCredit({
+    required this.kind,
+    required this.work,
+    this.role,
+    this.crew = false,
+  });
 
   final TmdbKind kind;
   final TmdbCandidate work;
   final String? role;
+
+  /// Directed or created, rather than played in.
+  final bool crew;
 }
 
 /// A person and their works, the most popular first, once each.
@@ -722,7 +837,7 @@ class TmdbPersonSheet {
   factory TmdbPersonSheet.fromJson(Map<String, Object?> j) {
     final credits = j['combined_credits'];
     final byWork = <(TmdbKind, int), TmdbCredit>{};
-    void add(Object? c, String? role) {
+    void add(Object? c, String? role, {bool crew = false}) {
       if (c is! Map || c['adult'] == true) return;
       final kind = switch (c['media_type']) {
         'movie' => TmdbKind.movie,
@@ -742,7 +857,7 @@ class TmdbPersonSheet {
       byWork.putIfAbsent((
         kind,
         work.id,
-      ), () => TmdbCredit(kind: kind, work: work, role: role));
+      ), () => TmdbCredit(kind: kind, work: work, role: role, crew: crew));
     }
 
     if (credits is Map) {
@@ -751,7 +866,11 @@ class TmdbPersonSheet {
       }
       for (final c in (credits['crew'] as List? ?? const [])) {
         if (c is Map && const {'Director', 'Creator'}.contains(c['job'])) {
-          add(c, c['job'] == 'Director' ? 'Réalisation' : 'Création');
+          add(
+            c,
+            c['job'] == 'Director' ? 'Réalisation' : 'Création',
+            crew: true,
+          );
         }
       }
     }
