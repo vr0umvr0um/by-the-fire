@@ -96,6 +96,42 @@ void main() {
     expect(rows[1].items.single.kind, ContentKind.episode);
   });
 
+  test('a work added to the list leaves « Pour toi » at once', () async {
+    final container = ProviderContainer(
+      overrides: [
+        catalogStoreProvider.overrideWithValue(store),
+        forYouListsProvider.overrideWith(
+          (ref) async => [
+            (
+              title: 'Films tendances',
+              kind: TmdbKind.movie,
+              works: [work(27205)],
+            ),
+          ],
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    final sub = container.listen(forYouProvider, (_, _) {});
+    addTearDown(sub.close);
+    expect(
+      (await container.read(forYouProvider.future))!.single.title,
+      'Films tendances',
+    );
+
+    store.putInLibrary(
+      LibraryEntry(
+        kind: TmdbKind.movie,
+        tmdbId: 27205,
+        status: LibraryStatus.watchlist,
+        title: 'Inception',
+        addedAt: DateTime(2026, 12, 9),
+      ),
+    );
+    container.read(userDataRevisionProvider.notifier).bump();
+    expect(await container.read(forYouProvider.future), isEmpty);
+  });
+
   Widget screen(List<ForYouRow>? rows) => ProviderScope(
     overrides: [
       formFactorProvider.overrideWithValue(FormFactor.tv),
