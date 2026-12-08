@@ -11,7 +11,9 @@ import '../data/downloads.dart';
 import 'downloads_screen.dart';
 import 'edit_actions.dart';
 import 'focus_tile.dart';
+import 'home_rows.dart' show CardRow, CardTile;
 import 'live_screen.dart';
+import 'person_screen.dart';
 import 'tmdb_correction.dart';
 import 'vod_player_screen.dart';
 import 'works_screen.dart';
@@ -196,7 +198,12 @@ class _WorkScreenState extends ConsumerState<WorkScreen> {
       ),
       body: ListView(
         padding: const EdgeInsets.all(20),
-        children: [header, const SizedBox(height: 24), ?body],
+        children: [
+          header,
+          const SizedBox(height: 24),
+          ?body,
+          if (sheet != null) _Cast(sheet.cast),
+        ],
       ),
     );
   }
@@ -284,6 +291,49 @@ class _WorkScreenState extends ConsumerState<WorkScreen> {
 
 TmdbKind _listKind(CatalogItem item) =>
     item.kind == ContentKind.movie ? TmdbKind.movie : TmdbKind.tv;
+
+/// « Distribution »: each actor opens what the playlist has of them.
+class _Cast extends StatelessWidget {
+  const _Cast(this.cast);
+
+  final List<TmdbCastMember> cast;
+
+  @override
+  Widget build(BuildContext context) {
+    final people = [
+      for (final c in cast)
+        if (c.id != null) c,
+    ];
+    if (people.isEmpty) return const SizedBox.shrink();
+    const icon = ColoredBox(
+      color: BtfColors.dusk,
+      child: Center(child: Icon(Icons.person, color: BtfColors.blush)),
+    );
+    return CardRow(
+      title: 'Distribution',
+      cards: [
+        for (final c in people)
+          CardTile(
+            width: 110,
+            image: c.photo == null
+                ? icon
+                : Image.network(
+                    'https://image.tmdb.org/t/p/w185${c.photo}',
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => icon,
+                  ),
+            title: c.name,
+            line: c.character,
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => PersonScreen(id: c.id!, name: c.name),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
 
 class _Header extends StatelessWidget {
   const _Header({

@@ -1,0 +1,148 @@
+import 'dart:io';
+
+import 'package:btf_catalog/btf_catalog.dart';
+import 'package:btf_tv/src/data/providers.dart';
+import 'package:btf_tv/src/platform/form_factor.dart';
+import 'package:btf_tv/src/ui/person_screen.dart';
+import 'package:btf_tv/src/ui/work_screen.dart';
+import 'package:btf_tv/src/ui/works_screen.dart' show PosterGrid;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+void main() {
+  late CatalogStore store;
+  late int source;
+  late Directory dir;
+
+  setUp(() async {
+    store = CatalogStore.inMemory();
+    source = store.addSource(kind: SourceKind.m3u, name: 'T', url: 'x');
+    dir = await Directory.systemTemp.createTemp('btf');
+    final file = File('${dir.path}/list.m3u');
+    await file.writeAsString(
+      [
+        '#EXTM3U',
+        for (final t in ['Godzilla (2014)', 'Inception (2010)'])
+          '#EXTINF:-1 group-title="FR | FILMS",$t\nhttp://x/movie/1/$t.mkv',
+        '#EXTINF:-1 group-title="FR | SERIES",Breaking Bad S01E01\n'
+            'http://x/series/1/bb.mkv',
+      ].join('\n'),
+    );
+    await M3uImporter(
+      store: store,
+      sourceId: source,
+      location: file.path,
+    ).run();
+    for (final (kind, ids) in [
+      (ContentKind.movie, {'Godzilla': 124905, 'Inception': 27205}),
+      (ContentKind.episode, {'Breaking Bad': 1396}),
+    ]) {
+      for (final item in store.itemsByIds(store.workIds(source, kind))) {
+        final id = ids.entries
+            .where((e) => item.title.contains(e.key))
+            .firstOrNull
+            ?.value;
+        if (id == null) continue;
+        store.setManualMatch([
+          item.groupKey,
+        ], TmdbCandidate(id: id, title: item.title, originalTitle: item.title));
+      }
+    }
+  });
+
+  tearDown(() async {
+    store.close();
+    await dir.delete(recursive: true);
+  });
+
+  final cranston = TmdbPersonSheet.fromJson({
+    'id': 17419,
+    'name': 'Bryan Cranston',
+    'combined_credits': {
+      'cast': [
+        {
+          'media_type': 'tv',
+          'id': 1396,
+          'name': 'Breaking Bad',
+          'character': 'Walter White',
+          'popularity': 80,
+        },
+        {
+          'media_type': 'movie',
+          'id': 603,
+          'title': 'Not in the playlist',
+          'popularity': 50,
+        },
+        {
+          'media_type': 'movie',
+          'id': 124905,
+          'title': 'Godzilla',
+          'character': 'Joe Brody',
+          'popularity': 20,
+        },
+      ],
+    },
+  });
+
+  test('an actor: what the playlist has of them, most popular first', () {
+    expect(
+      [for (final i in personWorks(store, source, cranston)) i.title],
+      ['Breaking Bad', 'Godzilla'],
+    );
+  });
+
+  Widget app(Widget home, {TmdbSheet? sheet}) => ProviderScope(
+    overrides: [
+      formFactorProvider.overrideWithValue(FormFactor.tv),
+      catalogStoreProvider.overrideWithValue(store),
+      personProvider.overrideWith((ref, id) async => cranston),
+      tmdbSheetProvider.overrideWith((ref, key) async => sheet),
+    ],
+    child: MaterialApp(home: home),
+  );
+
+  testWidgets('the actor page shows the works of the playlist', (tester) async {
+    await tester.pumpWidget(
+      app(const PersonScreen(id: 17419, name: 'Bryan Cranston')),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Bryan Cranston'), findsOneWidget);
+    expect(find.textContaining('2 dans ta playlist'), findsOneWidget);
+    expect(find.byType(PosterGrid), findsOneWidget);
+  });
+
+  testWidgets('the cast of a work opens the actor page', (tester) async {
+    final inception = store.itemForTmdb(source, TmdbKind.movie, 27205)!;
+    await tester.pumpWidget(
+      app(
+        WorkScreen(item: inception),
+        sheet: const TmdbSheet(
+          cast: [
+            TmdbCastMember(
+              id: 17419,
+              name: 'Bryan Cranston',
+              character: 'Le voisin',
+            ),
+            TmdbCastMember(name: 'Sans fiche'),
+          ],
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    final card = find.text('Le voisin');
+    await tester.scrollUntilVisible(
+      card,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Distribution'), findsOneWidget);
+    await tester.ensureVisible(card);
+    await tester.pumpAndSettle();
+    await tester.tap(card);
+    await tester.pumpAndSettle();
+    expect(find.byType(PersonScreen), findsOneWidget);
+  });
+}
