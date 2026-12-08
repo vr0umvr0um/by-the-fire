@@ -377,8 +377,13 @@ class _Series extends ConsumerWidget {
             runSpacing: 8,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              for (final (status, label) in const [
-                (LibraryStatus.following, 'Je regarde'),
+              for (final (status, label) in [
+                (
+                  LibraryStatus.following,
+                  round == null && (progress?.finished ?? false)
+                      ? 'Terminée'
+                      : 'Je regarde',
+                ),
                 (LibraryStatus.watchlist, 'À voir'),
                 (LibraryStatus.stopped, 'Arrêtée'),
               ])
