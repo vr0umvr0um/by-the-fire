@@ -16,7 +16,6 @@ import 'player_screen.dart';
 import 'search_screen.dart';
 import 'settings_screen.dart';
 import 'source_transfer_screens.dart';
-import 'watch_link.dart';
 import 'works_screen.dart';
 
 /// Main screen: side rail on TV and Windows, bottom bar on phones.
@@ -30,6 +29,9 @@ class HomeScreen extends ConsumerStatefulWidget {
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   /// Opens on « Suivie ».
   int _tab = 0;
+
+  /// « Dicter » from « Suivie »: the search listens as it opens.
+  bool _dictate = false;
 
   static const _destinations = [
     (Icons.bookmark_border, Icons.bookmark, 'Suivie'),
@@ -51,11 +53,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       unawaited(runWeeklyBackup(ref));
       _resumeLastChannel();
       _warnSubscription();
-      _offerPlayRequest();
       if (mounted) await checkForUpdate(context, ref, tvUpdates);
     });
-    // « Lire sur la TV » from the phone arrives with a synchronisation.
-    ref.listenManual(userDataRevisionProvider, (_, _) => _offerPlayRequest());
     // The app may stay open for days on a TV: the sources are refreshed
     // as they get old, not only at launch.
     _refreshTimer = Timer.periodic(const Duration(hours: 1), (_) {
@@ -69,55 +68,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   void dispose() {
     _refreshTimer?.cancel();
     super.dispose();
-  }
-
-  /// The request shown, not to ask twice.
-  DateTime? _offered;
-
-  /// « Lire sur la TV »: what the phone asked for, offered once; a request
-  /// older than half a day is dropped.
-  Future<void> _offerPlayRequest() async {
-    final store = ref.read(catalogStoreProvider);
-    final r = store.playRequest();
-    if (r == null || r.at == _offered || !mounted) return;
-    void drop() {
-      store.setPlayRequest(null);
-      ref.read(userDataRevisionProvider.notifier).bump();
-    }
-
-    if (DateTime.now().difference(r.at) > const Duration(hours: 12)) {
-      return drop();
-    }
-    _offered = r.at;
-    final play = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Demandé depuis le téléphone'),
-        content: Text(r.title),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Ignorer'),
-          ),
-          FilledButton(
-            autofocus: true,
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Lire'),
-          ),
-        ],
-      ),
-    );
-    if (play == null || !mounted) return;
-    drop();
-    if (play) {
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => WatchLinkScreen(
-            WatchLink(r.kind, r.tmdbId, season: r.season, episode: r.episode),
-          ),
-        ),
-      );
-    }
   }
 
   /// Once a day at most: the subscription of a source ends within a week.
@@ -164,11 +114,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Widget build(BuildContext context) {
     if (ref.watch(sourcesProvider).isEmpty) return const _Welcome();
     final body = switch (_tab) {
-      0 => const FollowedScreen(),
+      0 => FollowedScreen(
+        onSearch: (dictate) => setState(() {
+          _dictate = dictate;
+          _tab = 4;
+        }),
+      ),
       1 => const LiveScreen(),
       2 => const WorksScreen(series: false),
       3 => const WorksScreen(series: true),
-      4 => const SearchScreen(),
+      4 => SearchScreen(dictate: _dictate),
       _ => const SettingsScreen(),
     };
     if (ref.watch(formFactorProvider).isMobile) {
@@ -176,7 +131,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         body: SafeArea(child: body),
         bottomNavigationBar: NavigationBar(
           selectedIndex: _tab,
-          onDestinationSelected: (i) => setState(() => _tab = i),
+          onDestinationSelected: (i) => setState(() {
+            _tab = i;
+            _dictate = false;
+          }),
           destinations: [
             for (final (icon, selected, label) in _destinations)
               NavigationDestination(
@@ -194,7 +152,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           FocusTraversalGroup(
             child: _Rail(
               selected: _tab,
-              onSelect: (i) => setState(() => _tab = i),
+              onSelect: (i) => setState(() {
+                _tab = i;
+                _dictate = false;
+              }),
             ),
           ),
           const VerticalDivider(width: 1),

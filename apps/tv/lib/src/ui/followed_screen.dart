@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/providers.dart';
 import 'edit_actions.dart';
 import 'focus_tile.dart';
+import 'home_rows.dart';
 import 'work_screen.dart';
 import 'works_screen.dart' show Poster;
 
@@ -172,8 +173,13 @@ List<FollowedWork> filterFollowed(
 
 /// « Suivie »: what the user wants to watch, from the tracker app or added
 /// here. What the playlist has opens at once; the rest waits, greyed.
+/// « Suivie »: the rows of the home (resume, channels, news…), then the
+/// list of works followed.
 class FollowedScreen extends ConsumerStatefulWidget {
-  const FollowedScreen({super.key});
+  const FollowedScreen({super.key, this.onSearch});
+
+  /// Opens « Recherche »; true to dictate at once.
+  final ValueChanged<bool>? onSearch;
 
   @override
   ConsumerState<FollowedScreen> createState() => _FollowedScreenState();
@@ -184,6 +190,9 @@ class _FollowedScreenState extends ConsumerState<FollowedScreen> {
   final _query = TextEditingController();
   final _field = FocusNode();
   late FollowedFilter _filter = _restore();
+
+  /// The image of the work focused in the rows, behind everything.
+  String? _backdrop;
 
   FollowedFilter _restore() {
     final raw = ref.read(catalogStoreProvider).setting(_filterKey);
@@ -225,19 +234,6 @@ class _FollowedScreenState extends ConsumerState<FollowedScreen> {
   Widget build(BuildContext context) {
     final all = ref.watch(followedProvider);
     final mobile = ref.watch(formFactorProvider).isMobile;
-    if (all.isEmpty) {
-      return const Center(
-        child: Padding(
-          padding: EdgeInsets.all(32),
-          child: Text(
-            'Ta liste est vide.\n'
-            'Ajoute des films et des séries avec « Ajouter à ma liste » sur '
-            'leur page, ou depuis By The Fire Tracker sur ton téléphone.',
-            textAlign: TextAlign.center,
-          ),
-        ),
-      );
-    }
     final store = ref.watch(catalogStoreProvider);
     final watched = <int, int>{
       for (final w in all)
@@ -256,130 +252,200 @@ class _FollowedScreenState extends ConsumerState<FollowedScreen> {
       ),
     );
     final width = mobile ? 120.0 : 170.0;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
-          child: Row(
-            children: [
-              Expanded(
-                // Down leaves the field for the chips and the posters.
-                child: CallbackShortcuts(
-                  bindings: {
-                    const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
-                        _field.focusInDirection(TraversalDirection.down),
-                  },
-                  child: TextField(
-                    controller: _query,
-                    focusNode: _field,
-                    onChanged: (v) =>
-                        setState(() => _filter = _filter.copyWith(query: v)),
-                    decoration: InputDecoration(
-                      isDense: true,
-                      prefixIcon: const Icon(Icons.search),
-                      hintText: 'Chercher dans ma liste',
-                      suffixIcon: ClearFieldButton(
-                        _query,
-                        onCleared: () => setState(
-                          () => _filter = _filter.copyWith(query: ''),
+    final backdrop = mobile ? null : _backdrop;
+    final list = CustomScrollView(
+      slivers: [
+        SliverToBoxAdapter(
+          child: HomeHeader(
+            onSearch: (dictate) => widget.onSearch?.call(dictate),
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: HomeRows(
+            onBackdrop: (url) {
+              if (url != _backdrop) setState(() => _backdrop = url);
+            },
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
+            child: Text(
+              'Ma liste',
+              style: Theme.of(context).textTheme.titleMedium
+                  ?.copyWith(color: BtfColors.rose),
+            ),
+          ),
+        ),
+        if (all.isEmpty)
+          const SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.all(32),
+              child: Text(
+                'Ta liste est vide.\n'
+                'Ajoute des films et des séries avec « Ajouter à ma liste » '
+                'sur leur page, ou depuis By The Fire Tracker sur ton '
+                'téléphone.',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          )
+        else ...[
+          SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        // Down leaves the field for the chips and the posters.
+                        child: CallbackShortcuts(
+                          bindings: {
+                            const SingleActivator(
+                              LogicalKeyboardKey.arrowDown,
+                            ): () => _field.focusInDirection(
+                              TraversalDirection.down,
+                            ),
+                          },
+                          child: TextField(
+                            controller: _query,
+                            focusNode: _field,
+                            onChanged: (v) => setState(
+                              () => _filter = _filter.copyWith(query: v),
+                            ),
+                            decoration: InputDecoration(
+                              isDense: true,
+                              prefixIcon: const Icon(Icons.search),
+                              hintText: 'Chercher dans ma liste',
+                              suffixIcon: ClearFieldButton(
+                                _query,
+                                onCleared: () => setState(
+                                  () => _filter = _filter.copyWith(query: ''),
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
                       ),
-                    ),
+                      PopupMenuButton<FollowedSort>(
+                        tooltip: 'Trier',
+                        icon: const Icon(Icons.sort),
+                        initialValue: f.sort,
+                        onSelected: (s) => _set(f.copyWith(sort: s)),
+                        itemBuilder: (_) => [
+                          for (final s in FollowedSort.values)
+                            CheckedPopupMenuItem(
+                              value: s,
+                              checked: s == f.sort,
+                              child: Text(s.label),
+                            ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
-              ),
-              PopupMenuButton<FollowedSort>(
-                tooltip: 'Trier',
-                icon: const Icon(Icons.sort),
-                initialValue: f.sort,
-                onSelected: (s) => _set(f.copyWith(sort: s)),
-                itemBuilder: (_) => [
-                  for (final s in FollowedSort.values)
-                    CheckedPopupMenuItem(
-                      value: s,
-                      checked: s == f.sort,
-                      child: Text(s.label),
-                    ),
-                ],
-              ),
-            ],
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Row(
+                    children: [
+                      for (final (kind, label) in const [
+                        (TmdbKind.movie, 'Films'),
+                        (TmdbKind.tv, 'Séries'),
+                      ])
+                        chip(
+                          label,
+                          f.kind == kind,
+                          () => _set(
+                            f.copyWith(
+                              kind: () => f.kind == kind ? null : kind,
+                            ),
+                          ),
+                        ),
+                      for (final (on, label) in const [
+                        (true, 'Dans ma playlist'),
+                        (false, 'Pas encore'),
+                      ])
+                        chip(
+                          label,
+                          f.available == on,
+                          () => _set(
+                            f.copyWith(
+                              available: () => f.available == on ? null : on,
+                            ),
+                          ),
+                        ),
+                      chip(
+                        'Nouveautés',
+                        f.newOnly,
+                        () => _set(f.copyWith(newOnly: !f.newOnly)),
+                      ),
+                      for (final (on, label) in const [
+                        (true, 'En cours'),
+                        (false, 'Pas commencées'),
+                      ])
+                        chip(
+                          label,
+                          f.started == on,
+                          () => _set(
+                            f.copyWith(
+                              started: () => f.started == on ? null : on,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Row(
-            children: [
-              for (final (kind, label) in const [
-                (TmdbKind.movie, 'Films'),
-                (TmdbKind.tv, 'Séries'),
-              ])
-                chip(
-                  label,
-                  f.kind == kind,
-                  () => _set(
-                    f.copyWith(kind: () => f.kind == kind ? null : kind),
-                  ),
-                ),
-              for (final (on, label) in const [
-                (true, 'Dans ma playlist'),
-                (false, 'Pas encore'),
-              ])
-                chip(
-                  label,
-                  f.available == on,
-                  () => _set(
-                    f.copyWith(available: () => f.available == on ? null : on),
-                  ),
-                ),
-              chip(
-                'Nouveautés',
-                f.newOnly,
-                () => _set(f.copyWith(newOnly: !f.newOnly)),
+          if (works.isEmpty)
+            const SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.all(32),
+                child: Center(child: Text('Rien ne correspond à ces filtres.')),
               ),
-              for (final (on, label) in const [
-                (true, 'En cours'),
-                (false, 'Pas commencées'),
-              ])
-                chip(
-                  label,
-                  f.started == on,
-                  () => _set(
-                    f.copyWith(started: () => f.started == on ? null : on),
-                  ),
+            )
+          else
+            SliverPadding(
+              padding: const EdgeInsets.all(12),
+              sliver: SliverGrid.builder(
+                gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+                  maxCrossAxisExtent: width,
+                  mainAxisExtent: width * 1.5 + 64,
+                  crossAxisSpacing: 8,
+                  mainAxisSpacing: 8,
                 ),
-            ],
-          ),
+                itemCount: works.length,
+                itemBuilder: (context, i) => _FollowedTile(work: works[i]),
+              ),
+            ),
+        ],
+      ],
+    );
+    if (backdrop == null) return list;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Image.network(
+          backdrop,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => const SizedBox.shrink(),
         ),
-        Expanded(
-          child: works.isEmpty
-              ? const Center(child: Text('Rien ne correspond à ces filtres.'))
-              : GridView.builder(
-                  padding: const EdgeInsets.all(12),
-                  gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                    maxCrossAxisExtent: width,
-                    mainAxisExtent: width * 1.5 + 64,
-                    crossAxisSpacing: 8,
-                    mainAxisSpacing: 8,
-                  ),
-                  itemCount: works.length,
-                  itemBuilder: (context, i) => _FollowedTile(
-                    work: works[i],
-                    autofocus: i == 0 && !mobile,
-                  ),
-                ),
-        ),
+        // The image stays a hint: the text keeps its contrast.
+        ColoredBox(color: BtfColors.night.withValues(alpha: 0.88)),
+        list,
       ],
     );
   }
 }
 
 class _FollowedTile extends ConsumerWidget {
-  const _FollowedTile({required this.work, this.autofocus = false});
+  const _FollowedTile({required this.work});
 
   final FollowedWork work;
-  final bool autofocus;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -402,7 +468,6 @@ class _FollowedTile extends ConsumerWidget {
         ? null
         : '${next.code} le ${formatDay(next.airDate!)}';
     return FocusTile(
-      autofocus: autofocus,
       padding: const EdgeInsets.all(4),
       onTap: () {
         if (item != null) {

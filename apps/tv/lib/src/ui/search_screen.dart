@@ -17,7 +17,10 @@ import 'works_screen.dart';
 /// Search in every category and every source: one line per work, with
 /// every language it exists in.
 class SearchScreen extends ConsumerStatefulWidget {
-  const SearchScreen({super.key});
+  const SearchScreen({super.key, this.dictate = false});
+
+  /// Listens to the remote's microphone as it opens.
+  final bool dictate;
 
   @override
   ConsumerState<SearchScreen> createState() => _SearchScreenState();
@@ -40,6 +43,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       if (mounted && !ref.read(formFactorProvider).isMobile) {
         _field.requestFocus();
       }
+      if (mounted && widget.dictate) _listen();
     });
   }
 

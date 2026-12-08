@@ -16,6 +16,7 @@ import 'add_source_screen.dart';
 import 'downloads_screen.dart';
 import '../platform/form_factor.dart';
 import 'focus_tile.dart';
+import 'home_rows.dart';
 import 'keyboard_help.dart';
 import '../platform/display_rate.dart';
 import '../player/playback.dart' show playerEngineKey;
@@ -141,6 +142,7 @@ class SettingsScreen extends ConsumerWidget {
         const TmdbSettingsTile(),
         const SizedBox(height: 32),
         const WatchSettingsTile(),
+        const HomeRowsTile(),
         SwitchListTile(
           title: const Text('Reprendre la dernière chaîne au lancement'),
           subtitle: const Text(
