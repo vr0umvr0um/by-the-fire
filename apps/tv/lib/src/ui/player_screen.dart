@@ -119,6 +119,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   DisplayRate? _rate;
   PlayerWindow? _window;
 
+  // Read once: dispose() puts the window back and may not use ref.
+  late final CatalogStore _store;
+
   /// Shrunk into a small window over other apps (phone).
   bool _inPip = false;
 
@@ -182,7 +185,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
         if (mounted) setState(() => _inPip = inPip);
       },
     );
-    if (ref.read(catalogStoreProvider).setting(normalizeKey) == 'true') {
+    _store = ref.read(catalogStoreProvider);
+    if (_store.setting(normalizeKey) == 'true') {
       _player.setNormalize(true);
     }
     _subscriptions
@@ -217,7 +221,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     _digitsTimer?.cancel();
     _sleep.cancel();
     if (_fullscreen) setFullscreen(false);
-    if (_small) setWindowPip(false);
+    if (_small) setWindowPip(false, _store);
     _rate?.leave();
     _window?.leave();
     _player.dispose();
@@ -388,7 +392,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
       _small = !_small;
       _fullscreen = false;
     });
-    await setWindowPip(_small);
+    await setWindowPip(_small, _store);
     if (mounted) _showOverlay();
   }
 
