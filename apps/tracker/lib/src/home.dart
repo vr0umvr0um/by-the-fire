@@ -5,7 +5,6 @@ import 'package:btf_ui/btf_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'calendar_screen.dart';
 import 'data.dart';
 import 'for_you_screen.dart';
 import 'library_screen.dart';
@@ -15,7 +14,7 @@ import 'settings_screen.dart';
 import 'stats_screen.dart';
 import 'up_next_screen.dart';
 
-/// The five places of the tracker, at the bottom of the screen; the
+/// The four places of the tracker, at the bottom of the screen; the
 /// settings behind the gear above.
 class TrackerHome extends ConsumerStatefulWidget {
   const TrackerHome({super.key});
@@ -45,13 +44,7 @@ class _TrackerHomeState extends ConsumerState<TrackerHome> {
 
   @override
   Widget build(BuildContext context) {
-    const titles = [
-      'À suivre',
-      'Calendrier',
-      'Bibliothèque',
-      'Pour toi',
-      'Rechercher',
-    ];
+    const titles = ['À suivre', 'Bibliothèque', 'Pour toi', 'Rechercher'];
     return Scaffold(
       appBar: AppBar(
         title: Row(
@@ -95,7 +88,6 @@ class _TrackerHomeState extends ConsumerState<TrackerHome> {
         index: _tab,
         children: const [
           UpNextScreen(),
-          CalendarScreen(),
           LibraryScreen(),
           ForYouScreen(),
           SearchScreen(),
@@ -109,11 +101,6 @@ class _TrackerHomeState extends ConsumerState<TrackerHome> {
             icon: Icon(Icons.play_circle_outline),
             selectedIcon: Icon(Icons.play_circle),
             label: 'À suivre',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.calendar_month_outlined),
-            selectedIcon: Icon(Icons.calendar_month),
-            label: 'Calendrier',
           ),
           NavigationDestination(
             icon: Icon(Icons.video_library_outlined),

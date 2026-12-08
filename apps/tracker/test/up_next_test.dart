@@ -86,4 +86,87 @@ void main() {
     expect(titles(pinned.pinned), ['C']);
     expect(titles(pinned.behind), ['B', 'D']);
   });
+
+  test('what is known of the next episode', () {
+    final show = TmdbShow.fromJson({
+      'id': 1,
+      'name': 'Série',
+      'status': 'Ended',
+      'seasons': [
+        {'season_number': 1},
+        {'season_number': 2},
+      ],
+      'season/1': {
+        'season_number': 1,
+        'episodes': [
+          {'episode_number': 1, 'air_date': '2026-11-01', 'runtime': 50},
+          {'episode_number': 2, 'air_date': '2026-12-05', 'runtime': 45},
+        ],
+      },
+      'season/2': {
+        'season_number': 2,
+        'episodes': [
+          {'episode_number': 1, 'air_date': '2026-12-08'},
+        ],
+      },
+    });
+    final [e1, e2, s2] = show.episodes;
+    expect(episodeFacts(show, e1, now), '50 min');
+    expect(
+      episodeFacts(show, e2, now),
+      '45 min · Sorti il y a 3 jours · Fin de saison',
+    );
+    expect(
+      episodeFacts(show, s2, now),
+      'Sorti aujourd’hui · Dernier épisode de la série',
+    );
+    expect(isNewEpisode(e1, now), isFalse);
+    expect(isNewEpisode(e2, now), isTrue);
+  });
+
+  test('a series paused or put off rests apart', () {
+    final s = arrangeUpNext(
+      [
+        item(1, 'Pause', toWatch: 3),
+        item(2, 'Demain', toWatch: 3),
+        item(3, 'Hier', toWatch: 3),
+      ],
+      now: now,
+      paused: {1},
+      postponed: {2: DateTime(2026, 12, 9), 3: DateTime(2026, 12, 7)},
+    );
+    expect(titles(s.paused), ['Demain', 'Pause']);
+    expect(titles(s.behind), ['Hier']);
+    expect(s.episodes, 3);
+    final days = readPostponed('2:2026-12-09,x,4:non');
+    expect(days, {2: DateTime(2026, 12, 9)});
+    expect(writePostponed(days), '2:2026-12-09');
+    expect(readIds('1,,3'), {1, 3});
+  });
+
+  test('films: out first, then to come by date', () {
+    WatchlistFilm film(int id, DateTime? released, {int? year}) => (
+      entry: LibraryEntry(
+        kind: TmdbKind.movie,
+        tmdbId: id,
+        status: LibraryStatus.watchlist,
+        title: 'Film $id',
+        year: year,
+        addedAt: DateTime(2026),
+      ),
+      released: released,
+    );
+    final (out, soon) = arrangeFilms([
+      film(1, DateTime(2027, 3, 1)),
+      film(2, DateTime(2020, 1, 1)),
+      film(3, DateTime(2026, 12, 9)),
+      film(4, null, year: 2010),
+    ], now: now);
+    expect([for (final f in out) f.entry.tmdbId], [2, 4]);
+    expect([for (final f in soon) f.entry.tmdbId], [3, 1]);
+    expect(filmLine(soon.first, now), 'Sort demain');
+    expect(filmLine(soon.last, now), startsWith('Sort le 1er mars 2027'));
+    expect(filmLine(out.first, now), 'Sorti en 2020');
+    expect(filmLine(out.last, now), 'Sorti en 2010');
+  });
 }

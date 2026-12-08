@@ -16,6 +16,7 @@ import 'player_screen.dart';
 import 'search_screen.dart';
 import 'settings_screen.dart';
 import 'source_transfer_screens.dart';
+import 'watch_link.dart';
 import 'works_screen.dart';
 
 /// Main screen: side rail on TV and Windows, bottom bar on phones.
@@ -50,8 +51,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       unawaited(runWeeklyBackup(ref));
       _resumeLastChannel();
       _warnSubscription();
+      _offerPlayRequest();
       if (mounted) await checkForUpdate(context, ref, tvUpdates);
     });
+    // « Lire sur la TV » from the phone arrives with a synchronisation.
+    ref.listenManual(userDataRevisionProvider, (_, _) => _offerPlayRequest());
     // The app may stay open for days on a TV: the sources are refreshed
     // as they get old, not only at launch.
     _refreshTimer = Timer.periodic(const Duration(hours: 1), (_) {
@@ -65,6 +69,55 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   void dispose() {
     _refreshTimer?.cancel();
     super.dispose();
+  }
+
+  /// The request shown, not to ask twice.
+  DateTime? _offered;
+
+  /// « Lire sur la TV »: what the phone asked for, offered once; a request
+  /// older than half a day is dropped.
+  Future<void> _offerPlayRequest() async {
+    final store = ref.read(catalogStoreProvider);
+    final r = store.playRequest();
+    if (r == null || r.at == _offered || !mounted) return;
+    void drop() {
+      store.setPlayRequest(null);
+      ref.read(userDataRevisionProvider.notifier).bump();
+    }
+
+    if (DateTime.now().difference(r.at) > const Duration(hours: 12)) {
+      return drop();
+    }
+    _offered = r.at;
+    final play = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Demandé depuis le téléphone'),
+        content: Text(r.title),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Ignorer'),
+          ),
+          FilledButton(
+            autofocus: true,
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Lire'),
+          ),
+        ],
+      ),
+    );
+    if (play == null || !mounted) return;
+    drop();
+    if (play) {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => WatchLinkScreen(
+            WatchLink(r.kind, r.tmdbId, season: r.season, episode: r.episode),
+          ),
+        ),
+      );
+    }
   }
 
   /// Once a day at most: the subscription of a source ends within a week.

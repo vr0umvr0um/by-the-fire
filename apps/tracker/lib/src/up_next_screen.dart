@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'data.dart';
 import 'empty_state.dart';
+import 'library_screen.dart';
 import 'playlist.dart';
 import 'poster.dart';
 import 'work_screen.dart';
@@ -21,9 +22,44 @@ enum UpNextSort {
   final String label;
 }
 
-/// Settings of this device only: the order, and the series pinned on top.
+/// How the list is drawn.
+enum UpNextView {
+  list('Liste', Icons.view_agenda_outlined),
+  compact('Compacte', Icons.view_headline),
+  gallery('Galerie', Icons.grid_view);
+
+  const UpNextView(this.label, this.icon);
+  final String label;
+  final IconData icon;
+}
+
+/// Settings of this device only: the order, the view, and the series
+/// pinned on top.
+const upNextViewKey = 'tracker.upNext.view';
 const upNextSortKey = 'tracker.upNext.sort';
 const upNextPinnedKey = 'tracker.upNext.pinned';
+
+/// Series paused (ids), and put off until a day (`id:2026-12-15`).
+const upNextPausedKey = 'tracker.upNext.paused';
+const upNextPostponedKey = 'tracker.upNext.postponed';
+
+/// `1,2,3` → {1, 2, 3}.
+Set<int> readIds(String? value) => {
+  for (final id in (value ?? '').split(',')) ?int.tryParse(id),
+};
+
+/// `1:2026-12-15,2:2027-01-01` → {1: 15 Dec, 2: 1 Jan}.
+Map<int, DateTime> readPostponed(String? value) => {
+  for (final part in (value ?? '').split(','))
+    if (part.split(':') case [final id, final day]
+        when int.tryParse(id) != null && DateTime.tryParse(day) != null)
+      int.parse(id): DateTime.parse(day),
+};
+
+String writePostponed(Map<int, DateTime> days) => [
+  for (final MapEntry(:key, :value) in days.entries)
+    '$key:${value.toIso8601String().substring(0, 10)}',
+].join(',');
 
 /// A series not watched for this long goes to « Pas vue depuis longtemps ».
 const dormantAfter = Duration(days: 30);
@@ -39,6 +75,7 @@ class UpNextSections {
     this.coming = const [],
     this.waiting = const [],
     this.finished = const [],
+    this.paused = const [],
     this.episodes = 0,
     this.minutes = 0,
   });
@@ -63,6 +100,9 @@ class UpNextSections {
   final List<UpNext> waiting;
   final List<UpNext> finished;
 
+  /// Paused, or put off until a day still to come.
+  final List<UpNext> paused;
+
   /// Out and not watched yet, in every series; and their length.
   final int episodes;
   final int minutes;
@@ -73,8 +113,15 @@ UpNextSections arrangeUpNext(
   required DateTime now,
   UpNextSort sort = UpNextSort.recent,
   Set<int> pinned = const {},
+  Set<int> paused = const {},
+  Map<int, DateTime> postponed = const {},
 }) {
   final today = DateTime(now.year, now.month, now.day);
+  bool resting(UpNext i) =>
+      paused.contains(i.entry.tmdbId) ||
+      (postponed[i.entry.tmdbId]?.isAfter(today) ?? false);
+  final rest = items.where(resting).toList();
+  items = items.where((i) => !resting(i)).toList();
   bool ready(UpNext i) => i.progress?.nextAvailable(now) ?? false;
 
   int compare(UpNext a, UpNext b) {
@@ -176,9 +223,66 @@ UpNextSections arrangeUpNext(
     coming: [for (final e in groups.entries) (e.key, e.value)],
     waiting: sorted(waiting),
     finished: sorted(finished),
+    paused: sorted(rest),
     episodes: episodes,
     minutes: minutes,
   );
+}
+
+/// The movies to watch: those out (newest added first), then those to
+/// come, soonest first.
+(List<WatchlistFilm>, List<WatchlistFilm>) arrangeFilms(
+  List<WatchlistFilm> films, {
+  required DateTime now,
+}) {
+  final today = DateTime(now.year, now.month, now.day);
+  bool coming(WatchlistFilm f) => f.released?.isAfter(today) ?? false;
+  return (
+    [
+      for (final f in films)
+        if (!coming(f)) f,
+    ],
+    [
+      for (final f in films)
+        if (coming(f)) f,
+    ]..sort((a, b) => a.released!.compareTo(b.released!)),
+  );
+}
+
+/// « Sort le 12 mars 2027 », « Sorti en 2024 ».
+String filmLine(WatchlistFilm f, DateTime now) {
+  final day = f.released;
+  final today = DateTime(now.year, now.month, now.day);
+  if (day != null && day.isAfter(today)) {
+    final days = day.difference(today).inDays;
+    return days <= 1
+        ? 'Sort demain'
+        : 'Sort le ${formatDay(day)} · dans $days jours';
+  }
+  final year = day?.year ?? f.entry.year;
+  return year == null ? '' : 'Sorti en $year';
+}
+
+/// The line of a series under its title: its next episode, or why none.
+String upNextLine(UpNext item, DateTime now) {
+  final p = item.progress;
+  final next = p?.next;
+  final today = DateTime(now.year, now.month, now.day);
+  if (item.show == null) {
+    return 'Détails indisponibles (TMDB injoignable ou sans clé).';
+  }
+  if (next == null) {
+    return p!.finished ? 'Terminée' : 'À jour : ${p.watched} épisodes vus';
+  }
+  if (next.airedBy(now)) {
+    return '${next.code}${next.name == null ? '' : ' · ${next.name}'}';
+  }
+  if (next.airDate case final day?) {
+    final days = day.difference(today).inDays;
+    return '${next.code} · ${days <= 1 ? 'demain' : 'dans $days jours'}'
+        ' (${formatDay(day)})';
+  }
+  return '${next.code} : date à venir';
 }
 
 /// `9 h`, `1 h 20`, `45 min`.
@@ -192,6 +296,116 @@ String formatMinutes(int minutes) {
 bool _newSeason(ShowEpisode? next) =>
     next != null && next.number == 1 && next.season > 1;
 
+/// Out for a week at most.
+bool isNewEpisode(ShowEpisode e, DateTime now) {
+  final day = e.airDate;
+  if (day == null || !e.airedBy(now)) return false;
+  return DateTime(now.year, now.month, now.day).difference(day).inDays <= 7;
+}
+
+/// « 45 min · Sorti il y a 3 jours · Fin de saison », what is known of it.
+String episodeFacts(TmdbShow show, ShowEpisode e, DateTime now) {
+  final today = DateTime(now.year, now.month, now.day);
+  final episodes = show.episodes;
+  final at = episodes.indexWhere(
+    (x) => x.season == e.season && x.number == e.number,
+  );
+  final lastOfSeason =
+      at >= 0 &&
+      (at == episodes.length - 1 || episodes[at + 1].season != e.season);
+  final day = e.airDate;
+  final ago = day == null || !e.airedBy(now)
+      ? null
+      : today.difference(day).inDays;
+  return [
+    if (e.runtime case final m? when m > 0) formatMinutes(m),
+    switch (ago) {
+      0 => 'Sorti aujourd’hui',
+      1 => 'Sorti hier',
+      final d? when d <= 30 => 'Sorti il y a $d jours',
+      _ => null,
+    },
+    if (lastOfSeason && at == episodes.length - 1 && show.ended)
+      'Dernier épisode de la série'
+    else if (lastOfSeason)
+      'Fin de saison',
+  ].nonNulls.join(' · ');
+}
+
+/// A small mark: « Nouveau », « Nouvelle saison ».
+class _Badge extends StatelessWidget {
+  const _Badge(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    margin: const EdgeInsets.only(right: 6, bottom: 4),
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+    decoration: BoxDecoration(
+      color: BtfColors.rose.withValues(alpha: 0.2),
+      borderRadius: BorderRadius.circular(4),
+    ),
+    child: Text(
+      text,
+      style: const TextStyle(fontSize: 11, color: BtfColors.rose),
+    ),
+  );
+}
+
+/// The summary of an episode not seen yet: hidden until asked for.
+class _Overview extends StatefulWidget {
+  const _Overview(this.text);
+
+  final String text;
+
+  @override
+  State<_Overview> createState() => _OverviewState();
+}
+
+class _OverviewState extends State<_Overview> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      TextButton.icon(
+        style: TextButton.styleFrom(
+          padding: EdgeInsets.zero,
+          visualDensity: VisualDensity.compact,
+        ),
+        icon: Icon(_open ? Icons.expand_less : Icons.expand_more, size: 18),
+        label: Text(_open ? 'Masquer le résumé' : 'Résumé'),
+        onPressed: () => setState(() => _open = !_open),
+      ),
+      if (_open) Text(widget.text),
+    ],
+  );
+}
+
+/// Badges, facts and summary of the episode to watch next.
+List<Widget> _episodeDetails(TmdbShow show, ShowEpisode next, DateTime now) {
+  final facts = episodeFacts(show, next, now);
+  final aired = next.airedBy(now);
+  return [
+    if (isNewEpisode(next, now) || _newSeason(next))
+      Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Wrap(
+          children: [
+            if (_newSeason(next))
+              _Badge(aired ? 'Nouvelle saison' : 'Saison annoncée'),
+            if (isNewEpisode(next, now)) const _Badge('Nouveau'),
+          ],
+        ),
+      ),
+    if (aired && facts.isNotEmpty)
+      Text(facts, style: const TextStyle(fontSize: 12, color: BtfColors.blush)),
+    if (aired && next.overview != null) _Overview(next.overview!),
+  ];
+}
+
 /// The next episode of every series followed, in sections: to watch now,
 /// then coming, then up to date.
 class UpNextScreen extends ConsumerStatefulWidget {
@@ -204,6 +418,23 @@ class UpNextScreen extends ConsumerStatefulWidget {
 class _UpNextScreenState extends ConsumerState<UpNextScreen> {
   /// « À jour » stays folded until opened.
   bool _showUpToDate = false;
+  bool _showPaused = false;
+  bool _searching = false;
+  String _query = '';
+
+  /// « Dans ma playlist » only.
+  bool _inPlaylist = false;
+
+  UpNextView get _view {
+    final saved = _store.setting(upNextViewKey);
+    return UpNextView.values.where((v) => v.name == saved).firstOrNull ??
+        UpNextView.list;
+  }
+
+  void _setView(UpNextView view) {
+    _store.setSetting(upNextViewKey, view.name);
+    setState(() {});
+  }
 
   UpNextSort get _sort {
     final saved = ref.read(catalogStoreProvider).setting(upNextSortKey);
@@ -211,58 +442,238 @@ class _UpNextScreenState extends ConsumerState<UpNextScreen> {
         UpNextSort.recent;
   }
 
-  Set<int> get _pinned => {
-    for (final id
-        in (ref.read(catalogStoreProvider).setting(upNextPinnedKey) ?? '')
-            .split(','))
-      ?int.tryParse(id),
-  };
+  CatalogStore get _store => ref.read(catalogStoreProvider);
+
+  Set<int> get _pinned => readIds(_store.setting(upNextPinnedKey));
+  Set<int> get _paused => readIds(_store.setting(upNextPausedKey));
+  Map<int, DateTime> get _postponed =>
+      readPostponed(_store.setting(upNextPostponedKey));
+
+  /// « Épinglée en haut » and the like.
+  void _say(String text) => ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(text)));
 
   void _setSort(UpNextSort sort) {
-    ref.read(catalogStoreProvider).setSetting(upNextSortKey, sort.name);
+    _store.setSetting(upNextSortKey, sort.name);
     setState(() {});
   }
+
+  void _setIds(String key, Set<int> ids) =>
+      _store.setSetting(key, ids.isEmpty ? null : ids.join(','));
 
   void _togglePin(UpNext item) {
     final pins = _pinned;
     final id = item.entry.tmdbId;
     final pinned = !pins.remove(id);
     if (pinned) pins.add(id);
-    ref
-        .read(catalogStoreProvider)
-        .setSetting(upNextPinnedKey, pins.isEmpty ? null : pins.join(','));
+    _setIds(upNextPinnedKey, pins);
     setState(() {});
+    _say(
+      pinned
+          ? '${item.entry.title} épinglée en haut'
+          : '${item.entry.title} n’est plus épinglée',
+    );
+  }
+
+  /// Paused, put off until [until], or back in the lists (both null).
+  void _rest(UpNext item, {bool pause = false, DateTime? until}) {
+    final id = item.entry.tmdbId;
+    final paused = _paused..remove(id);
+    final postponed = _postponed..remove(id);
+    if (pause) paused.add(id);
+    if (until != null) postponed[id] = until;
+    _setIds(upNextPausedKey, paused);
+    _store.setSetting(
+      upNextPostponedKey,
+      postponed.isEmpty ? null : writePostponed(postponed),
+    );
+    setState(() {});
+    _say(switch ((pause, until)) {
+      (true, _) => '${item.entry.title} en pause',
+      (_, final day?) => '${item.entry.title} reportée au ${formatDay(day)}',
+      _ => '${item.entry.title} reprise',
+    });
+  }
+
+  void _mark(UpNext item, List<ShowEpisode> episodes, {DateTime? at}) {
+    final show = item.show;
+    if (show == null || episodes.isEmpty) return;
+    final tracker = ref.read(trackerProvider)
+      ..markEpisodes(show, episodes, at: at);
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
           content: Text(
-            pinned
-                ? '${item.entry.title} épinglée en haut'
-                : '${item.entry.title} n’est plus épinglée',
+            episodes.length == 1
+                ? '${item.entry.title} · ${episodes.single.code} vu'
+                : '${item.entry.title} · ${episodes.length} épisodes vus',
+          ),
+          action: SnackBarAction(
+            label: 'Annuler',
+            onPressed: () =>
+                tracker.markEpisodes(show, episodes, watched: false),
           ),
         ),
       );
   }
 
-  Future<void> _actions(UpNext item) async {
-    final pinned = _pinned.contains(item.entry.tmdbId);
-    final chosen = await showModalBottomSheet<bool>(
+  /// « Vu jusqu'à… »: the episodes out from the next one, to choose from.
+  Future<void> _watchedUpTo(UpNext item) async {
+    final show = item.show!;
+    final next = item.progress!.next!;
+    final now = DateTime.now();
+    final from = show.episodes.indexWhere(
+      (e) => e.season == next.season && e.number == next.number,
+    );
+    final out = [
+      for (final e in show.episodes.skip(from))
+        if (e.airedBy(now)) e,
+    ];
+    final last = await showDialog<ShowEpisode>(
       context: context,
-      builder: (context) => SafeArea(
-        child: ListTile(
-          leading: Icon(pinned ? Icons.push_pin : Icons.push_pin_outlined),
-          title: Text(pinned ? 'Ne plus épingler' : 'Épingler en haut'),
-          onTap: () => Navigator.pop(context, true),
-        ),
+      builder: (context) => SimpleDialog(
+        title: const Text('Vu jusqu’à'),
+        children: [
+          for (final e in out)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, e),
+              child: Text('${e.code}${e.name == null ? '' : ' · ${e.name}'}'),
+            ),
+        ],
       ),
     );
-    if (chosen == true && mounted) _togglePin(item);
+    if (last != null && mounted) {
+      _mark(item, _store.unwatchedUpTo(show, last));
+    }
+  }
+
+  Future<void> _watchedOn(UpNext item) async {
+    final next = item.progress!.next!;
+    final now = DateTime.now();
+    final day = await showDatePicker(
+      context: context,
+      helpText: '${next.code} vu le',
+      initialDate: now,
+      firstDate: next.airDate ?? DateTime(1950),
+      lastDate: now,
+    );
+    if (day == null || !mounted) return;
+    // Noon: the day stays the same whatever the time zone.
+    _mark(item, [next], at: DateTime(day.year, day.month, day.day, 12));
+  }
+
+  Future<void> _actions(UpNext item) async {
+    final id = item.entry.tmdbId;
+    final pinned = _pinned.contains(id);
+    final resting = _paused.contains(id) || _postponed.containsKey(id);
+    final show = item.show;
+    final next = item.progress?.next;
+    final now = DateTime.now();
+    final ready = show != null && next != null && next.airedBy(now);
+    final season = ready
+        ? [
+            for (final e in show.episodes)
+              if (e.season == next.season && e.airedBy(now)) e,
+          ]
+        : const <ShowEpisode>[];
+    final today = DateTime(now.year, now.month, now.day);
+    final chosen = await showModalBottomSheet<VoidCallback>(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) {
+        Widget action(IconData icon, String label, VoidCallback run) =>
+            ListTile(
+              leading: Icon(icon),
+              title: Text(label),
+              onTap: () => Navigator.pop(context, run),
+            );
+        return SafeArea(
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ListTile(
+                  title: Text(
+                    item.entry.title,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+                action(
+                  pinned ? Icons.push_pin : Icons.push_pin_outlined,
+                  pinned ? 'Ne plus épingler' : 'Épingler en haut',
+                  () => _togglePin(item),
+                ),
+                if (ready) ...[
+                  action(Icons.tv, 'Lire ${next.code} sur la TV', () {
+                    ref.read(trackerProvider).playOnTv(show, next);
+                    _say(
+                      'Envoyé : By The Fire TV le proposera à son '
+                      'ouverture (ou d’ici 10 minutes).',
+                    );
+                  }),
+                  action(
+                    Icons.playlist_add_check,
+                    'Vu jusqu’à…',
+                    () => _watchedUpTo(item),
+                  ),
+                  action(
+                    Icons.done_all,
+                    'Toute la saison ${next.season} vue',
+                    () => _mark(item, _store.unwatchedUpTo(show, season.last)),
+                  ),
+                  action(
+                    Icons.event,
+                    '${next.code} vu à une autre date…',
+                    () => _watchedOn(item),
+                  ),
+                ],
+                if (resting)
+                  action(Icons.play_arrow, 'Reprendre', () => _rest(item))
+                else ...[
+                  action(
+                    Icons.pause,
+                    'Mettre en pause',
+                    () => _rest(item, pause: true),
+                  ),
+                  action(
+                    Icons.snooze,
+                    'Reporter à demain',
+                    () =>
+                        _rest(item, until: today.add(const Duration(days: 1))),
+                  ),
+                  action(
+                    Icons.next_week_outlined,
+                    'Reporter d’une semaine',
+                    () =>
+                        _rest(item, until: today.add(const Duration(days: 7))),
+                  ),
+                ],
+                action(Icons.stop_circle_outlined, 'Arrêter la série', () {
+                  ref
+                      .read(trackerProvider)
+                      .put(
+                        TmdbKind.tv,
+                        id,
+                        title: item.entry.title,
+                        status: LibraryStatus.stopped,
+                      );
+                  _say('${item.entry.title} arrêtée');
+                }),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    if (chosen != null && mounted) chosen();
   }
 
   @override
   Widget build(BuildContext context) {
     final list = ref.watch(upNextProvider);
+    final films = ref.watch(watchlistFilmsProvider).value ?? const [];
     final body = list.when(
       loading: () => const SkeletonList(),
       error: (_, _) => const EmptyState(
@@ -270,8 +681,8 @@ class _UpNextScreenState extends ConsumerState<UpNextScreen> {
         title: 'La liste n’a pas pu être lue.',
         text: 'Tire vers le bas pour réessayer.',
       ),
-      data: (items) {
-        if (items.isEmpty) {
+      data: (all) {
+        if (all.isEmpty && films.isEmpty) {
           return EmptyState(
             icon: Icons.live_tv,
             title: 'Aucune série suivie pour l’instant.',
@@ -285,74 +696,196 @@ class _UpNextScreenState extends ConsumerState<UpNextScreen> {
             ),
           );
         }
+        final now = DateTime.now();
+        final available = ref.watch(availabilityProvider);
+        final inPlaylist = _inPlaylist && available.isNotEmpty;
+        bool shown(LibraryEntry e) =>
+            libraryMatches(e, _query) &&
+            (!inPlaylist || available.containsKey((e.kind, e.tmdbId)));
+        final items = [
+          for (final i in all)
+            if (shown(i.entry)) i,
+        ];
+        final (out, soon) = arrangeFilms([
+          for (final f in films)
+            if (shown(f.entry)) f,
+        ], now: now);
         final s = arrangeUpNext(
           items,
-          now: DateTime.now(),
+          now: now,
           sort: _sort,
           pinned: _pinned,
+          paused: _paused,
+          postponed: _postponed,
         );
-        Widget tile(UpNext i) => _Swipe(
+        final view = _view;
+        Widget tile(UpNext i, {DateTime? until}) => _Swipe(
           i,
-          child: _UpNextTile(
-            i,
-            pinned: s.pinned.contains(i),
-            onLongPress: () => _actions(i),
-          ),
+          onLeft: () => _actions(i),
+          child: view == UpNextView.compact
+              ? _CompactTile(i, onLongPress: () => _actions(i))
+              : _UpNextTile(
+                  i,
+                  pinned: s.pinned.contains(i),
+                  until: until,
+                  onLongPress: () => _actions(i),
+                ),
         );
+        List<Widget> series(List<UpNext> list, {bool resting = false}) =>
+            view == UpNextView.gallery
+            ? [
+                _Gallery([
+                  for (final i in list)
+                    _GalleryCard(
+                      poster: i.entry.poster,
+                      title: i.entry.title,
+                      line: i.progress?.next?.code ?? '',
+                      onTap: () => _openWork(context, i),
+                      onLongPress: () => _actions(i),
+                    ),
+                ]),
+              ]
+            : [
+                for (final i in list)
+                  tile(i, until: resting ? _postponed[i.entry.tmdbId] : null),
+              ];
+        List<Widget> movies(List<WatchlistFilm> list) =>
+            view == UpNextView.gallery
+            ? [
+                _Gallery([
+                  for (final f in list)
+                    _GalleryCard(
+                      poster: f.entry.poster,
+                      title: f.entry.title,
+                      line: filmLine(f, now),
+                      onTap: () => _openFilm(context, f.entry),
+                    ),
+                ]),
+              ]
+            : [
+                for (final f in list)
+                  _FilmTile(f, compact: view == UpNextView.compact),
+              ];
         final upToDate = s.waiting.length + s.finished.length;
+        Widget fold(String label, bool open, VoidCallback toggle) => ListTile(
+          title: Text(
+            label,
+            style: Theme.of(context).textTheme.titleMedium
+                ?.copyWith(color: BtfColors.rose),
+          ),
+          trailing: Icon(open ? Icons.expand_less : Icons.expand_more),
+          onTap: () => setState(toggle),
+        );
         return ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.only(bottom: 24),
           children: [
-            _Summary(sections: s, sort: _sort, onSort: _setSort),
-            if (s.resume case final r?)
-              _ResumeCard(r, onLongPress: () => _actions(r)),
+            _Summary(
+              sections: s,
+              sort: _sort,
+              onSort: _setSort,
+              view: view,
+              onView: _setView,
+              searching: _searching,
+              onSearch: () => setState(() {
+                _searching = !_searching;
+                if (!_searching) _query = '';
+              }),
+              inPlaylist: available.isEmpty ? null : _inPlaylist,
+              onPlaylist: () => setState(() => _inPlaylist = !_inPlaylist),
+            ),
+            if (_searching)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                child: TextField(
+                  autofocus: true,
+                  decoration: const InputDecoration(
+                    hintText: 'Chercher dans la liste',
+                    prefixIcon: Icon(Icons.search),
+                  ),
+                  onChanged: (q) => setState(() => _query = q),
+                ),
+              ),
+            if (s.resume case final r? when view != UpNextView.compact)
+              _Swipe(
+                r,
+                onLeft: () => _actions(r),
+                child: _ResumeCard(r, onLongPress: () => _actions(r)),
+              ),
+            if (s.resume case final r? when view == UpNextView.compact) ...[
+              const _Header('Continuer'),
+              tile(r),
+            ],
             if (s.pinned.isNotEmpty) ...[
               const _Header('Épinglées'),
-              for (final i in s.pinned) tile(i),
+              ...series(s.pinned),
             ],
             if (s.oneLeft.isNotEmpty) ...[
               const _Header('Un épisode à voir'),
-              for (final i in s.oneLeft) tile(i),
+              ...series(s.oneLeft),
             ],
             if (s.behind.isNotEmpty) ...[
               const _Header('En retard'),
-              for (final i in s.behind) tile(i),
+              ...series(s.behind),
             ],
             if (s.dormant.isNotEmpty) ...[
               const _Header('Pas vue depuis longtemps'),
-              for (final i in s.dormant) tile(i),
+              ...series(s.dormant),
             ],
             if (s.coming.isNotEmpty) ...[
               const _Header('Bientôt'),
               for (final (label, group) in s.coming) ...[
                 _SubHeader(label),
-                for (final i in group) tile(i),
+                ...series(group),
+              ],
+            ],
+            if (out.isNotEmpty || soon.isNotEmpty) ...[
+              const _Header('Films à voir'),
+              if (out.isNotEmpty) ...[
+                const _SubHeader('Sortis'),
+                ...movies(out),
+              ],
+              if (soon.isNotEmpty) ...[
+                const _SubHeader('À venir'),
+                ...movies(soon),
               ],
             ],
             if (upToDate > 0) ...[
-              ListTile(
-                title: Text(
-                  'À jour ($upToDate)',
-                  style: Theme.of(context).textTheme.titleMedium
-                      ?.copyWith(color: BtfColors.rose),
-                ),
-                trailing: Icon(
-                  _showUpToDate ? Icons.expand_less : Icons.expand_more,
-                ),
-                onTap: () => setState(() => _showUpToDate = !_showUpToDate),
+              fold(
+                'À jour ($upToDate)',
+                _showUpToDate,
+                () => _showUpToDate = !_showUpToDate,
               ),
               if (_showUpToDate) ...[
                 if (s.waiting.isNotEmpty) ...[
                   const _SubHeader('En attente de la suite'),
-                  for (final i in s.waiting) tile(i),
+                  ...series(s.waiting),
                 ],
                 if (s.finished.isNotEmpty) ...[
                   const _SubHeader('Terminées'),
-                  for (final i in s.finished) tile(i),
+                  ...series(s.finished),
                 ],
               ],
             ],
+            if (s.paused.isNotEmpty) ...[
+              fold(
+                'En pause (${s.paused.length})',
+                _showPaused,
+                () => _showPaused = !_showPaused,
+              ),
+              if (_showPaused) ...series(s.paused, resting: true),
+            ],
+            if (_query.isNotEmpty &&
+                items.isEmpty &&
+                out.isEmpty &&
+                soon.isEmpty)
+              Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(
+                  'Rien pour « $_query » ici.',
+                  textAlign: TextAlign.center,
+                ),
+              ),
           ],
         );
       },
@@ -364,17 +897,32 @@ class _UpNextScreenState extends ConsumerState<UpNextScreen> {
   }
 }
 
-/// « 12 épisodes à voir · 9 h » and the order of the lists.
+/// « 12 épisodes à voir · 9 h », and the tools of the list: search, the
+/// playlist filter, the view and the order.
 class _Summary extends StatelessWidget {
   const _Summary({
     required this.sections,
     required this.sort,
     required this.onSort,
+    required this.view,
+    required this.onView,
+    required this.searching,
+    required this.onSearch,
+    required this.inPlaylist,
+    required this.onPlaylist,
   });
 
   final UpNextSections sections;
   final UpNextSort sort;
   final ValueChanged<UpNextSort> onSort;
+  final UpNextView view;
+  final ValueChanged<UpNextView> onView;
+  final bool searching;
+  final VoidCallback onSearch;
+
+  /// Null when no playlist says what it has.
+  final bool? inPlaylist;
+  final VoidCallback onPlaylist;
 
   @override
   Widget build(BuildContext context) {
@@ -389,6 +937,33 @@ class _Summary extends StatelessWidget {
         children: [
           Expanded(
             child: Text(text, style: const TextStyle(color: BtfColors.blush)),
+          ),
+          IconButton(
+            tooltip: searching ? 'Fermer la recherche' : 'Chercher',
+            icon: Icon(searching ? Icons.search_off : Icons.search),
+            onPressed: onSearch,
+          ),
+          if (inPlaylist case final on?)
+            IconButton(
+              tooltip: on ? 'Tout afficher' : 'Dans ma playlist seulement',
+              isSelected: on,
+              icon: const Icon(Icons.live_tv_outlined),
+              selectedIcon: const Icon(Icons.live_tv, color: BtfColors.rose),
+              onPressed: onPlaylist,
+            ),
+          PopupMenuButton<UpNextView>(
+            tooltip: 'Affichage : ${view.label}',
+            icon: Icon(view.icon),
+            initialValue: view,
+            onSelected: onView,
+            itemBuilder: (_) => [
+              for (final v in UpNextView.values)
+                CheckedPopupMenuItem(
+                  value: v,
+                  checked: v == view,
+                  child: Text(v.label),
+                ),
+            ],
           ),
           PopupMenuButton<UpNextSort>(
             tooltip: 'Trier : ${sort.label}',
@@ -410,6 +985,135 @@ class _Summary extends StatelessWidget {
   }
 }
 
+/// Posters side by side.
+class _Gallery extends StatelessWidget {
+  const _Gallery(this.cards);
+
+  final List<Widget> cards;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+    child: Wrap(spacing: 12, runSpacing: 12, children: cards),
+  );
+}
+
+class _GalleryCard extends StatelessWidget {
+  const _GalleryCard({
+    required this.poster,
+    required this.title,
+    required this.line,
+    required this.onTap,
+    this.onLongPress,
+  });
+
+  final String? poster;
+  final String title;
+  final String line;
+  final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 100,
+    child: InkWell(
+      onTap: onTap,
+      onLongPress: onLongPress,
+      borderRadius: BorderRadius.circular(6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Poster(poster, width: 100),
+          const SizedBox(height: 4),
+          Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
+          if (line.isNotEmpty)
+            Text(
+              line,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12, color: BtfColors.blush),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// One line per series: its title, its next episode, the check.
+class _CompactTile extends ConsumerWidget {
+  const _CompactTile(this.item, {required this.onLongPress});
+
+  final UpNext item;
+  final VoidCallback onLongPress;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final next = item.progress?.next;
+    final now = DateTime.now();
+    return ListTile(
+      dense: true,
+      visualDensity: VisualDensity.compact,
+      title: Text(
+        item.entry.title,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      subtitle: Text(
+        upNextLine(item, now),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      trailing: item.show != null && next != null && next.airedBy(now)
+          ? IconButton(
+              tooltip: 'Marquer ${next.code} vu',
+              icon: const Icon(Icons.check_circle_outline),
+              onPressed: () => markNextWatched(context, ref, item),
+            )
+          : null,
+      onTap: () => _openWork(context, item),
+      onLongPress: onLongPress,
+    );
+  }
+}
+
+/// A movie of « À voir »: out, or when.
+class _FilmTile extends StatelessWidget {
+  const _FilmTile(this.film, {this.compact = false});
+
+  final WatchlistFilm film;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final line = filmLine(film, DateTime.now());
+    return ListTile(
+      dense: compact,
+      visualDensity: compact ? VisualDensity.compact : null,
+      leading: compact ? null : Poster(film.entry.poster, width: 44),
+      title: Row(
+        children: [
+          Expanded(child: Text(film.entry.title)),
+          PlaylistMark(
+            kind: TmdbKind.movie,
+            id: film.entry.tmdbId,
+            languages: true,
+          ),
+        ],
+      ),
+      subtitle: line.isEmpty ? null : Text(line),
+      onTap: () => _openFilm(context, film.entry),
+    );
+  }
+}
+
+void _openFilm(BuildContext context, LibraryEntry e) =>
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            WorkScreen(kind: TmdbKind.movie, id: e.tmdbId, title: e.title),
+      ),
+    );
+
 /// The series watched last, in large: one tap to go on.
 class _ResumeCard extends ConsumerWidget {
   const _ResumeCard(this.item, {required this.onLongPress});
@@ -419,7 +1123,10 @@ class _ResumeCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final next = item.progress!.next!;
+    final p = item.progress!;
+    final next = p.next!;
+    final show = item.show;
+    final still = next.stillUrl;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       child: Card(
@@ -427,42 +1134,74 @@ class _ResumeCard extends ConsumerWidget {
         child: InkWell(
           onTap: () => _openWork(context, item),
           onLongPress: onLongPress,
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Row(
-              children: [
-                Poster(item.entry.poster, width: 72),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Continuer',
-                        style: TextStyle(color: BtfColors.rose, fontSize: 12),
-                      ),
-                      Text(
-                        item.entry.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      Text(
-                        '${next.code}${next.name == null ? '' : ' · ${next.name}'}',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: BtfColors.blush),
-                      ),
-                    ],
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (still != null)
+                AspectRatio(
+                  aspectRatio: 16 / 9,
+                  child: Image.network(
+                    still,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) =>
+                        const ColoredBox(color: BtfColors.dusk),
                   ),
                 ),
-                IconButton.filled(
-                  tooltip: 'Marquer ${next.code} vu',
-                  icon: const Icon(Icons.check),
-                  onPressed: () => markNextWatched(context, ref, item),
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (still == null) ...[
+                      Poster(item.entry.poster, width: 72),
+                      const SizedBox(width: 16),
+                    ],
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Continuer',
+                            style: TextStyle(
+                              color: BtfColors.rose,
+                              fontSize: 12,
+                            ),
+                          ),
+                          Text(
+                            item.entry.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          Text(
+                            '${next.code}${next.name == null ? '' : ' · ${next.name}'}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: BtfColors.blush),
+                          ),
+                          if (show != null)
+                            ..._episodeDetails(show, next, DateTime.now()),
+                          if (p.toWatch > 1)
+                            Text(
+                              'Encore ${p.toWatch} épisodes'
+                              '${p.minutesToWatch > 0 ? ' · ${formatMinutes(p.minutesToWatch)}' : ''}',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: BtfColors.blush,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    IconButton.filled(
+                      tooltip: 'Marquer ${next.code} vu',
+                      icon: const Icon(Icons.check),
+                      onPressed: () => markNextWatched(context, ref, item),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -481,23 +1220,25 @@ void _openWork(BuildContext context, UpNext item) => Navigator.of(context).push(
 );
 
 /// Swiping a series to the right marks its next episode watched (with a
-/// way back), as the check button does.
+/// way back), as the check button does; to the left, its actions.
 class _Swipe extends ConsumerWidget {
-  const _Swipe(this.item, {required this.child});
+  const _Swipe(this.item, {required this.onLeft, required this.child});
 
   final UpNext item;
+  final VoidCallback onLeft;
   final Widget child;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final show = item.show;
     final next = item.progress?.next;
-    if (show == null || next == null || !next.airedBy(DateTime.now())) {
-      return child;
-    }
+    final markable =
+        show != null && next != null && next.airedBy(DateTime.now());
     return Dismissible(
-      key: ValueKey('swipe ${item.entry.tmdbId} ${next.code}'),
-      direction: DismissDirection.startToEnd,
+      key: ValueKey('swipe ${item.entry.tmdbId} ${next?.code}'),
+      direction: markable
+          ? DismissDirection.horizontal
+          : DismissDirection.endToStart,
       background: Container(
         color: BtfColors.rose.withValues(alpha: 0.25),
         alignment: Alignment.centerLeft,
@@ -506,13 +1247,30 @@ class _Swipe extends ConsumerWidget {
           children: [
             const Icon(Icons.check, color: BtfColors.rose),
             const SizedBox(width: 12),
-            Text('${next.code} vu'),
+            if (next != null) Text('${next.code} vu'),
+          ],
+        ),
+      ),
+      secondaryBackground: Container(
+        color: BtfColors.dusk,
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        child: const Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            Text('Pause, reporter, arrêter'),
+            SizedBox(width: 12),
+            Icon(Icons.more_horiz),
           ],
         ),
       ),
       // The tile stays: it moves on to the following episode.
-      confirmDismiss: (_) async {
-        markNextWatched(context, ref, item);
+      confirmDismiss: (direction) async {
+        if (direction == DismissDirection.startToEnd) {
+          markNextWatched(context, ref, item);
+        } else {
+          onLeft();
+        }
         return false;
       },
       child: child,
@@ -572,10 +1330,18 @@ class _SubHeader extends StatelessWidget {
 }
 
 class _UpNextTile extends ConsumerWidget {
-  const _UpNextTile(this.item, {this.pinned = false, this.onLongPress});
+  const _UpNextTile(
+    this.item, {
+    this.pinned = false,
+    this.until,
+    this.onLongPress,
+  });
 
   final UpNext item;
   final bool pinned;
+
+  /// Put off until this day.
+  final DateTime? until;
   final VoidCallback? onLongPress;
 
   @override
@@ -584,22 +1350,7 @@ class _UpNextTile extends ConsumerWidget {
     final next = p?.next;
     final show = item.show;
     final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final String line;
-    if (show == null) {
-      line = 'Détails indisponibles (TMDB injoignable ou sans clé).';
-    } else if (next == null) {
-      line = p!.finished ? 'Terminée' : 'À jour : ${p.watched} épisodes vus';
-    } else if (next.airedBy(now)) {
-      line = '${next.code}${next.name == null ? '' : ' · ${next.name}'}';
-    } else if (next.airDate case final day?) {
-      final days = day.difference(today).inDays;
-      line =
-          '${next.code} · ${days <= 1 ? 'demain' : 'dans $days jours'}'
-          ' (${formatDay(day)})';
-    } else {
-      line = '${next.code} : date à venir';
-    }
+    final line = upNextLine(item, now);
     final left = p?.toWatch ?? 0;
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -612,26 +1363,23 @@ class _UpNextTile extends ConsumerWidget {
               child: Icon(Icons.push_pin, size: 16, color: BtfColors.rose),
             ),
           Expanded(child: Text(item.entry.title)),
-          PlaylistMark(kind: TmdbKind.tv, id: item.entry.tmdbId),
+          PlaylistMark(
+            kind: TmdbKind.tv,
+            id: item.entry.tmdbId,
+            languages: true,
+          ),
         ],
       ),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (_newSeason(next))
-            Container(
-              margin: const EdgeInsets.only(bottom: 4),
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(
-                color: BtfColors.rose.withValues(alpha: 0.2),
-                borderRadius: BorderRadius.circular(4),
-              ),
-              child: Text(
-                next!.airedBy(now) ? 'Nouvelle saison' : 'Saison annoncée',
-                style: const TextStyle(fontSize: 11, color: BtfColors.rose),
-              ),
-            ),
           Text(line),
+          if (until case final day?)
+            Text(
+              'Reportée au ${formatDay(day)}',
+              style: const TextStyle(fontSize: 12, color: BtfColors.blush),
+            ),
+          if (show != null && next != null) ..._episodeDetails(show, next, now),
           if (p != null && p.total > 0) ...[
             const SizedBox(height: 6),
             LinearProgressIndicator(
@@ -641,9 +1389,12 @@ class _UpNextTile extends ConsumerWidget {
             ),
             const SizedBox(height: 2),
             Text(
-              left > 1
-                  ? '${p.watched}/${p.total} · encore $left'
-                  : '${p.watched}/${p.total}',
+              [
+                '${p.watched}/${p.total}',
+                if (left > 1) 'encore $left',
+                if (left > 1 && p.minutesToWatch > 0)
+                  formatMinutes(p.minutesToWatch),
+              ].join(' · '),
               style: const TextStyle(fontSize: 12, color: BtfColors.blush),
             ),
           ],

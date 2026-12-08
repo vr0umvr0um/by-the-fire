@@ -172,6 +172,33 @@ void main() {
     );
   });
 
+  testWidgets('« Lire sur la TV » from the phone is offered once', (
+    tester,
+  ) async {
+    final store = (await tester.runAsync(() => _storeWithChannels(2)))!;
+    addTearDown(store.close);
+    store.setPlayRequest(
+      PlayRequest(
+        kind: TmdbKind.tv,
+        tmdbId: 1396,
+        title: 'Breaking Bad · S01E02',
+        at: DateTime.now(),
+        season: 1,
+        episode: 2,
+      ),
+    );
+    await tester.pumpWidget(_app(store, FormFactor.desktop));
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(find.text('Demandé depuis le téléphone'), findsOneWidget);
+    expect(find.text('Breaking Bad · S01E02'), findsOneWidget);
+    await tester.tap(find.text('Lire'));
+    await tester.pumpAndSettle();
+    expect(store.playRequest(), isNull);
+    // Not in this playlist: said so.
+    expect(find.textContaining('n’est pas dans « Test »'), findsOneWidget);
+  });
+
   testWidgets('a source of another device can be added here', (tester) async {
     final store = (await tester.runAsync(() => _storeWithChannels(2)))!;
     addTearDown(store.close);

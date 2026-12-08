@@ -264,6 +264,35 @@ void main() {
     expect(store.isTrackerFavorite(TmdbKind.tv, 1396), isFalse);
   });
 
+  test('« Lire sur la TV » goes to the TV, then away', () {
+    final tv = CatalogStore.inMemory();
+    addTearDown(tv.close);
+    expect(store.playRequest(), isNull);
+    store.setPlayRequest(
+      PlayRequest(
+        kind: TmdbKind.tv,
+        tmdbId: 1396,
+        title: 'Breaking Bad · S01E02',
+        at: DateTime(2026, 12, 8, 21),
+        season: 1,
+        episode: 2,
+      ),
+    );
+    final elements = store.syncElements().values;
+    expect(elements.keys, contains('play:[]'));
+    tv.applySync(elements);
+    final r = tv.playRequest()!;
+    expect((r.kind, r.tmdbId, r.season, r.episode), (TmdbKind.tv, 1396, 1, 2));
+    expect(r.title, 'Breaking Bad · S01E02');
+    expect(r.at, DateTime(2026, 12, 8, 21));
+
+    // Played on the TV: taken back everywhere.
+    tv.setPlayRequest(null);
+    expect(tv.syncElements().values.keys, isNot(contains('play:[]')));
+    store.applySync({'play:[]': null});
+    expect(store.playRequest(), isNull);
+  });
+
   test('the library travels with the synchronisation', () {
     final other = CatalogStore.inMemory();
     addTearDown(other.close);

@@ -156,6 +156,8 @@ void main() {
     });
     expect(work.genreIds, [28, 878]);
     expect(work.withEnglishTitle('The Matrix').genreIds, [28, 878]);
+    expect(work.released, DateTime(1999, 3, 31));
+    expect(work.withEnglishTitle('The Matrix').released, DateTime(1999, 3, 31));
     expect(
       TmdbCandidate.fromJson(TmdbKind.tv, {'id': 1, 'name': 'A'}).genreIds,
       isEmpty,

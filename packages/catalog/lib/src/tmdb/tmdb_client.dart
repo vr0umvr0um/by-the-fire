@@ -26,6 +26,7 @@ class TmdbCandidate {
     required this.title,
     required this.originalTitle,
     this.year,
+    this.released,
     this.poster,
     this.backdrop,
     this.overview,
@@ -53,6 +54,7 @@ class TmdbCandidate {
       year: date != null && date.length >= 4
           ? int.tryParse(date.substring(0, 4))
           : null,
+      released: date == null ? null : DateTime.tryParse(date),
       poster: text(j['poster_path']),
       backdrop: text(j['backdrop_path']),
       overview: text(j['overview']),
@@ -82,6 +84,7 @@ class TmdbCandidate {
     title: this.title,
     originalTitle: originalTitle,
     year: year,
+    released: released,
     poster: poster,
     backdrop: backdrop,
     overview: overview,
@@ -96,6 +99,9 @@ class TmdbCandidate {
   final String title;
   final String originalTitle;
   final int? year;
+
+  /// Release day (movie) or first air day (series), as TMDB gives it.
+  final DateTime? released;
   final String? poster;
   final String? backdrop;
   final String? overview;
