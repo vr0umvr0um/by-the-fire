@@ -9,6 +9,7 @@ import '../data/providers.dart';
 import '../data/reminders.dart';
 import '../data/source_account.dart';
 import 'focus_tile.dart';
+import 'followed_screen.dart' show followedProvider;
 import 'live_screen.dart' show ChannelLogo;
 import 'player_screen.dart';
 import 'vod_player_screen.dart';
@@ -351,7 +352,7 @@ class HomeRows extends ConsumerWidget {
           ]);
         case HomeRow.nextEpisodes:
           add(row, [
-            for (final w in store.followedWorks(source.id, now: now))
+            for (final w in ref.watch(followedProvider))
               if ((w.item, w.next) case (final item?, final next?)
                   when next.airedBy(now))
                 work(item, line: next.code),
