@@ -87,8 +87,9 @@ extension PlaylistAvailability on CatalogStore {
   /// series), for « Regarder » in the tracker; null when absent.
   CatalogItem? itemForTmdb(int sourceId, TmdbKind kind, int tmdbId) {
     final rows = db.select(
+      // From the TMDB id: the source may have tens of thousands of items.
       'SELECT i.id AS id, MIN(COALESCE(ie.position, i.position)) AS p '
-      'FROM items i JOIN tmdb_matches m ON m.group_key = i.group_key '
+      'FROM tmdb_matches m CROSS JOIN items i ON i.group_key = m.group_key '
       '$editJoins '
       'WHERE i.source_id = ? AND m.tmdb_id = ? AND $visibleItem AND '
       "i.kind ${kind == TmdbKind.movie ? "= 'movie'" : "IN ('series', 'episode')"} "
