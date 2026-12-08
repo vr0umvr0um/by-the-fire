@@ -4,6 +4,7 @@
 #include <flutter/standard_method_codec.h>
 #include <flutter_windows.h>
 
+#include <iterator>
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
@@ -101,6 +102,10 @@ bool FlutterWindow::OnCreate() {
           }
         } else if (call.method_name() == "startDrag") {
           StartDrag();
+          result->Success();
+        } else if (call.method_name() == "setMediaKeys") {
+          const auto* on = std::get_if<bool>(call.arguments());
+          SetMediaKeys(on != nullptr && *on);
           result->Success();
         } else {
           result->NotImplemented();
@@ -248,7 +253,34 @@ void FlutterWindow::NudgeMouse() {
   }
 }
 
+// Hot key ids: their virtual keys and the names Dart knows them by.
+static const struct {
+  UINT key;
+  const char* name;
+} kMediaKeys[] = {
+    {VK_MEDIA_PLAY_PAUSE, "playPause"},
+    {VK_MEDIA_NEXT_TRACK, "next"},
+    {VK_MEDIA_PREV_TRACK, "previous"},
+    {VK_MEDIA_STOP, "stop"},
+};
+
+void FlutterWindow::SetMediaKeys(bool on) {
+  HWND window = GetHandle();
+  if (window == nullptr || on == media_keys_) {
+    return;
+  }
+  media_keys_ = on;
+  for (int id = 0; id < static_cast<int>(std::size(kMediaKeys)); ++id) {
+    if (on) {
+      ::RegisterHotKey(window, id, MOD_NOREPEAT, kMediaKeys[id].key);
+    } else {
+      ::UnregisterHotKey(window, id);
+    }
+  }
+}
+
 void FlutterWindow::OnDestroy() {
+  SetMediaKeys(false);
   window_channel_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
@@ -280,6 +312,13 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
       break;
+    case WM_HOTKEY:
+      if (window_channel_ && wparam < std::size(kMediaKeys)) {
+        window_channel_->InvokeMethod(
+            "mediaKey", std::make_unique<flutter::EncodableValue>(
+                            kMediaKeys[wparam].name));
+      }
+      return 0;
   }
 
   return Win32Window::MessageHandler(hwnd, message, wparam, lparam);

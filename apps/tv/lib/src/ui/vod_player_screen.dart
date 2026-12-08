@@ -222,7 +222,19 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
         }),
       );
     if (_store.setting(normalizeKey) == 'true') _player.setNormalize(true);
+    holdMediaKeys(_onMediaKey);
     _open(_index, resume: widget.resume);
+  }
+
+  void _onMediaKey(String key) {
+    switch (key) {
+      case 'playPause':
+        _togglePlay();
+      case 'next' when _index + 1 < widget.queue.length:
+        _open(_index + 1, resume: false);
+      case 'stop':
+        Navigator.of(context).maybePop();
+    }
   }
 
   Future<void> _screenshot() async {
@@ -257,6 +269,7 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
     _overlayTimer?.cancel();
     _nextTimer?.cancel();
     _sleep.cancel();
+    releaseMediaKeys(_onMediaKey);
     if (_fullscreen) setFullscreen(false);
     if (_small) setWindowPip(false, _store);
     _rate?.leave();

@@ -207,7 +207,21 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
           setState(() => _status = buffering ? 'Chargement…' : null);
         }),
       );
+    holdMediaKeys(_onMediaKey);
     _open(_index);
+  }
+
+  void _onMediaKey(String key) {
+    switch (key) {
+      case 'playPause':
+        _player.playOrPause();
+      case 'next':
+        _zap(1);
+      case 'previous':
+        _zap(-1);
+      case 'stop':
+        Navigator.of(context).maybePop();
+    }
   }
 
   @override
@@ -220,6 +234,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     _healthyTimer?.cancel();
     _digitsTimer?.cancel();
     _sleep.cancel();
+    releaseMediaKeys(_onMediaKey);
     if (_fullscreen) setFullscreen(false);
     if (_small) setWindowPip(false, _store);
     _rate?.leave();

@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:btf_catalog/btf_catalog.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -54,6 +55,36 @@ Future<void> setWindowPip(bool on, CatalogStore store) async {
   });
   if (left case [final int x, final int y]) {
     store.tryWrite(() => store.setSetting(pipPlaceKey, '$x,$y'));
+  }
+}
+
+void Function(String key)? _mediaKey;
+
+/// Windows, while a player is open: the media keys (`playPause`, `next`,
+/// `previous`, `stop`) go to [onKey] even when another window has the
+/// focus. The last player opened has them.
+void holdMediaKeys(void Function(String key) onKey) {
+  if (defaultTargetPlatform != TargetPlatform.windows) return;
+  _mediaKey = onKey;
+  _window.setMethodCallHandler((call) async {
+    if (call.method == 'mediaKey') _mediaKey?.call(call.arguments as String);
+  });
+  _setMediaKeys(true);
+}
+
+/// The player of [onKey] leaves: the media keys go back to Windows, unless
+/// another player has them since.
+void releaseMediaKeys(void Function(String key) onKey) {
+  if (_mediaKey != onKey) return;
+  _mediaKey = null;
+  _setMediaKeys(false);
+}
+
+Future<void> _setMediaKeys(bool on) async {
+  try {
+    await _window.invokeMethod<void>('setMediaKeys', on);
+  } on MissingPluginException {
+    // An older runner: the keys work only with the focus.
   }
 }
 
