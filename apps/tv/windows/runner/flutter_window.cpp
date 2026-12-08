@@ -42,9 +42,29 @@ bool FlutterWindow::OnCreate() {
              std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
                  result) {
         if (call.method_name() == "setFullscreen") {
-          const auto* on = std::get_if<bool>(call.arguments());
-          SetFullscreen(on != nullptr && *on);
+          // true or false, or {on, screen}: screen 1, 2… of Windows' list,
+          // 0 for the one the window is on.
+          bool on = false;
+          int screen = 0;
+          if (const auto* flag = std::get_if<bool>(call.arguments())) {
+            on = *flag;
+          } else if (const auto* map =
+                         std::get_if<flutter::EncodableMap>(call.arguments())) {
+            auto it = map->find(flutter::EncodableValue("on"));
+            if (it != map->end() && std::holds_alternative<bool>(it->second)) {
+              on = std::get<bool>(it->second);
+            }
+            it = map->find(flutter::EncodableValue("screen"));
+            if (it != map->end() &&
+                std::holds_alternative<int32_t>(it->second)) {
+              screen = std::get<int32_t>(it->second);
+            }
+          }
+          SetFullscreen(on, screen);
           result->Success();
+        } else if (call.method_name() == "screens") {
+          result->Success(flutter::EncodableValue(
+              static_cast<int32_t>(Monitors().size())));
         } else if (call.method_name() == "setPip") {
           // true or false, or {on, x, y}: x and y where the small window
           // was last. Leaving it answers [x, y] for the next time.
@@ -100,7 +120,19 @@ bool FlutterWindow::OnCreate() {
   return true;
 }
 
-void FlutterWindow::SetFullscreen(bool on) {
+std::vector<HMONITOR> FlutterWindow::Monitors() {
+  std::vector<HMONITOR> monitors;
+  ::EnumDisplayMonitors(
+      nullptr, nullptr,
+      [](HMONITOR monitor, HDC, LPRECT, LPARAM data) -> BOOL {
+        reinterpret_cast<std::vector<HMONITOR>*>(data)->push_back(monitor);
+        return TRUE;
+      },
+      reinterpret_cast<LPARAM>(&monitors));
+  return monitors;
+}
+
+void FlutterWindow::SetFullscreen(bool on, int screen) {
   HWND window = GetHandle();
   if (window == nullptr || on == fullscreen_) {
     return;
@@ -110,10 +142,14 @@ void FlutterWindow::SetFullscreen(bool on) {
   if (on) {
     placement_before_fullscreen_.length = sizeof(WINDOWPLACEMENT);
     ::GetWindowPlacement(window, &placement_before_fullscreen_);
+    HMONITOR target = ::MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
+    const std::vector<HMONITOR> monitors = Monitors();
+    if (screen >= 1 && screen <= static_cast<int>(monitors.size())) {
+      target = monitors[screen - 1];
+    }
     MONITORINFO monitor{};
     monitor.cbSize = sizeof(MONITORINFO);
-    ::GetMonitorInfo(::MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST),
-                     &monitor);
+    ::GetMonitorInfo(target, &monitor);
     ::SetWindowLongPtr(window, GWL_STYLE, style & ~WS_OVERLAPPEDWINDOW);
     ::SetWindowPos(window, HWND_TOP, monitor.rcMonitor.left,
                    monitor.rcMonitor.top,
