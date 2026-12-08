@@ -115,6 +115,9 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
   String? _status;
   bool _failed = false;
   bool _fullscreen = false;
+
+  /// Windows: shrunk into a small window over the others.
+  bool _small = false;
   DateTime _lastSave = DateTime.fromMillisecondsSinceEpoch(0);
 
   /// Logged in the journal during this playback of the current entry.
@@ -221,6 +224,7 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
     _nextTimer?.cancel();
     _sleep.cancel();
     if (_fullscreen) setFullscreen(false);
+    if (_small) setWindowPip(false);
     _rate?.leave();
     _window?.leave();
     _player.dispose();
@@ -421,6 +425,7 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
 
   Future<void> _toggleFullscreen() async {
     if (ref.read(formFactorProvider) != FormFactor.desktop) return;
+    if (_small) return _toggleSmall();
     setState(() => _fullscreen = !_fullscreen);
     await setFullscreen(_fullscreen);
     // The controls in sight (and clickable) right after the change.
@@ -451,6 +456,17 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
   void _setSleep(Duration? after) {
     _sleep.set(after);
     setState(() => _sleepWarning = false);
+  }
+
+  /// Windows: the player in a small window over the others, or back.
+  Future<void> _toggleSmall() async {
+    if (ref.read(formFactorProvider) != FormFactor.desktop) return;
+    setState(() {
+      _small = !_small;
+      _fullscreen = false;
+    });
+    await setWindowPip(_small);
+    if (mounted) _showOverlay();
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
@@ -513,7 +529,7 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
     } else if (key == LogicalKeyboardKey.keyF ||
         key == LogicalKeyboardKey.f11) {
       _toggleFullscreen();
-    } else if (key == LogicalKeyboardKey.escape && _fullscreen) {
+    } else if (key == LogicalKeyboardKey.escape && (_fullscreen || _small)) {
       _toggleFullscreen();
     } else if (_backKeys.contains(key)) {
       // Back: Escape on a computer, Back on a remote.
@@ -588,13 +604,13 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
                         ),
                       ),
                     AnimatedOpacity(
-                      opacity: _overlay && !_inPip ? 1 : 0,
+                      opacity: _overlay && !_inPip && !_small ? 1 : 0,
                       duration: const Duration(milliseconds: 200),
                       child: IgnorePointer(
-                        ignoring: !_overlay || _inPip,
+                        ignoring: !_overlay || _inPip || _small,
                         // Hidden, its buttons cannot take the focus.
                         child: ExcludeFocus(
-                          excluding: !_overlay || _inPip,
+                          excluding: !_overlay || _inPip || _small,
                           child: RemoteButtons(
                             child: _VodOverlay(
                               player: _player,
@@ -610,12 +626,21 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
                               onNext: () => _open(_index + 1, resume: false),
                               fullscreen: _fullscreen,
                               onFullscreen: desktop ? _toggleFullscreen : null,
+                              onSmall: desktop ? _toggleSmall : null,
                             ),
                           ),
                         ),
                       ),
                     ),
-                    if (_nextIn != null)
+                    if (_small)
+                      SmallWindowControls(
+                        visible: _overlay,
+                        onExpand: _toggleSmall,
+                        playing: _player.stream.playing,
+                        playingNow: _player.state.playing,
+                        onPlayPause: _togglePlay,
+                      ),
+                    if (_nextIn != null && !_small)
                       PlayerBanner(
                         text: 'Épisode suivant dans $_nextIn s',
                         hint: mobile ? null : 'OK : lire · Retour : annuler',
@@ -668,6 +693,7 @@ class _VodOverlay extends StatelessWidget {
     required this.onNext,
     this.fullscreen = false,
     this.onFullscreen,
+    this.onSmall,
   });
 
   final Playback player;
@@ -687,6 +713,9 @@ class _VodOverlay extends StatelessWidget {
 
   /// Null where the window cannot fill the screen (TV, phone).
   final VoidCallback? onFullscreen;
+
+  /// Null where the window cannot shrink (TV, phone).
+  final VoidCallback? onSmall;
 
   @override
   Widget build(BuildContext context) {
@@ -826,6 +855,12 @@ class _VodOverlay extends StatelessWidget {
                             label: const Text('Épisode suivant'),
                             onPressed: onNext,
                           ),
+                  if (onSmall != null)
+                    IconButton(
+                      tooltip: "Image dans l'image",
+                      icon: const Icon(Icons.picture_in_picture_alt),
+                      onPressed: onSmall,
+                    ),
                   if (onFullscreen != null)
                     IconButton(
                       tooltip: fullscreen
