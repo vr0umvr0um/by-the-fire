@@ -80,8 +80,8 @@ bool FlutterWindow::OnCreate() {
               return it == map->end() ? nullptr : &it->second;
             };
             if (const auto* v = value("on")) {
-              const auto* flag = std::get_if<bool>(v);
-              on = flag != nullptr && *flag;
+              const auto* wanted = std::get_if<bool>(v);
+              on = wanted != nullptr && *wanted;
             }
             const auto* x = value("x");
             const auto* y = value("y");
