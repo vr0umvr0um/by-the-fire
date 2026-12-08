@@ -2,6 +2,7 @@ import 'package:btf_catalog/btf_catalog.dart';
 import 'package:btf_common/btf_common.dart';
 import 'package:btf_ui/btf_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'data.dart';
@@ -41,57 +42,60 @@ class WorkCard extends ConsumerWidget {
     final line = subtitle ?? (work.year == null ? null : '${work.year}');
     return SizedBox(
       width: width,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(6),
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => WorkScreen(
-              kind: kind,
-              id: work.id,
-              title: work.title,
-              candidate: work,
+      child: MoreActions(
+        onActions: () => _menu(context, ref, kept != null),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(6),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => WorkScreen(
+                kind: kind,
+                id: work.id,
+                title: work.title,
+                candidate: work,
+              ),
             ),
           ),
-        ),
-        onLongPress: () => _menu(context, ref, kept != null),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Stack(
-              children: [
-                Poster(work.poster, width: width),
-                if (kept != null || seen)
-                  Positioned(
-                    top: 4,
-                    right: 4,
-                    child: CircleAvatar(
-                      radius: 12,
-                      backgroundColor: BtfColors.violet,
-                      child: Icon(
-                        seen ? Icons.check : Icons.bookmark,
-                        size: 14,
-                        color: Colors.white,
-                        semanticLabel: seen ? 'Vu' : 'Dans ta liste',
+          onLongPress: () => _menu(context, ref, kept != null),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Stack(
+                children: [
+                  Poster(work.poster, width: width),
+                  if (kept != null || seen)
+                    Positioned(
+                      top: 4,
+                      right: 4,
+                      child: CircleAvatar(
+                        radius: 12,
+                        backgroundColor: BtfColors.violet,
+                        child: Icon(
+                          seen ? Icons.check : Icons.bookmark,
+                          size: 14,
+                          color: Colors.white,
+                          semanticLabel: seen ? 'Vu' : 'Dans ta liste',
+                        ),
                       ),
                     ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Text(
-              work.title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12, height: 1.2),
-            ),
-            if (line != null)
-              Text(
-                line,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 11, color: BtfColors.blush),
+                ],
               ),
-          ],
+              const SizedBox(height: 4),
+              Text(
+                work.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12, height: 1.2),
+              ),
+              if (line != null)
+                Text(
+                  line,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 11, color: BtfColors.blush),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -187,6 +191,28 @@ class WorkRow extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Right click, or the menu key (Shift+F10) on the focused tile: the same
+/// actions as a long press, for a mouse and a keyboard (computer).
+class MoreActions extends StatelessWidget {
+  const MoreActions({super.key, required this.onActions, required this.child});
+
+  final VoidCallback? onActions;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final on = onActions;
+    if (on == null) return child;
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.contextMenu): on,
+        const SingleActivator(LogicalKeyboardKey.f10, shift: true): on,
+      },
+      child: GestureDetector(onSecondaryTap: on, child: child),
     );
   }
 }

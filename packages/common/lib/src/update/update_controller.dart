@@ -97,7 +97,7 @@ class UpdateController extends Notifier<UpdateState> {
       state = UpdateDownloading(update, 0);
       final dir = Directory(
         '${(await getTemporaryDirectory()).path}'
-        '${Platform.pathSeparator}updates',
+        '${Platform.pathSeparator}${updater.target.filePrefix}-updates',
       );
       if (await dir.exists()) await dir.delete(recursive: true);
       final file = await updater.download(
