@@ -690,6 +690,8 @@ class _VodOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // A phone held upright: the buttons must fit its width.
+    final narrow = MediaQuery.sizeOf(context).width < 600;
     return DecoratedBox(
       decoration: const BoxDecoration(
         gradient: LinearGradient(
@@ -806,18 +808,24 @@ class _VodOverlay extends StatelessWidget {
                         size: 32,
                       ),
                     ),
-                  const SizedBox(width: 24),
+                  SizedBox(width: narrow ? 8 : 24),
                   IconButton(
                     tooltip: 'Pistes audio et sous-titres',
                     icon: const Icon(Icons.subtitles_outlined),
                     onPressed: onTracks,
                   ),
                   if (hasNext)
-                    TextButton.icon(
-                      icon: const Icon(Icons.skip_next),
-                      label: const Text('Épisode suivant'),
-                      onPressed: onNext,
-                    ),
+                    narrow
+                        ? IconButton(
+                            tooltip: 'Épisode suivant',
+                            icon: const Icon(Icons.skip_next),
+                            onPressed: onNext,
+                          )
+                        : TextButton.icon(
+                            icon: const Icon(Icons.skip_next),
+                            label: const Text('Épisode suivant'),
+                            onPressed: onNext,
+                          ),
                   if (onFullscreen != null)
                     IconButton(
                       tooltip: fullscreen
