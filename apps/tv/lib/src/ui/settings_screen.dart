@@ -13,6 +13,7 @@ import '../data/source_account.dart';
 import '../data/source_setup.dart' show unreachableReason;
 import '../data/watch.dart';
 import 'add_source_screen.dart';
+import 'downloads_screen.dart';
 import '../platform/form_factor.dart';
 import 'focus_tile.dart';
 import 'keyboard_help.dart';
@@ -112,6 +113,16 @@ class SettingsScreen extends ConsumerWidget {
                 ),
               ),
             ),
+            if (!ref.watch(formFactorProvider).isTv)
+              FilledButton.tonalIcon(
+                icon: const Icon(Icons.download_outlined),
+                label: const Text('Téléchargements'),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const DownloadsScreen(),
+                  ),
+                ),
+              ),
             if (active != null)
               FilledButton.tonalIcon(
                 icon: const Icon(Icons.edit_note),
