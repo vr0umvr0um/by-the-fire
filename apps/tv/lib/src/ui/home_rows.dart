@@ -270,7 +270,7 @@ class HomeRows extends ConsumerWidget {
         .firstOrNull;
     void open(CatalogItem item) => Navigator.of(context)
         .push(MaterialPageRoute<void>(builder: (_) => WorkScreen(item: item)));
-    Widget work(CatalogItem item, {String? line, double? progress}) => _Card(
+    Widget work(CatalogItem item, {String? line, double? progress}) => CardTile(
       width: width,
       image: Poster(url: item.poster, title: item.title),
       title: item.tmdb?.title ?? item.title,
@@ -293,7 +293,7 @@ class HomeRows extends ConsumerWidget {
     Widget channel(List<CatalogItem> list, int i) {
       final c = list[i];
       final current = epg.nowNext(c, now).current;
-      return _Card(
+      return CardTile(
         width: width * 1.4,
         image: ColoredBox(
           color: BtfColors.dusk,
@@ -322,7 +322,7 @@ class HomeRows extends ConsumerWidget {
     var first = true;
     void add(HomeRow row, List<Widget> cards) {
       if (cards.isEmpty) return;
-      rows.add(_Row(title: row.label, cards: cards));
+      rows.add(CardRow(title: row.label, cards: cards));
     }
 
     for (final (row, shown) in homeRows(store)) {
@@ -375,7 +375,7 @@ class HomeRows extends ConsumerWidget {
           ]..sort((a, b) => a.start.compareTo(b.start));
           add(row, [
             for (final r in coming)
-              _Card(
+              CardTile(
                 width: width * 1.4,
                 image: const ColoredBox(
                   color: BtfColors.dusk,
@@ -421,7 +421,7 @@ class HomeRows extends ConsumerWidget {
           ];
           add(row, [
             for (final e in done)
-              _Card(
+              CardTile(
                 width: width * 1.4,
                 image: ColoredBox(
                   color: BtfColors.dusk,
@@ -471,8 +471,9 @@ String _when(DateTime at, DateTime now) {
   };
 }
 
-class _Row extends StatelessWidget {
-  const _Row({required this.title, required this.cards});
+/// A titled row of cards, scrolled sideways: « Suivie » and « Pour toi ».
+class CardRow extends StatelessWidget {
+  const CardRow({super.key, required this.title, required this.cards});
 
   final String title;
   final List<Widget> cards;
@@ -502,8 +503,9 @@ class _Row extends StatelessWidget {
 }
 
 /// A poster (or a logo) with two lines under it.
-class _Card extends StatelessWidget {
-  const _Card({
+class CardTile extends StatelessWidget {
+  const CardTile({
+    super.key,
     required this.width,
     required this.image,
     required this.title,

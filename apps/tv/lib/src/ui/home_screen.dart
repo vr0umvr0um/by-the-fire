@@ -11,6 +11,7 @@ import '../data/source_account.dart';
 import 'add_source_screen.dart';
 import 'focus_tile.dart';
 import 'followed_screen.dart';
+import 'for_you_screen.dart';
 import 'live_screen.dart';
 import 'player_screen.dart';
 import 'search_screen.dart';
@@ -38,6 +39,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     (Icons.live_tv_outlined, Icons.live_tv, 'Direct'),
     (Icons.movie_outlined, Icons.movie, 'Films'),
     (Icons.video_library_outlined, Icons.video_library, 'Séries'),
+    (Icons.auto_awesome_outlined, Icons.auto_awesome, 'Pour toi'),
     (Icons.search, Icons.search, 'Recherche'),
     (Icons.settings_outlined, Icons.settings, 'Réglages'),
   ];
@@ -118,13 +120,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       0 => FollowedScreen(
         onSearch: (dictate) => setState(() {
           _dictate = dictate;
-          _tab = 4;
+          _tab = 5;
         }),
       ),
       1 => const LiveScreen(),
       2 => const WorksScreen(series: false),
       3 => const WorksScreen(series: true),
-      4 => SearchScreen(dictate: _dictate),
+      4 => const ForYouScreen(),
+      5 => SearchScreen(dictate: _dictate),
       _ => const SettingsScreen(),
     };
     if (ref.watch(formFactorProvider).isMobile) {

@@ -341,7 +341,13 @@ void main() {
           await tester.tap(find.text('Guide'));
           await settle();
         }
-        for (final tab in ['Suivie', 'Films', 'Séries', 'Recherche']) {
+        for (final tab in [
+          'Suivie',
+          'Films',
+          'Séries',
+          'Pour toi',
+          'Recherche',
+        ]) {
           screen = tab;
           await tester.tap(find.text(tab).last);
           await settle();
