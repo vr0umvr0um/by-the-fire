@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
@@ -87,9 +88,83 @@ class MpvPlayback implements Playback {
   Future<void> setSubtitleTrack(SubtitleTrack track) =>
       _player.setSubtitleTrack(track);
 
+  Future<void> _set(String property, String value) async {
+    final native = _player.platform;
+    if (native is NativePlayer) {
+      await native.setProperty(property, value).catchError((_) {});
+    }
+  }
+
+  Future<String?> _get(String property) async {
+    final native = _player.platform;
+    if (native is! NativePlayer) return null;
+    try {
+      final value = await native.getProperty(property);
+      return value.isEmpty ? null : value;
+    } catch (_) {
+      return null;
+    }
+  }
+
   @override
-  Widget view() =>
-      Video(controller: _video, controls: NoVideoControls, fill: Colors.black);
+  bool get tunable => true;
+
+  @override
+  Duration subtitleDelay = Duration.zero;
+
+  @override
+  Duration audioDelay = Duration.zero;
+
+  @override
+  Future<void> setSubtitleDelay(Duration delay) {
+    subtitleDelay = delay;
+    return _set('sub-delay', '${delay.inMilliseconds / 1000}');
+  }
+
+  @override
+  Future<void> setAudioDelay(Duration delay) {
+    audioDelay = delay;
+    return _set('audio-delay', '${delay.inMilliseconds / 1000}');
+  }
+
+  @override
+  Future<void> setNormalize(bool on) =>
+      _set('af', on ? 'lavfi=[dynaudnorm]' : '');
+
+  @override
+  Future<StreamDetails> details() async {
+    int? whole(String? v) => v == null ? null : double.tryParse(v)?.round();
+    return StreamDetails(
+      width: _player.state.width,
+      height: _player.state.height,
+      fps: double.tryParse(await _get('container-fps') ?? ''),
+      video: await _get('video-format'),
+      videoBitrate: whole(await _get('video-bitrate')),
+      audio: await _get('audio-codec-name'),
+      channels: whole(await _get('audio-params/channel-count')),
+      audioBitrate: whole(await _get('audio-bitrate')),
+    );
+  }
+
+  @override
+  Future<Uint8List?> screenshot() => _player.screenshot();
+
+  @override
+  Widget view({SubtitleLook look = const SubtitleLook()}) => Video(
+    controller: _video,
+    controls: NoVideoControls,
+    fill: Colors.black,
+    subtitleViewConfiguration: SubtitleViewConfiguration(
+      textScaler: TextScaler.linear(look.scale),
+      style: TextStyle(
+        height: 1.4,
+        fontSize: 32,
+        color: Colors.white,
+        backgroundColor: look.band ? const Color(0xaa000000) : null,
+        shadows: look.band ? null : subtitleOutline,
+      ),
+    ),
+  );
 
   @override
   Future<void> dispose() async {

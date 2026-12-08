@@ -136,6 +136,11 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
   Timer? _nextTimer;
   static const _countdown = 10;
 
+  /// Past the watched threshold with a next episode: « Passer le
+  /// générique ». Back hides it for this episode.
+  bool _credits = false;
+  bool _creditsDismissed = false;
+
   late final _sleep = SleepTimer(
     onWarn: () {
       if (mounted) setState(() => _sleepWarning = true);
@@ -176,6 +181,15 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
         _player.stream.position.listen((p) {
           _position = p;
           _logIfWatched();
+          final credits =
+              !_creditsDismissed &&
+              _index + 1 < widget.queue.length &&
+              _duration >= const Duration(minutes: 1) &&
+              p.inMilliseconds >= _duration.inMilliseconds * _threshold &&
+              p < _duration;
+          if (credits != _credits && mounted) {
+            setState(() => _credits = credits);
+          }
           if (DateTime.now().difference(_lastSave).inSeconds >= 10) _save();
         }),
       )
@@ -207,7 +221,27 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
           if (_index + 1 < widget.queue.length) _startCountdown();
         }),
       );
+    if (_store.setting(normalizeKey) == 'true') _player.setNormalize(true);
     _open(_index, resume: widget.resume);
+  }
+
+  Future<void> _screenshot() async {
+    if (ref.read(formFactorProvider) != FormFactor.desktop) return;
+    final e = _entry;
+    final path = await saveScreenshot(
+      _player,
+      [e.title, ?e.subtitle].join(' '),
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          path == null
+              ? 'Capture impossible avec ce lecteur'
+              : 'Capture enregistrée dans Images › By The Fire',
+        ),
+      ),
+    );
   }
 
   @override
@@ -249,6 +283,11 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
     });
   }
 
+  void _skipCreditsLater() => setState(() {
+    _credits = false;
+    _creditsDismissed = true;
+  });
+
   void _cancelCountdown() {
     _nextTimer?.cancel();
     setState(() => _nextIn = null);
@@ -285,6 +324,8 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
     _nextTimer?.cancel();
     setState(() {
       _nextIn = null;
+      _credits = false;
+      _creditsDismissed = false;
       _tracksApplied = false;
       _index = index;
       _logged = false;
@@ -499,6 +540,16 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
         return KeyEventResult.handled;
       }
     }
+    if (_credits && _nextIn == null && event is KeyDownEvent) {
+      if (_okKeys.contains(key) || key == LogicalKeyboardKey.keyN) {
+        _open(_index + 1, resume: false);
+        return KeyEventResult.handled;
+      }
+      if (_backKeys.contains(key)) {
+        _skipCreditsLater();
+        return KeyEventResult.handled;
+      }
+    }
     final repeatable = {
       LogicalKeyboardKey.arrowLeft: const Duration(seconds: -10),
       LogicalKeyboardKey.arrowRight: const Duration(seconds: 10),
@@ -529,6 +580,8 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
     } else if (key == LogicalKeyboardKey.keyF ||
         key == LogicalKeyboardKey.f11) {
       _toggleFullscreen();
+    } else if (key == LogicalKeyboardKey.keyC) {
+      _screenshot();
     } else if (key == LogicalKeyboardKey.escape && (_fullscreen || _small)) {
       _toggleFullscreen();
     } else if (_backKeys.contains(key)) {
@@ -588,7 +641,7 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    _player.view(),
+                    _player.view(look: ref.watch(subtitleLookProvider)),
                     if (_status != null)
                       Center(
                         child: Container(
@@ -647,6 +700,20 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
                         actions: [
                           ('Lire maintenant', () => _open(_index + 1)),
                           ('Annuler', _cancelCountdown),
+                        ],
+                      )
+                    else if (_credits && !_small)
+                      PlayerBanner(
+                        text: 'Générique de fin',
+                        hint: mobile
+                            ? null
+                            : 'OK : épisode suivant · Retour : rester',
+                        actions: [
+                          (
+                            'Passer le générique',
+                            () => _open(_index + 1, resume: false),
+                          ),
+                          ('Rester', _skipCreditsLater),
                         ],
                       )
                     else if (_sleepWarning)

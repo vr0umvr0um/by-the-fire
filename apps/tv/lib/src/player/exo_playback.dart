@@ -225,7 +225,55 @@ class ExoPlayback implements Playback {
       _send('subtitleTrack', {'track': track.id});
 
   @override
-  Widget view() => _ExoSubtitles(this);
+  bool get tunable => false;
+
+  @override
+  Duration get subtitleDelay => Duration.zero;
+
+  @override
+  Duration get audioDelay => Duration.zero;
+
+  @override
+  Future<void> setSubtitleDelay(Duration delay) async {}
+
+  @override
+  Future<void> setAudioDelay(Duration delay) async {}
+
+  @override
+  Future<void> setNormalize(bool on) async {}
+
+  @override
+  Future<StreamDetails> details() async {
+    await _created;
+    Map<Object?, Object?>? d;
+    try {
+      d = await _channel.invokeMethod<Map<Object?, Object?>>('details', {
+        'id': _id,
+      });
+    } on PlatformException {
+      d = null;
+    } on MissingPluginException {
+      d = null;
+    }
+    int? whole(Object? v) => v is num && v > 0 ? v.round() : null;
+    return StreamDetails(
+      width: _state.width,
+      height: _state.height,
+      fps: (d?['fps'] as num?)?.toDouble(),
+      video: d?['video'] as String?,
+      videoBitrate: whole(d?['videoBitrate']),
+      audio: d?['audio'] as String?,
+      channels: whole(d?['channels']),
+      audioBitrate: whole(d?['audioBitrate']),
+    );
+  }
+
+  @override
+  Future<Uint8List?> screenshot() async => null;
+
+  @override
+  Widget view({SubtitleLook look = const SubtitleLook()}) =>
+      _ExoSubtitles(this, look);
 
   @override
   Future<void> dispose() async {
@@ -256,11 +304,12 @@ class ExoPlayback implements Playback {
 }
 
 /// The subtitles of [ExoPlayback], at the bottom of the picture, white with
-/// a dark outline (readable on any image).
+/// a dark outline or band.
 class _ExoSubtitles extends StatelessWidget {
-  const _ExoSubtitles(this.playback);
+  const _ExoSubtitles(this.playback, this.look);
 
   final ExoPlayback playback;
+  final SubtitleLook look;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -272,12 +321,8 @@ class _ExoSubtitles extends StatelessWidget {
             .where((l) => l.trim().isNotEmpty)
             .join('\n');
         if (text.isEmpty) return const SizedBox.expand();
-        final size = (constraints.maxHeight * 0.05).clamp(16.0, 48.0);
-        const outline = [
-          Shadow(blurRadius: 3),
-          Shadow(offset: Offset(1.5, 1.5), blurRadius: 2),
-          Shadow(offset: Offset(-1.5, -1.5), blurRadius: 2),
-        ];
+        final size =
+            (constraints.maxHeight * 0.05).clamp(16.0, 48.0) * look.scale;
         return Align(
           alignment: Alignment.bottomCenter,
           child: Padding(
@@ -294,7 +339,8 @@ class _ExoSubtitles extends StatelessWidget {
                 fontSize: size,
                 color: Colors.white,
                 height: 1.25,
-                shadows: outline,
+                backgroundColor: look.band ? const Color(0xaa000000) : null,
+                shadows: look.band ? null : subtitleOutline,
               ),
             ),
           ),
