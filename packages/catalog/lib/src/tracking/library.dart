@@ -132,6 +132,9 @@ class CalendarEpisode {
   DateTime get day => episode.airDate!;
 }
 
+final _decodedShows =
+    Expando<Map<int, ({TmdbShow show, DateTime fetchedAt})>>();
+
 /// The tracker's library (step 8): « À voir » and series followed; and
 /// the TMDB descriptions of series kept for offline use.
 extension TrackerLibrary on CatalogStore {
@@ -203,14 +206,17 @@ extension TrackerLibrary on CatalogStore {
     ]..sort((a, b) => b.at.compareTo(a.at));
   }
 
-  /// The series' description kept from TMDB, and when it was read.
+  /// The series' description kept from TMDB, and when it was read. Decoded
+  /// once: the home screen asks for every series of the list.
   ({TmdbShow show, DateTime fetchedAt})? cachedShow(int tmdbId) {
+    final decoded = _decodedShows[this] ??= {};
+    if (decoded[tmdbId] case final kept?) return kept;
     final rows = db.select(
       'SELECT json, fetched_at FROM tmdb_shows WHERE tmdb_id = ?',
       [tmdbId],
     );
     if (rows.isEmpty) return null;
-    return (
+    return decoded[tmdbId] = (
       show: TmdbShow.fromJson(
         (jsonDecode(rows.first['json'] as String) as Map).cast(),
       ),
@@ -220,17 +226,19 @@ extension TrackerLibrary on CatalogStore {
     );
   }
 
-  void cacheShow(TmdbShow show, {required String language, DateTime? at}) =>
-      db.execute(
-        'INSERT OR REPLACE INTO tmdb_shows (tmdb_id, language, json, '
-        'fetched_at) VALUES (?, ?, ?, ?)',
-        [
-          show.id,
-          language,
-          jsonEncode(show.toJson()),
-          (at ?? DateTime.now()).millisecondsSinceEpoch,
-        ],
-      );
+  void cacheShow(TmdbShow show, {required String language, DateTime? at}) {
+    db.execute(
+      'INSERT OR REPLACE INTO tmdb_shows (tmdb_id, language, json, '
+      'fetched_at) VALUES (?, ?, ?, ?)',
+      [
+        show.id,
+        language,
+        jsonEncode(show.toJson()),
+        (at ?? DateTime.now()).millisecondsSinceEpoch,
+      ],
+    );
+    _decodedShows[this]?.remove(show.id);
+  }
 
   /// Episodes of [showId] the journal says were watched.
   Set<WatchTarget> watchedEpisodes(int showId) => {
