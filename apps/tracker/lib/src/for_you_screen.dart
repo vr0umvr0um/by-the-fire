@@ -26,40 +26,23 @@ class ForYou {
   final List<TmdbCandidate> upcoming;
 }
 
-/// The works the advice starts from: the best rated first, then the
-/// series finished or followed and the films seen, most recent first.
-List<(int, String)> likedWorks(CatalogStore store, TmdbKind kind) {
-  final ratings = store.ratings(kind);
-  final library = {for (final e in store.library(kind: kind)) e.tmdbId: e};
-  String? title(int id) =>
-      library[id]?.title ??
-      (kind == TmdbKind.movie
-          ? store.seenMovies().where((m) => m.tmdbId == id).firstOrNull?.title
-          : null);
-  final out = <(int, String)>[];
-  void add(int id) {
-    final t = title(id);
-    if (t != null && !out.any((w) => w.$1 == id)) out.add((id, t));
-  }
-
-  final rated = ratings.entries.where((r) => r.value >= 7).toList()
-    ..sort((a, b) => b.value.compareTo(a.value));
-  for (final r in rated) {
-    add(r.key);
-  }
-  if (kind == TmdbKind.movie) {
-    for (final m in store.seenMovies()) {
-      if ((ratings[m.tmdbId] ?? 10) >= 7) add(m.tmdbId);
-    }
-  } else {
-    for (final e in library.values) {
-      if (e.status == LibraryStatus.following &&
-          (ratings[e.tmdbId] ?? 10) >= 7) {
-        add(e.tmdbId);
-      }
-    }
-  }
-  return out;
+/// [works] less what is already kept or seen, and what was turned down.
+List<TmdbCandidate> freshWorks(
+  CatalogStore store,
+  TmdbKind kind,
+  List<TmdbCandidate> works,
+) {
+  final hidden = hiddenWorks(store);
+  final seen = kind == TmdbKind.movie
+      ? {for (final m in store.seenMovies()) m.tmdbId}
+      : const <int>{};
+  return [
+    for (final w in works)
+      if (store.libraryEntry(kind, w.id) == null &&
+          !seen.contains(w.id) &&
+          !hidden.contains('${kind.name}:${w.id}'))
+        w,
+  ];
 }
 
 /// « Pour toi » for films or series; null without a TMDB key.
@@ -205,18 +188,8 @@ class _ForYouScreenState extends ConsumerState<ForYouScreen> {
     ref.watch(userDataRevisionProvider);
     final store = ref.watch(catalogStoreProvider);
     final kind = _kind;
-    final hidden = hiddenWorks(store);
-    final seen = kind == TmdbKind.movie
-        ? {for (final m in store.seenMovies()) m.tmdbId}
-        : const <int>{};
-    // Not what is already kept or seen, nor what was turned down.
-    List<TmdbCandidate> fresh(List<TmdbCandidate> works) => [
-      for (final w in works)
-        if (store.libraryEntry(kind, w.id) == null &&
-            !seen.contains(w.id) &&
-            !hidden.contains('${kind.name}:${w.id}'))
-          w,
-    ];
+    List<TmdbCandidate> fresh(List<TmdbCandidate> works) =>
+        freshWorks(store, kind, works);
     final filtering = _genre != null || _decade != null;
     final async = ref.watch(forYouProvider(kind));
     final data = async.value;

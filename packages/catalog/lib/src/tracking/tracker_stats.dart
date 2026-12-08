@@ -171,7 +171,8 @@ extension TrackerStatistics on CatalogStore {
 
   /// The statistics of everything watched; with [year], of that year only
   /// (« Mon année »), its months from January to December.
-  TrackerStats trackerStats({DateTime? now, int? year}) {
+  /// [since]: only what was watched from that moment on (« cette semaine »).
+  TrackerStats trackerStats({DateTime? now, int? year, DateTime? since}) {
     final at = now ?? DateTime.now();
     final stats = TrackerStats();
     final months = <(int, int), MonthStats>{};
@@ -193,6 +194,7 @@ extension TrackerStatistics on CatalogStore {
       final t = e.target;
       final local = e.at.toLocal();
       if (year != null && local.year != year) continue;
+      if (since != null && local.isBefore(since)) continue;
       days.add((local.year, local.month, local.day));
       final kind = t.isEpisode ? TmdbKind.tv : TmdbKind.movie;
       final f = facts.putIfAbsent((

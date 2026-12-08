@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:btf_catalog/btf_catalog.dart';
 import 'package:btf_common/btf_common.dart';
 import 'package:btf_tracker/main.dart';
-import 'package:btf_tracker/src/for_you_screen.dart';
 import 'package:btf_tracker/src/notifications.dart';
 import 'package:btf_tracker/src/playlist.dart';
 import 'package:btf_tracker/src/search_screen.dart';
@@ -168,6 +167,7 @@ void main() {
     await tester.tap(find.byTooltip('Marquer S01E01 vu'));
     await tester.pumpAndSettle();
     expect(find.text('S01E02 · Titre 2'), findsOneWidget);
+    expect(find.textContaining('Cette semaine : 1 épisode'), findsOneWidget);
     expect(store.watchedEpisodes(1396), {
       const WatchTarget.episode(1396, 1, 1),
     });
