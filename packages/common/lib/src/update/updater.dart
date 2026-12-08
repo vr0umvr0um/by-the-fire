@@ -187,6 +187,20 @@ AvailableUpdate? pickUpdate(
   return best;
 }
 
+/// Every release of the repository, page after page. GitHub sorts them by
+/// date and then by tag name, so the TV's releases can fill the first page
+/// and push the tracker's out of it.
+Future<List<Object?>> allReleases(
+  Future<List<Object?>> Function(int page) fetchPage,
+) async {
+  final releases = <Object?>[];
+  for (var page = 1; ; page++) {
+    final batch = await fetchPage(page);
+    releases.addAll(batch);
+    if (batch.length < 100) return releases;
+  }
+}
+
 /// The APK of [target] for the processor [abi].
 AssetMatcher androidAsset(UpdateTarget target, String abi) =>
     (String n) =>
@@ -232,18 +246,18 @@ class Updater {
     final current = AppVersion.tryParse(version);
     if (current == null || !supported) return null;
     final matcher = await _assetMatcher();
-    final body = await _getText(
-      Uri.https('api.github.com', '/repos/$_repository/releases', {
-        'per_page': '30',
-      }),
-      headers: {'Accept': 'application/vnd.github+json'},
+    final releases = await allReleases(
+      (page) async => jsonDecode(
+        await _getText(
+          Uri.https('api.github.com', '/repos/$_repository/releases', {
+            'per_page': '100',
+            'page': '$page',
+          }),
+          headers: {'Accept': 'application/vnd.github+json'},
+        ),
+      ) as List<Object?>,
     );
-    return pickUpdate(
-      jsonDecode(body) as List<Object?>,
-      current,
-      matcher,
-      tagPrefix: target.tagPrefix,
-    );
+    return pickUpdate(releases, current, matcher, tagPrefix: target.tagPrefix);
   }
 
   /// The release notes of [version] (this one by default), as published.

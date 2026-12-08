@@ -183,4 +183,19 @@ void main() {
       isNull,
     );
   });
+
+  test('allReleases reads every page, not only the first', () async {
+    final pages = <int>[];
+    final releases = await allReleases((page) async {
+      pages.add(page);
+      return switch (page) {
+        1 => [for (var i = 0; i < 100; i++) _release('tv-v0.$i.0')],
+        2 => [_release('tracker-v0.11.0')],
+        _ => const [],
+      };
+    });
+    expect(pages, [1, 2]);
+    expect(releases, hasLength(101));
+    expect((releases.last! as Map)['tag_name'], 'tracker-v0.11.0');
+  });
 }
