@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'data.dart';
+import 'person_screen.dart';
 
 /// Bumped when running times or genres arrive from TMDB.
 final factsRevisionProvider = NotifierProvider<CatalogRevision, int>(
@@ -288,6 +289,31 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                       contentPadding: EdgeInsets.zero,
                       title: Text(title),
                       trailing: Text('$n épisodes'),
+                    ),
+                ],
+                if (s.topActors.isNotEmpty) ...[
+                  const SizedBox(height: 28),
+                  Text('Acteurs les plus vus', style: text.titleMedium),
+                  const SizedBox(height: 4),
+                  for (final a in s.topActors)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: CircleAvatar(
+                        backgroundColor: BtfColors.dusk,
+                        foregroundImage: a.photo == null
+                            ? null
+                            : NetworkImage(
+                                'https://image.tmdb.org/t/p/w185${a.photo}',
+                              ),
+                        child: const Icon(Icons.person, color: BtfColors.blush),
+                      ),
+                      title: Text(a.name),
+                      trailing: Text('${a.works} titres'),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => PersonScreen(id: a.id, name: a.name),
+                        ),
+                      ),
                     ),
                 ],
                 const SizedBox(height: 16),

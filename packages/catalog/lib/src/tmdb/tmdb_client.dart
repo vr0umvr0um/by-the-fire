@@ -9,7 +9,12 @@ enum TmdbKind { movie, tv }
 
 /// What the statistics need of a work, and its poster.
 class TmdbFacts {
-  const TmdbFacts({this.runtime, this.genres = const [], this.poster});
+  const TmdbFacts({
+    this.runtime,
+    this.genres = const [],
+    this.poster,
+    this.cast = const [],
+  });
 
   /// Minutes (of an episode, for a series).
   final int? runtime;
@@ -17,6 +22,9 @@ class TmdbFacts {
 
   /// TMDB poster path (`/abc.jpg`).
   final String? poster;
+
+  /// The first actors billed, for « Acteurs les plus vus ».
+  final List<TmdbCastMember> cast;
 }
 
 /// A search result or a detail, reduced to what the catalog keeps.
@@ -421,9 +429,13 @@ class TmdbClient {
   /// TMDB does not know the work.
   Future<TmdbFacts?> facts(TmdbKind kind, int id, {String? language}) async {
     try {
+      // A series: the actors of every season, not only the last one's.
+      final credits = kind == TmdbKind.movie ? 'credits' : 'aggregate_credits';
       final j = await _get('/${kind.name}/$id', {
         'language': language ?? this.language,
+        'append_to_response': credits,
       });
+      final cast = (j[credits] as Map?)?['cast'];
       final runtimes = j['episode_run_time'];
       final runtime = kind == TmdbKind.movie
           ? asInt(j['runtime'])
@@ -437,6 +449,16 @@ class TmdbClient {
             if (g is Map) ?asString(g['name']),
         ],
         poster: asString(j['poster_path']),
+        cast: [
+          if (cast is List)
+            for (final c in cast.take(10))
+              if (c is Map && asString(c['name']) != null)
+                TmdbCastMember(
+                  id: asInt(c['id']),
+                  name: asString(c['name'])!,
+                  photo: asString(c['profile_path']),
+                ),
+        ],
       );
     } on TmdbException catch (e) {
       if (e.statusCode == 404) return const TmdbFacts();

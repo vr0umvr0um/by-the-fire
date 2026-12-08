@@ -228,6 +228,46 @@ void main() {
     expect(store.cachedFacts(TmdbKind.movie, 603)!.poster, '/matrix.jpg');
   });
 
+  test('the actors seen the most: works, not watches; two at least', () {
+    const keanu = TmdbCastMember(
+      id: 6384,
+      name: 'Keanu Reeves',
+      photo: '/k.jpg',
+    );
+    const laurence = TmdbCastMember(id: 2975, name: 'Laurence Fishburne');
+    const carrie = TmdbCastMember(id: 530, name: 'Carrie-Anne Moss');
+    store.cacheFacts(
+      TmdbKind.movie,
+      603,
+      const TmdbFacts(cast: [keanu, laurence, carrie]),
+    );
+    store.cacheFacts(TmdbKind.movie, 604, const TmdbFacts(cast: [keanu]));
+    store.cacheFacts(TmdbKind.tv, 1, const TmdbFacts(cast: [keanu, laurence]));
+    watch(const WatchTarget.movie(603), DateTime(2026, 1, 1));
+    watch(const WatchTarget.movie(603), DateTime(2026, 2, 1));
+    watch(const WatchTarget.movie(604), DateTime(2026, 3, 1));
+    for (final n in [1, 2]) {
+      watch(WatchTarget.episode(1, 1, n), DateTime(2026, 4, n));
+    }
+    final top = store.trackerStats(now: DateTime(2026, 12, 5)).topActors;
+    expect(top.map((a) => (a.id, a.name, a.photo, a.works)), [
+      (6384, 'Keanu Reeves', '/k.jpg', 3),
+      (2975, 'Laurence Fishburne', null, 2),
+    ]);
+  });
+
+  test('facts read before the cast was kept are read again', () {
+    watch(const WatchTarget.movie(603), DateTime(2026, 1, 1));
+    store.db.execute(
+      "INSERT INTO tmdb_facts (kind, tmdb_id, runtime, genres, fetched_at) "
+      "VALUES ('movie', 603, 136, '[]', 0)",
+    );
+    expect(store.cachedFacts(TmdbKind.movie, 603)!.runtime, 136);
+    expect(store.missingFacts(), [(TmdbKind.movie, 603)]);
+    store.cacheFacts(TmdbKind.movie, 603, const TmdbFacts(runtime: 136));
+    expect(store.missingFacts(), isEmpty);
+  });
+
   test('no journal, no statistics', () {
     final s = store.trackerStats();
     expect(s.isEmpty, isTrue);
@@ -246,6 +286,15 @@ void main() {
                 {'id': 28, 'name': 'Action'},
               ],
               'poster_path': '/matrix.jpg',
+              'credits': {
+                'cast': [
+                  {
+                    'id': 6384,
+                    'name': 'Keanu Reeves',
+                    'profile_path': '/k.jpg',
+                  },
+                ],
+              },
             }
           : path.endsWith('/tv/1')
           ? {
@@ -253,6 +302,11 @@ void main() {
               'genres': [
                 {'id': 18, 'name': 'Drame'},
               ],
+              'aggregate_credits': {
+                'cast': [
+                  {'id': 17419, 'name': 'Bryan Cranston'},
+                ],
+              },
             }
           : null;
       request.response.statusCode = body == null ? 404 : 200;
@@ -270,10 +324,13 @@ void main() {
     expect(movie.runtime, 136);
     expect(movie.genres, ['Action']);
     expect(movie.poster, '/matrix.jpg');
+    expect(movie.cast.single.id, 6384);
+    expect(movie.cast.single.photo, '/k.jpg');
     final tv = (await client.facts(TmdbKind.tv, 1))!;
     expect(tv.runtime, 45);
     expect(tv.poster, isNull);
     expect(tv.genres, ['Drame']);
+    expect(tv.cast.single.name, 'Bryan Cranston');
     final unknown = (await client.facts(TmdbKind.movie, 9))!;
     expect(unknown.runtime, isNull);
   });

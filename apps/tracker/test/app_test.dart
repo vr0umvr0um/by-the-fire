@@ -4,6 +4,7 @@ import 'package:btf_catalog/btf_catalog.dart';
 import 'package:btf_common/btf_common.dart';
 import 'package:btf_tracker/main.dart';
 import 'package:btf_tracker/src/notifications.dart';
+import 'package:btf_tracker/src/person_screen.dart';
 import 'package:btf_tracker/src/playlist.dart';
 import 'package:btf_tracker/src/search_screen.dart';
 import 'package:btf_tracker/src/settings_screen.dart';
@@ -972,6 +973,29 @@ void main() {
       ),
       'Importé : 2 visionnages, 4 notes et 1 favori.',
     );
+  });
+
+  testWidgets('statistics: the actors seen the most open their page', (
+    tester,
+  ) async {
+    const keanu = TmdbCastMember(id: 6384, name: 'Keanu Reeves');
+    for (final id in [603, 604]) {
+      store.logWatch(WatchTarget.movie(id), device: 'TV');
+      store.cacheFacts(TmdbKind.movie, id, const TmdbFacts(cast: [keanu]));
+    }
+    await start(tester);
+    await tester.tap(find.byTooltip('Statistiques'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Keanu Reeves'),
+      100,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Acteurs les plus vus'), findsOneWidget);
+    expect(find.text('2 titres'), findsOneWidget);
+    await tester.tap(find.text('Keanu Reeves'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PersonScreen), findsOneWidget);
   });
 
   testWidgets('statistics: empty, then counts and series', (tester) async {
