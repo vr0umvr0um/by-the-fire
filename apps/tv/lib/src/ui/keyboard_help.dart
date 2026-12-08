@@ -38,6 +38,7 @@ const keyboardHelp = <(String, List<(String, String)>)>[
     'Sur l’ordinateur',
     [
       ('F · F11 · double clic', 'Plein écran'),
+      ('C', 'Capture de l’image dans Images › By The Fire'),
       ('Bouton « précédent » de la souris', 'Revenir en arrière'),
     ],
   ),

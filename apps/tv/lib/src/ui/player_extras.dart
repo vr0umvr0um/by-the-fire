@@ -6,6 +6,8 @@ import 'package:btf_ui/btf_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import '../player/playback.dart';
+
 /// Stops the playback after a while (falling asleep in front of a
 /// series): a warning a minute before, then [onSleep].
 class SleepTimer {
@@ -140,6 +142,25 @@ String playbackErrorMessage(String? error, {required bool live}) {
     return 'Format vidéo non pris en charge par cet appareil. $retry';
   }
   return live ? 'Flux indisponible. $retry' : 'Lecture impossible. $retry';
+}
+
+/// Windows: the current image saved in Images\By The Fire, named after
+/// [title] and the time. The file's path; null when nothing was saved.
+Future<String?> saveScreenshot(Playback player, String title) async {
+  final bytes = await player.screenshot();
+  final home = Platform.environment['USERPROFILE'];
+  if (bytes == null || bytes.isEmpty || home == null) return null;
+  final dir = Directory('$home\\Pictures\\By The Fire');
+  await dir.create(recursive: true);
+  final name = title.replaceAll(RegExp(r'[\\/:*?"<>|]'), ' ').trim();
+  String two(int n) => n.toString().padLeft(2, '0');
+  final t = DateTime.now();
+  final stamp =
+      '${t.year}-${two(t.month)}-${two(t.day)} '
+      '${two(t.hour)}h${two(t.minute)}m${two(t.second)}s';
+  final file = File('${dir.path}\\$name $stamp.jpg');
+  await file.writeAsBytes(bytes);
+  return file.path;
 }
 
 /// The setting that brings back the former way of showing the video, for

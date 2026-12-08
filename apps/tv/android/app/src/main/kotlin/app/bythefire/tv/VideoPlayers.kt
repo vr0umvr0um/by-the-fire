@@ -110,6 +110,7 @@ class VideoPlayers(private val activity: Activity, messenger: BinaryMessenger) :
         }
         val entry = players[id] ?: return result.success(null)
         val player = entry.player
+        if (call.method == "details") return result.success(entry.details())
         when (call.method) {
             "open" -> {
                 val url = call.argument<String>("url")!!
@@ -289,6 +290,21 @@ class VideoPlayers(private val activity: Activity, messenger: BinaryMessenger) :
             player.clearVideoFrameMetadataListener(frames)
             if (shown === this) player.clearVideoSurfaceView(surface)
             player.release()
+        }
+
+        /** What plays, for the options' « Flux » lines. */
+        fun details(): Map<String, Any?> {
+            val video = player.videoFormat
+            val audio = player.audioFormat
+            fun known(value: Int?) = value?.takeIf { it != Format.NO_VALUE }
+            return mapOf(
+                "video" to video?.sampleMimeType,
+                "videoBitrate" to known(video?.bitrate),
+                "fps" to fps.takeIf { it > 0f }?.toDouble(),
+                "audio" to audio?.sampleMimeType,
+                "channels" to known(audio?.channelCount),
+                "audioBitrate" to known(audio?.bitrate),
+            )
         }
 
         /** The usual rate nearest to the median gap between images. */

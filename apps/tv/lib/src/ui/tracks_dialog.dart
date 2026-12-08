@@ -121,6 +121,8 @@ class TracksDialog extends StatelessWidget {
                       if (t.language case final l?) onSubtitle?.call(l);
                     },
                   ),
+                const _LookOptions(),
+                if (player.tunable) _TuneOptions(player),
                 if (speed) ...[
                   const _Header('Vitesse'),
                   StreamBuilder<double>(
@@ -164,6 +166,7 @@ class TracksDialog extends StatelessWidget {
                       Navigator.of(context).pop();
                     }),
                 ],
+                _Details(player),
               ],
             ),
           ),
@@ -171,6 +174,198 @@ class TracksDialog extends StatelessWidget {
       },
     );
   }
+}
+
+/// Setting: 'true' evens the loudness out between channels and films (mpv).
+const normalizeKey = 'tv.audio.normalize';
+
+/// The subtitles' look, kept in the settings.
+final subtitleLookProvider =
+    NotifierProvider<SubtitleLookSetting, SubtitleLook>(
+      SubtitleLookSetting.new,
+    );
+
+class SubtitleLookSetting extends Notifier<SubtitleLook> {
+  @override
+  SubtitleLook build() {
+    final store = ref.watch(catalogStoreProvider);
+    return SubtitleLook(
+      scale: double.tryParse(store.setting(SubtitleLook.scaleKey) ?? '') ?? 1,
+      band: store.setting(SubtitleLook.bandKey) == 'true',
+    );
+  }
+
+  void set({double? scale, bool? band}) {
+    final store = ref.read(catalogStoreProvider);
+    final next = SubtitleLook(
+      scale: scale ?? state.scale,
+      band: band ?? state.band,
+    );
+    store.setSetting(SubtitleLook.scaleKey, '${next.scale}');
+    store.setSetting(SubtitleLook.bandKey, '${next.band}');
+    state = next;
+  }
+}
+
+class _LookOptions extends ConsumerWidget {
+  const _LookOptions();
+
+  static const _names = ['Petits', 'Normaux', 'Grands', 'Très grands'];
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final look = ref.watch(subtitleLookProvider);
+    final setting = ref.read(subtitleLookProvider.notifier);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const _Header('Aspect des sous-titres'),
+        Wrap(
+          spacing: 4,
+          runSpacing: 4,
+          children: [
+            for (final (i, s) in SubtitleLook.scales.indexed)
+              FocusTile(
+                selected: (look.scale - s).abs() < 0.01,
+                onTap: () => setting.set(scale: s),
+                child: Text(
+                  _names[i],
+                  style: TextStyle(
+                    color: (look.scale - s).abs() < 0.01
+                        ? BtfColors.rose
+                        : null,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+          ],
+        ),
+        _Toggle(
+          label: 'Fond sombre derrière le texte',
+          on: look.band,
+          onTap: () => setting.set(band: !look.band),
+        ),
+      ],
+    );
+  }
+}
+
+/// mpv: shifts of the subtitles and sound, for this playback; even
+/// loudness, kept.
+class _TuneOptions extends ConsumerStatefulWidget {
+  const _TuneOptions(this.player);
+
+  final Playback player;
+
+  @override
+  ConsumerState<_TuneOptions> createState() => _TuneOptionsState();
+}
+
+class _TuneOptionsState extends ConsumerState<_TuneOptions> {
+  static const _step = Duration(milliseconds: 100);
+
+  static String _seconds(Duration d) {
+    final s = (d.inMilliseconds / 1000).toStringAsFixed(1).replaceAll('.', ',');
+    return d > Duration.zero ? '+$s s' : '$s s';
+  }
+
+  Widget _shift(
+    String label,
+    Duration value,
+    Future<void> Function(Duration) set,
+  ) => Row(
+    children: [
+      Expanded(child: Text('$label : ${_seconds(value)}')),
+      for (final (text, delta) in [('−', -_step), ('+', _step)])
+        FocusTile(
+          onTap: () async {
+            await set(value + delta);
+            if (mounted) setState(() {});
+          },
+          child: Text(
+            text,
+            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 18),
+          ),
+        ),
+    ],
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final player = widget.player;
+    final store = ref.watch(catalogStoreProvider);
+    final even = store.setting(normalizeKey) == 'true';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const _Header('Décalage'),
+        _shift('Sous-titres', player.subtitleDelay, player.setSubtitleDelay),
+        _shift('Son', player.audioDelay, player.setAudioDelay),
+        const _Header('Volume'),
+        _Toggle(
+          label: 'Égaliser le volume',
+          on: even,
+          onTap: () {
+            store.setSetting(normalizeKey, even ? null : 'true');
+            player.setNormalize(!even);
+            setState(() {});
+          },
+        ),
+      ],
+    );
+  }
+}
+
+class _Toggle extends StatelessWidget {
+  const _Toggle({required this.label, required this.on, required this.onTap});
+
+  final String label;
+  final bool on;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => FocusTile(
+    selected: on,
+    onTap: onTap,
+    child: Row(
+      children: [
+        Icon(
+          on ? Icons.check_box : Icons.check_box_outline_blank,
+          size: 18,
+          color: on ? BtfColors.rose : BtfColors.blush,
+        ),
+        const SizedBox(width: 12),
+        Expanded(child: Text(label)),
+      ],
+    ),
+  );
+}
+
+/// « Flux »: what plays, read when the options open.
+class _Details extends StatelessWidget {
+  const _Details(this.player);
+
+  final Playback player;
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<StreamDetails>(
+    future: player.details(),
+    builder: (context, snapshot) {
+      final lines = snapshot.data?.lines ?? const [];
+      if (lines.isEmpty) return const SizedBox.shrink();
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const _Header('Flux'),
+          for (final l in lines)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              child: Text(l, style: const TextStyle(color: BtfColors.blush)),
+            ),
+        ],
+      );
+    },
+  );
 }
 
 class _Header extends StatelessWidget {
