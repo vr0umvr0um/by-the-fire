@@ -25,15 +25,19 @@ class ForYouScreen extends ConsumerWidget {
         ),
       ),
     );
-    return switch (ref.watch(forYouProvider)) {
-      AsyncData(value: null) => message(
-        'Ajoute d’abord une clé TMDB dans Réglages → TMDB.',
-      ),
-      AsyncData(value: final rows?) when rows.isEmpty => message(
+    final async = ref.watch(forYouProvider);
+    if (!async.hasValue) {
+      return async.hasError
+          ? message('Erreur : ${async.error}')
+          : const Center(child: CircularProgressIndicator());
+    }
+    return switch (async.value) {
+      null => message('Ajoute d’abord une clé TMDB dans Réglages → TMDB.'),
+      final rows when rows.isEmpty => message(
         'Rien à proposer dans ta playlist pour l’instant. Note des films et '
         'des séries dans le Tracker : les conseils partent de ce que tu as aimé.',
       ),
-      AsyncData(value: final rows?) => ListView(
+      final rows => ListView(
         padding: const EdgeInsets.only(bottom: 16),
         children: [
           for (final (:title, :items) in rows)
@@ -56,8 +60,6 @@ class ForYouScreen extends ConsumerWidget {
             ),
         ],
       ),
-      AsyncError(:final error) => message('Erreur : $error'),
-      _ => const Center(child: CircularProgressIndicator()),
     };
   }
 }
@@ -102,11 +104,21 @@ List<CatalogItem> _available(
   return out;
 }
 
-/// « Pour toi »: after the works liked, then what is watched this week and
-/// what is popular, films and series; null without a TMDB key.
+/// « Pour toi »: [forYouListsProvider] reduced to the playlist, again each
+/// time the list or what is seen changes, without asking TMDB again.
 final forYouProvider = FutureProvider<List<ForYouRow>?>((ref) async {
+  ref.watch(userDataRevisionProvider);
+  ref.watch(catalogRevisionProvider);
   final source = ref.watch(activeSourceProvider);
   if (source == null) return const [];
+  final lists = await ref.watch(forYouListsProvider.future);
+  if (lists == null) return null;
+  return forYouRows(ref.read(catalogStoreProvider), source.id, lists);
+});
+
+/// After the works liked, then what is watched this week and what is
+/// popular, films and series; null without a TMDB key.
+final forYouListsProvider = FutureProvider<List<ForYouList>?>((ref) async {
   final key = await ref.read(tmdbControllerProvider.notifier).key();
   if (key == null) return null;
   final store = ref.read(catalogStoreProvider);
@@ -130,7 +142,7 @@ final forYouProvider = FutureProvider<List<ForYouRow>?>((ref) async {
         for (final (id, title) in likedWorks(store, kind).take(3))
           (kind, id, title),
     ];
-    final lists = await Future.wait([
+    return await Future.wait([
       for (final (kind, id, title) in liked)
         safe(client.recommendations(kind, id)).then(
           (w) => (title: 'Parce que tu as aimé $title', kind: kind, works: w),
@@ -144,7 +156,6 @@ final forYouProvider = FutureProvider<List<ForYouRow>?>((ref) async {
           (w) => (title: '${films(kind)} populaires', kind: kind, works: w),
         ),
     ]);
-    return forYouRows(store, source.id, lists);
   } finally {
     client.close();
   }
