@@ -43,23 +43,9 @@ class SourceSecrets extends AppSecrets {
   Future<void> delete(int sourceId) async {
     await storage.delete(key: _key(sourceId));
     await storage.delete(key: _guideKey(sourceId));
-    await storage.delete(key: _backupKey(sourceId));
+    // Backup addresses of versions 0.20 (they may hold a password).
+    await storage.delete(key: 'backup.$sourceId');
   }
-
-  static String _backupKey(int sourceId) => 'backup.$sourceId';
-
-  /// Other addresses of the source, tried in turn when its own does not
-  /// answer: Xtream servers (same login), or M3U links (they may hold the
-  /// password).
-  Future<List<String>> backups(int sourceId) async {
-    final raw = await storage.read(key: _backupKey(sourceId));
-    return raw == null ? const [] : (jsonDecode(raw) as List).cast<String>();
-  }
-
-  Future<void> saveBackups(int sourceId, List<String> addresses) =>
-      addresses.isEmpty
-      ? storage.delete(key: _backupKey(sourceId))
-      : storage.write(key: _backupKey(sourceId), value: jsonEncode(addresses));
 
   static String _guideKey(int sourceId) => 'guide.$sourceId';
 

@@ -25,7 +25,7 @@ class CatalogStore {
   /// categories come first until the user orders the list by hand.
   List<String> preferredLanguages = const [];
 
-  static const schemaVersion = 18;
+  static const schemaVersion = 19;
 
   static const _busyTimeoutMs = 10000;
 
@@ -86,7 +86,7 @@ class CatalogStore {
       if (version < 15) _createV15();
       if (version < 16) _createV16();
       if (version < 17) _createV17();
-      if (version < 18) _createV18();
+      if (version < 19) _createV19();
       db.execute('PRAGMA user_version = $schemaVersion');
       db.execute('COMMIT');
     } catch (_) {
@@ -458,12 +458,13 @@ class CatalogStore {
     ''');
   }
 
-  /// The audio languages of an entry, corrected by hand.
-  void _createV18() {
+  /// Version 18 kept a corrected audio language per entry; the feature is
+  /// gone and so is its column.
+  void _createV19() {
     final has = db
         .select('PRAGMA table_info(item_edits)')
         .any((r) => r['name'] == 'audio');
-    if (!has) db.execute('ALTER TABLE item_edits ADD COLUMN audio TEXT');
+    if (has) db.execute('ALTER TABLE item_edits DROP COLUMN audio');
   }
 
   /// SQL giving a random identity (32 hexadecimal digits).

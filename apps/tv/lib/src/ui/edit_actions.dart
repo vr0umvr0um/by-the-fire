@@ -122,57 +122,6 @@ void applyEdit(
     );
 }
 
-/// Corrects the audio language read in [item]'s name: one language,
-/// MULTI, or back to the provider's.
-Future<void> correctLanguage(
-  BuildContext context,
-  WidgetRef ref,
-  CatalogItem item,
-) async {
-  final store = ref.read(catalogStoreProvider);
-  final messenger = ScaffoldMessenger.maybeOf(context);
-  final rest = languageCodes.values.toSet()..removeAll(['fr', 'en']);
-  final codes = ['fr', 'en', multiLanguage, ...rest.toList()..sort()];
-  final provider = item.providerAudio.isEmpty
-      ? 'aucune'
-      : item.providerAudio.map(languageLabel).join(', ');
-  final current = item.audio.length == 1 ? item.audio.single : null;
-  final chosen = await showDialog<String>(
-    context: context,
-    builder: (context) => SimpleDialog(
-      title: Text(
-        'Langue de ${item.title}',
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-      ),
-      children: [
-        ListTile(
-          autofocus: current == null,
-          leading: const Icon(Icons.restore),
-          title: Text('Celle du fournisseur ($provider)'),
-          onTap: () => Navigator.pop(context, ''),
-        ),
-        for (final code in codes)
-          ListTile(
-            autofocus: code == current,
-            leading: Icon(code == current ? Icons.check : null),
-            title: Text(languageLabel(code)),
-            onTap: () => Navigator.pop(context, code),
-          ),
-      ],
-    ),
-  );
-  if (chosen == null) return;
-  applyEdit(
-    ref,
-    messenger,
-    chosen.isEmpty
-        ? 'Langue du fournisseur rétablie'
-        : 'Langue : ${languageLabel(chosen)}',
-    store.setItemsAudio([item], chosen.isEmpty ? null : {chosen}),
-  );
-}
-
 /// Lets the user pick a custom group of [kind], or create one. Returns the
 /// group id, or null if cancelled.
 Future<int?> pickGroup(
@@ -367,11 +316,6 @@ List<EditAction> _itemEdits(
       if (name == null) return;
       done('Renommé', store.renameItems([item], name));
     }),
-    EditAction(
-      Icons.translate,
-      'Corriger la langue…',
-      () => correctLanguage(context, ref, item),
-    ),
     EditAction(
       item.hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined,
       item.hidden ? 'Afficher' : 'Masquer',

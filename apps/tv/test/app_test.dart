@@ -6,7 +6,6 @@ import 'package:btf_tv/main.dart';
 import 'package:btf_tv/src/data/providers.dart';
 import 'package:btf_tv/src/platform/form_factor.dart';
 import 'package:btf_tv/src/data/source_transfer.dart';
-import 'package:btf_tv/src/ui/edit_actions.dart';
 import 'package:btf_tv/src/ui/focus_tile.dart';
 import 'package:btf_tv/src/ui/player_screen.dart';
 import 'package:btf_tv/src/ui/source_transfer_screens.dart';
@@ -54,6 +53,12 @@ Future<CatalogStore> _storeWithChannels(
   return store;
 }
 
+/// The app opens on « Suivie »: goes to « Direct ».
+Future<void> _openLive(WidgetTester tester) async {
+  await tester.tap(find.text('Direct').first);
+  await tester.pump();
+}
+
 void main() {
   testWidgets('« Depuis mon téléphone » shows a QR code', (tester) async {
     final store = CatalogStore.inMemory();
@@ -98,42 +103,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Aucun réseau local.'), findsOneWidget);
     expect(find.text('Nouveau QR code'), findsOneWidget);
-  });
-
-  testWidgets('a channel’s language is corrected, then put back', (
-    tester,
-  ) async {
-    final store = (await tester.runAsync(() => _storeWithChannels(1)))!;
-    addTearDown(store.close);
-    CatalogItem channel() =>
-        store.items(store.sources().single.id, ContentKind.live).single;
-    expect(channel().audio, {'fr'});
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [catalogStoreProvider.overrideWithValue(store)],
-        child: MaterialApp(
-          home: Scaffold(
-            body: Consumer(
-              builder: (context, ref, _) => TextButton(
-                onPressed: () => correctLanguage(context, ref, channel()),
-                child: const Text('Langue'),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.tap(find.text('Langue'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('EN'));
-    await tester.pumpAndSettle();
-    expect(channel().audio, {'en'});
-    expect(find.text('Langue : EN'), findsOneWidget);
-    await tester.tap(find.text('Langue'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Celle du fournisseur (FR)'));
-    await tester.pumpAndSettle();
-    expect(channel().audio, {'fr'});
   });
 
   testWidgets('without a source, the app invites to add one', (tester) async {
@@ -184,6 +153,7 @@ void main() {
     addTearDown(store.close);
     await tester.pumpWidget(_app(store, FormFactor.tv));
     await tester.pump();
+    await _openLive(tester);
     expect(find.text('Toutes les chaînes'), findsOneWidget);
     expect(find.text('FR| INFO'), findsOneWidget);
     expect(find.text('Chaîne 1'), findsOneWidget);
@@ -297,6 +267,8 @@ void main() {
       };
       try {
         await tester.pumpWidget(_app(store, formFactor));
+        await settle();
+        await tester.tap(find.text('Direct').first);
         await settle();
         if (formFactor == FormFactor.tv) {
           screen = 'Guide';
@@ -447,6 +419,7 @@ void main() {
     addTearDown(store.close);
     await tester.pumpWidget(_app(store, FormFactor.tv));
     await tester.pump();
+    await _openLive(tester);
     expect(find.text('Chaîne 1'), findsOneWidget);
     Focus.of(tester.element(find.text('FR| SPORT'))).requestFocus();
     await tester.pump(const Duration(milliseconds: 100));
@@ -487,6 +460,7 @@ void main() {
     ]);
     await tester.pumpWidget(_app(store, FormFactor.tv));
     await tester.pump();
+    await _openLive(tester);
     expect(find.textContaining('Le journal'), findsOneWidget);
 
     await tester.tap(find.text('Guide'));
@@ -507,6 +481,7 @@ void main() {
     addTearDown(store.close);
     await tester.pumpWidget(_app(store, FormFactor.tv));
     await tester.pump();
+    await _openLive(tester);
     await tester.tap(find.text('Guide'));
     await tester.pump();
     Focus.of(tester.element(find.text('Toutes les chaînes'))).requestFocus();
@@ -556,6 +531,7 @@ void main() {
 
     await tester.pumpWidget(_app(store, FormFactor.tv));
     await tester.pump();
+    await _openLive(tester);
     expect(find.text('Infos'), findsOneWidget);
     expect(find.text('Ma sélection'), findsOneWidget);
     expect(find.text('Chaîne 2'), findsNothing);
@@ -735,7 +711,7 @@ void main() {
       );
       await tester.pumpWidget(_app(store, FormFactor.desktop));
       await tester.pump();
-      await tester.tap(find.text('Films'));
+      await tester.tap(find.text('Films').first);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Inception').last);
       await tester.pumpAndSettle();
