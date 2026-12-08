@@ -468,7 +468,10 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
     if (ref.read(formFactorProvider) != FormFactor.desktop) return;
     if (_small) return _toggleSmall();
     setState(() => _fullscreen = !_fullscreen);
-    await setFullscreen(_fullscreen);
+    await setFullscreen(
+      _fullscreen,
+      screen: int.tryParse(_store.setting(fullscreenScreenKey) ?? ''),
+    );
     // The controls in sight (and clickable) right after the change.
     if (mounted) _showOverlay();
   }

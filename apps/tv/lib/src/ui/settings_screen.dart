@@ -20,6 +20,7 @@ import 'home_rows.dart';
 import 'keyboard_help.dart';
 import '../platform/display_rate.dart';
 import '../player/playback.dart' show playerEngineKey;
+import 'fullscreen.dart' show fullscreenScreenKey, screenCount;
 import 'player_extras.dart' show compatibleVideoKey;
 import 'player_screen.dart' show resumeChannelKey;
 import 'playlist_editor_screen.dart';
@@ -198,6 +199,34 @@ class SettingsScreen extends ConsumerWidget {
             onChanged: (on) {
               store.setSetting(matchRateKey, on ? null : 'false');
               ref.read(userDataRevisionProvider.notifier).bump();
+            },
+          ),
+        if (ref.watch(formFactorProvider) == FormFactor.desktop)
+          FutureBuilder<int>(
+            future: screenCount(),
+            builder: (context, count) {
+              final screens = count.data ?? 1;
+              if (screens < 2) return const SizedBox.shrink();
+              final chosen = int.tryParse(
+                store.setting(fullscreenScreenKey) ?? '',
+              );
+              return ListTile(
+                title: const Text('Plein écran sur'),
+                trailing: DropdownButton<int?>(
+                  value: chosen != null && chosen <= screens ? chosen : null,
+                  items: [
+                    const DropdownMenuItem(
+                      child: Text('L’écran de la fenêtre'),
+                    ),
+                    for (var i = 1; i <= screens; i++)
+                      DropdownMenuItem(value: i, child: Text('Écran $i')),
+                  ],
+                  onChanged: (v) {
+                    store.setSetting(fullscreenScreenKey, v?.toString());
+                    ref.read(userDataRevisionProvider.notifier).bump();
+                  },
+                ),
+              );
             },
           ),
         const SizedBox(height: 32),

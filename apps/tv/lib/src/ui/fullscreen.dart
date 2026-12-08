@@ -8,13 +8,31 @@ import 'package:media_kit_video/media_kit_video.dart';
 
 const _window = MethodChannel('bythefire/window');
 
+/// Setting, Windows: the screen the players fill, 1, 2…; none for the one
+/// the window is on.
+const fullscreenScreenKey = 'tv.window.screen';
+
+/// Windows: how many screens there are; 1 when unknown.
+Future<int> screenCount() async {
+  if (!Platform.isWindows) return 1;
+  try {
+    return await _window.invokeMethod<int>('screens') ?? 1;
+  } on MissingPluginException {
+    return 1;
+  }
+}
+
 /// Fills the screen with the window, or puts it back where it was. On
 /// Windows the app's own runner does it (media_kit's version moves the
-/// window when the taskbar is not at the bottom).
-Future<void> setFullscreen(bool on) async {
+/// window when the taskbar is not at the bottom), on [screen] (1, 2…) if
+/// given.
+Future<void> setFullscreen(bool on, {int? screen}) async {
   if (Platform.isWindows) {
     try {
-      await _window.invokeMethod<void>('setFullscreen', on);
+      await _window.invokeMethod<void>('setFullscreen', {
+        'on': on,
+        'screen': ?screen,
+      });
       return;
     } on MissingPluginException {
       // An older runner: media_kit's version below.

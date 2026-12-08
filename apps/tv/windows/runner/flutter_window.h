@@ -7,6 +7,7 @@
 
 #include <memory>
 #include <optional>
+#include <vector>
 
 #include "win32_window.h"
 
@@ -25,8 +26,12 @@ class FlutterWindow : public Win32Window {
                          LPARAM const lparam) noexcept override;
 
  private:
-  // Fills the monitor with the window, or puts it back as it was.
-  void SetFullscreen(bool on);
+  // Fills a monitor with the window (|screen| 1, 2… of Monitors(), else the
+  // window's own), or puts it back as it was.
+  void SetFullscreen(bool on, int screen = 0);
+
+  // The screens, in Windows' order.
+  static std::vector<HMONITOR> Monitors();
 
   // A small window without borders over the others, at |at| when that is
   // on a screen, else in the bottom right corner; or the window as it was.
