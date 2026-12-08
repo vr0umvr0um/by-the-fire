@@ -6,6 +6,7 @@
 #include <flutter/method_channel.h>
 
 #include <memory>
+#include <optional>
 
 #include "win32_window.h"
 
@@ -27,9 +28,10 @@ class FlutterWindow : public Win32Window {
   // Fills the monitor with the window, or puts it back as it was.
   void SetFullscreen(bool on);
 
-  // A small window without borders over the others, in the bottom right
-  // corner of the screen; or the window as it was.
-  void SetPip(bool on);
+  // A small window without borders over the others, at |at| when that is
+  // on a screen, else in the bottom right corner; or the window as it was.
+  // Leaving it gives where the small window stood.
+  std::optional<POINT> SetPip(bool on, std::optional<POINT> at = std::nullopt);
 
   // The mouse moves the window, as if it held its title bar.
   void StartDrag();

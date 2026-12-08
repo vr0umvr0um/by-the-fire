@@ -258,7 +258,7 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
     _nextTimer?.cancel();
     _sleep.cancel();
     if (_fullscreen) setFullscreen(false);
-    if (_small) setWindowPip(false);
+    if (_small) setWindowPip(false, _store);
     _rate?.leave();
     _window?.leave();
     _player.dispose();
@@ -506,7 +506,7 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
       _small = !_small;
       _fullscreen = false;
     });
-    await setWindowPip(_small);
+    await setWindowPip(_small, _store);
     if (mounted) _showOverlay();
   }
 

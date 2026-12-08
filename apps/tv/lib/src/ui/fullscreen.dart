@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:btf_catalog/btf_catalog.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -22,9 +23,21 @@ Future<void> setFullscreen(bool on) async {
   await (on ? defaultEnterNativeFullscreen() : defaultExitNativeFullscreen());
 }
 
-/// Windows: a small window over the others in the corner of the screen,
-/// or the window as it was.
-Future<void> setWindowPip(bool on) => _window.invokeMethod<void>('setPip', on);
+/// Setting: "x,y", where the small window was last left.
+const pipPlaceKey = 'tv.window.pip';
+
+/// Windows: a small window over the others, where it was left last time
+/// (else in the corner of the screen), or the window as it was.
+Future<void> setWindowPip(bool on, CatalogStore store) async {
+  final at = store.setting(pipPlaceKey)?.split(',').map(int.tryParse).toList();
+  final left = await _window.invokeMethod<List<Object?>>('setPip', {
+    'on': on,
+    if (at case [final x?, final y?]) ...{'x': x, 'y': y},
+  });
+  if (left case [final int x, final int y]) {
+    store.tryWrite(() => store.setSetting(pipPlaceKey, '$x,$y'));
+  }
+}
 
 /// Windows, in the small window: the mouse held down moves it.
 Future<void> startWindowDrag() => _window.invokeMethod<void>('startDrag');

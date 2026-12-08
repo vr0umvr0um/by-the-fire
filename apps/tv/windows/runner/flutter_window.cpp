@@ -46,9 +46,39 @@ bool FlutterWindow::OnCreate() {
           SetFullscreen(on != nullptr && *on);
           result->Success();
         } else if (call.method_name() == "setPip") {
-          const auto* on = std::get_if<bool>(call.arguments());
-          SetPip(on != nullptr && *on);
-          result->Success();
+          // true or false, or {on, x, y}: x and y where the small window
+          // was last. Leaving it answers [x, y] for the next time.
+          bool on = false;
+          std::optional<POINT> at;
+          if (const auto* flag = std::get_if<bool>(call.arguments())) {
+            on = *flag;
+          } else if (const auto* map =
+                         std::get_if<flutter::EncodableMap>(call.arguments())) {
+            const auto value =
+                [map](const char* key) -> const flutter::EncodableValue* {
+              auto it = map->find(flutter::EncodableValue(key));
+              return it == map->end() ? nullptr : &it->second;
+            };
+            if (const auto* v = value("on")) {
+              const auto* flag = std::get_if<bool>(v);
+              on = flag != nullptr && *flag;
+            }
+            const auto* x = value("x");
+            const auto* y = value("y");
+            if (x != nullptr && y != nullptr &&
+                std::holds_alternative<int32_t>(*x) &&
+                std::holds_alternative<int32_t>(*y)) {
+              at = POINT{std::get<int32_t>(*x), std::get<int32_t>(*y)};
+            }
+          }
+          const std::optional<POINT> left = SetPip(on, at);
+          if (left) {
+            result->Success(flutter::EncodableValue(flutter::EncodableList{
+                flutter::EncodableValue(static_cast<int32_t>(left->x)),
+                flutter::EncodableValue(static_cast<int32_t>(left->y))}));
+          } else {
+            result->Success();
+          }
         } else if (call.method_name() == "startDrag") {
           StartDrag();
           result->Success();
@@ -100,10 +130,10 @@ void FlutterWindow::SetFullscreen(bool on) {
   NudgeMouse();
 }
 
-void FlutterWindow::SetPip(bool on) {
+std::optional<POINT> FlutterWindow::SetPip(bool on, std::optional<POINT> at) {
   HWND window = GetHandle();
   if (window == nullptr || on == pip_) {
-    return;
+    return std::nullopt;
   }
   if (on && fullscreen_) {
     SetFullscreen(false);
@@ -122,23 +152,39 @@ void FlutterWindow::SetPip(bool on) {
     const int width = static_cast<int>(480 * scale);
     const int height = static_cast<int>(270 * scale);
     const int margin = static_cast<int>(24 * scale);
+    int x = monitor.rcWork.right - width - margin;
+    int y = monitor.rcWork.bottom - height - margin;
+    // Where it was left last time, if that place is still on a screen.
+    if (at) {
+      RECT wanted{at->x, at->y, at->x + width, at->y + height};
+      if (::MonitorFromRect(&wanted, MONITOR_DEFAULTTONULL) != nullptr) {
+        x = at->x;
+        y = at->y;
+      }
+    }
     if (::IsZoomed(window)) {
       ::ShowWindow(window, SW_RESTORE);
     }
     ::SetWindowLongPtr(window, GWL_STYLE, style & ~WS_OVERLAPPEDWINDOW);
-    ::SetWindowPos(window, HWND_TOPMOST, monitor.rcWork.right - width - margin,
-                   monitor.rcWork.bottom - height - margin, width, height,
+    ::SetWindowPos(window, HWND_TOPMOST, x, y, width, height,
                    SWP_NOOWNERZORDER | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
-  } else {
-    ::SetWindowLongPtr(window, GWL_STYLE, style | WS_OVERLAPPEDWINDOW);
-    ::SetWindowPos(window, HWND_NOTOPMOST, 0, 0, 0, 0,
-                   SWP_NOMOVE | SWP_NOSIZE | SWP_NOOWNERZORDER);
-    ::SetWindowPlacement(window, &placement_before_pip_);
-    ::SetWindowPos(window, nullptr, 0, 0, 0, 0,
-                   SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER |
-                       SWP_FRAMECHANGED);
+    NudgeMouse();
+    return std::nullopt;
   }
+  std::optional<POINT> left;
+  RECT rect;
+  if (::GetWindowRect(window, &rect)) {
+    left = POINT{rect.left, rect.top};
+  }
+  ::SetWindowLongPtr(window, GWL_STYLE, style | WS_OVERLAPPEDWINDOW);
+  ::SetWindowPos(window, HWND_NOTOPMOST, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOOWNERZORDER);
+  ::SetWindowPlacement(window, &placement_before_pip_);
+  ::SetWindowPos(window, nullptr, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER |
+                     SWP_FRAMECHANGED);
   NudgeMouse();
+  return left;
 }
 
 void FlutterWindow::StartDrag() {
