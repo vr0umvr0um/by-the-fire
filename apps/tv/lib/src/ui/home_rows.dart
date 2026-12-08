@@ -1,0 +1,738 @@
+import 'package:btf_catalog/btf_catalog.dart';
+import 'package:btf_ui/btf_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../data/downloads.dart';
+import '../data/guide.dart';
+import '../data/providers.dart';
+import '../data/reminders.dart';
+import '../data/source_account.dart';
+import 'focus_tile.dart';
+import 'live_screen.dart' show ChannelLogo;
+import 'player_screen.dart';
+import 'vod_player_screen.dart';
+import 'watch_link.dart';
+import 'work_screen.dart';
+import 'works_screen.dart' show Poster;
+
+/// The rows of « Suivie », above the list. Their order, and those hidden,
+/// are chosen in the Réglages.
+enum HomeRow {
+  resume('Reprendre'),
+  continueWatching('Continuer'),
+  nextEpisodes('Épisodes suivants'),
+  onNow('En ce moment'),
+  recentChannels('Chaînes récentes'),
+  reminders('Bientôt à la télé'),
+  newInPlaylist('Nouveautés dans ta playlist'),
+  recommended('Recommandé'),
+  downloads('Téléchargements');
+
+  const HomeRow(this.label);
+  final String label;
+}
+
+/// `resume,onNow,-reminders`: the rows in order, `-` before a hidden one.
+const homeRowsKey = 'tv.home.rows';
+
+/// Every row, in the chosen order, with whether it is shown.
+List<(HomeRow, bool)> homeRows(CatalogStore store) {
+  final saved = (store.setting(homeRowsKey) ?? '').split(',');
+  final out = <(HomeRow, bool)>[];
+  for (final s in saved) {
+    final hidden = s.startsWith('-');
+    final row = HomeRow.values.asNameMap()[hidden ? s.substring(1) : s];
+    if (row != null && !out.any((r) => r.$1 == row)) out.add((row, !hidden));
+  }
+  // New rows (or none saved): at the end, shown.
+  for (final row in HomeRow.values) {
+    if (!out.any((r) => r.$1 == row)) out.add((row, true));
+  }
+  return out;
+}
+
+void saveHomeRows(CatalogStore store, List<(HomeRow, bool)> rows) =>
+    store.setSetting(
+      homeRowsKey,
+      [for (final (row, shown) in rows) '${shown ? '' : '-'}${row.name}']
+          .join(','),
+    );
+
+/// What TMDB advises after the works liked, among those of the playlist.
+final recommendedProvider = FutureProvider<List<CatalogItem>>((ref) async {
+  final source = ref.watch(activeSourceProvider);
+  if (source == null) return const [];
+  final key = await ref.read(tmdbControllerProvider.notifier).key();
+  if (key == null) return const [];
+  final store = ref.read(catalogStoreProvider);
+  final client = TmdbClient(
+    key,
+    language: ref.read(preferredLanguagesProvider).first,
+    retries: 1,
+  );
+  final out = <CatalogItem>[];
+  try {
+    for (final kind in TmdbKind.values) {
+      for (final (id, _) in likedWorks(store, kind).take(3)) {
+        final List<TmdbCandidate> advised;
+        try {
+          advised = await client.recommendations(kind, id);
+        } on Object {
+          continue;
+        }
+        for (final w in advised) {
+          if (store.libraryEntry(kind, w.id) != null) continue;
+          final item = store.itemForTmdb(source.id, kind, w.id);
+          if (item != null && !out.any((o) => o.groupKey == item.groupKey)) {
+            out.add(item);
+          }
+        }
+      }
+    }
+  } finally {
+    client.close();
+  }
+  return out.take(20).toList();
+});
+
+/// « Demandé depuis le téléphone », the time, the synchronisation, the
+/// subscription, and the shortcuts.
+class HomeHeader extends ConsumerWidget {
+  const HomeHeader({super.key, required this.onSearch});
+
+  /// Opens « Recherche »; true to dictate at once.
+  final ValueChanged<bool> onSearch;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(userDataRevisionProvider);
+    final store = ref.watch(catalogStoreProvider);
+    final source = ref.watch(activeSourceProvider);
+    final now = watchGuideTime(ref, context);
+    final tv = ref.watch(formFactorProvider).isTv;
+    final request = store.playRequest();
+    final fresh =
+        request != null &&
+        now.difference(request.at) <= const Duration(hours: 12);
+    final account = source == null ? null : storedAccount(store, source.id);
+    final ending = account != null && accountEndsSoon(account, now)
+        ? accountLine(account, now)
+        : null;
+    final recent = source == null
+        ? const <CatalogItem>[]
+        : store.recentChannels(source.id);
+    void drop() {
+      store.setPlayRequest(null);
+      ref.read(userDataRevisionProvider.notifier).bump();
+    }
+
+    Widget shortcut(IconData icon, String label, VoidCallback onTap) => Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: FocusTile(
+        onTap: onTap,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 20),
+            const SizedBox(width: 8),
+            Text(label),
+          ],
+        ),
+      ),
+    );
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (fresh)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Wrap(
+                    spacing: 12,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      const Icon(Icons.smartphone, color: BtfColors.rose),
+                      Text('Demandé depuis le téléphone : ${request.title}'),
+                      FilledButton(
+                        autofocus: true,
+                        onPressed: () {
+                          drop();
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => WatchLinkScreen(
+                                WatchLink(
+                                  request.kind,
+                                  request.tmdbId,
+                                  season: request.season,
+                                  episode: request.episode,
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                        child: const Text('Lire'),
+                      ),
+                      TextButton(onPressed: drop, child: const Text('Ignorer')),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          Row(
+            children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      if (recent.isNotEmpty)
+                        shortcut(
+                          Icons.live_tv,
+                          'Dernière chaîne',
+                          () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => PlayerScreen(
+                                playlist: LivePlaylist.of(recent),
+                                index: 0,
+                              ),
+                            ),
+                          ),
+                        ),
+                      shortcut(Icons.search, 'Chercher', () => onSearch(false)),
+                      if (tv)
+                        shortcut(
+                          Icons.mic_none,
+                          'Dicter',
+                          () => onSearch(true),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              const SyncIndicator(),
+              const SizedBox(width: 12),
+              Text(
+                '${now.hour.toString().padLeft(2, '0')}:'
+                '${now.minute.toString().padLeft(2, '0')}',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ],
+          ),
+          if (ending != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                ending,
+                style: const TextStyle(color: BtfColors.blush, fontSize: 12),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The rows chosen in the Réglages, those with something to show.
+class HomeRows extends ConsumerWidget {
+  const HomeRows({super.key, required this.onBackdrop});
+
+  /// The image of the work focused, for the background.
+  final ValueChanged<String?> onBackdrop;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(userDataRevisionProvider);
+    ref.watch(catalogRevisionProvider);
+    final source = ref.watch(activeSourceProvider);
+    if (source == null) return const SizedBox.shrink();
+    final store = ref.watch(catalogStoreProvider);
+    final mobile = ref.watch(formFactorProvider).isMobile;
+    final tv = ref.watch(formFactorProvider).isTv;
+    final now = watchGuideTime(ref, context);
+    final width = mobile ? 110.0 : 150.0;
+
+    CatalogItem? workOf(PlaybackProgress p) => store
+        .versions(
+          source.id,
+          p.kind == ContentKind.episode
+              ? seriesKindOf(source)
+              : ContentKind.movie,
+          p.groupKey,
+        )
+        .firstOrNull;
+    void open(CatalogItem item) => Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => WorkScreen(item: item)));
+    Widget work(CatalogItem item, {String? line, double? progress}) => _Card(
+      width: width,
+      image: Poster(url: item.poster, title: item.title),
+      title: item.tmdb?.title ?? item.title,
+      line: line,
+      progress: progress,
+      onFocused: () => onBackdrop(item.tmdb?.backdropUrl),
+      onTap: () => open(item),
+    );
+
+    final started = [
+      for (final p in store.continueWatching(source.id))
+        if (workOf(p) case final item?) (p, item),
+    ];
+    final channels = <CatalogItem>[
+      ...store.favoriteChannels(source.id),
+      for (final c in store.recentChannels(source.id))
+        if (!store.favoriteChannels(source.id).any((f) => f.id == c.id)) c,
+    ];
+    final epg = ref.read(epgServiceProvider);
+    Widget channel(List<CatalogItem> list, int i) {
+      final c = list[i];
+      final current = epg.nowNext(c, now).current;
+      return _Card(
+        width: width * 1.4,
+        image: ColoredBox(
+          color: BtfColors.dusk,
+          child: Center(
+            child: ChannelLogo(url: c.logo, size: width * 0.6),
+          ),
+        ),
+        imageRatio: 1,
+        title: c.title,
+        line: current?.title,
+        progress: current == null
+            ? null
+            : now.difference(current.start).inSeconds /
+                  current.stop.difference(current.start).inSeconds,
+        onFocused: () => onBackdrop(null),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) =>
+                PlayerScreen(playlist: LivePlaylist.of(list), index: i),
+          ),
+        ),
+      );
+    }
+
+    final rows = <Widget>[];
+    var first = true;
+    void add(HomeRow row, List<Widget> cards) {
+      if (cards.isEmpty) return;
+      rows.add(_Row(title: row.label, cards: cards));
+    }
+
+    for (final (row, shown) in homeRows(store)) {
+      if (!shown) continue;
+      switch (row) {
+        case HomeRow.resume:
+          if (started.firstOrNull case (final p, final item)) {
+            rows.add(
+              _ResumeCard(
+                item: item,
+                progress: p,
+                autofocus: first && !mobile,
+                onFocused: () => onBackdrop(item.tmdb?.backdropUrl),
+                onTap: () => open(item),
+              ),
+            );
+            first = false;
+          }
+        case HomeRow.continueWatching:
+          add(row, [
+            for (final (p, item) in started.skip(
+              homeRows(store).any((r) => r.$1 == HomeRow.resume && r.$2)
+                  ? 1
+                  : 0,
+            ))
+              work(item, line: p.label, progress: p.fraction),
+          ]);
+        case HomeRow.nextEpisodes:
+          add(row, [
+            for (final w in store.followedWorks(source.id, now: now))
+              if ((w.item, w.next) case (final item?, final next?)
+                  when next.airedBy(now))
+                work(item, line: next.code),
+          ]);
+        case HomeRow.onNow:
+          final live = [
+            for (final c in channels)
+              if (epg.nowNext(c, now).current != null) c,
+          ];
+          add(row, [for (var i = 0; i < live.length; i++) channel(live, i)]);
+        case HomeRow.recentChannels:
+          final recent = store.recentChannels(source.id);
+          add(row, [
+            for (var i = 0; i < recent.length; i++) channel(recent, i),
+          ]);
+        case HomeRow.reminders:
+          final coming = [
+            for (final r in ref.watch(remindersProvider))
+              if (r.start.isAfter(now)) r,
+          ]..sort((a, b) => a.start.compareTo(b.start));
+          add(row, [
+            for (final r in coming)
+              _Card(
+                width: width * 1.4,
+                image: const ColoredBox(
+                  color: BtfColors.dusk,
+                  child: Center(child: Icon(Icons.alarm, size: 40)),
+                ),
+                imageRatio: 1,
+                title: r.title,
+                line: '${r.channel} · ${_when(r.start, now)}',
+                onFocused: () => onBackdrop(null),
+                onTap: () {
+                  final item = store.item(r.itemId);
+                  if (item == null) return;
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => PlayerScreen(
+                        playlist: LivePlaylist.of([item]),
+                        index: 0,
+                      ),
+                    ),
+                  );
+                },
+              ),
+          ]);
+        case HomeRow.newInPlaylist:
+          final ids = [
+            for (final kind in [ContentKind.movie, seriesKindOf(source)])
+              ...?ref
+                  .watch(newWorkIdsProvider((source.id, kind)))
+                  .value
+                  ?.take(10),
+          ];
+          add(row, [for (final item in store.itemsByIds(ids)) work(item)]);
+        case HomeRow.recommended:
+          add(row, [
+            for (final item in ref.watch(recommendedProvider).value ?? const [])
+              work(item),
+          ]);
+        case HomeRow.downloads:
+          if (tv) continue;
+          final done = [
+            for (final d in ref.watch(downloadsProvider).values)
+              if (d.status == DownloadStatus.done) d.entry,
+          ];
+          add(row, [
+            for (final e in done)
+              _Card(
+                width: width * 1.4,
+                image: ColoredBox(
+                  color: BtfColors.dusk,
+                  child: Center(
+                    child: Icon(
+                      e.kind == ContentKind.movie
+                          ? Icons.movie_outlined
+                          : Icons.video_library_outlined,
+                      size: 40,
+                    ),
+                  ),
+                ),
+                imageRatio: 1,
+                title: e.title,
+                line: e.subtitle,
+                onFocused: () => onBackdrop(null),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => VodPlayerScreen(queue: [e], index: 0),
+                  ),
+                ),
+              ),
+          ]);
+      }
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: rows,
+    );
+  }
+}
+
+/// « à 21:00 », « demain à 21:00 », « le 12/12 à 21:00 ».
+String _when(DateTime at, DateTime now) {
+  final time =
+      '${at.hour.toString().padLeft(2, '0')}:'
+      '${at.minute.toString().padLeft(2, '0')}';
+  final days = DateTime(
+    at.year,
+    at.month,
+    at.day,
+  ).difference(DateTime(now.year, now.month, now.day)).inDays;
+  return switch (days) {
+    0 => 'à $time',
+    1 => 'demain à $time',
+    _ => 'le ${at.day}/${at.month} à $time',
+  };
+}
+
+class _Row extends StatelessWidget {
+  const _Row({required this.title, required this.cards});
+
+  final String title;
+  final List<Widget> cards;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
+        child: Text(
+          title,
+          style: Theme.of(context).textTheme.titleMedium
+              ?.copyWith(color: BtfColors.rose),
+        ),
+      ),
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: cards,
+        ),
+      ),
+    ],
+  );
+}
+
+/// A poster (or a logo) with two lines under it.
+class _Card extends StatelessWidget {
+  const _Card({
+    required this.width,
+    required this.image,
+    required this.title,
+    required this.onTap,
+    this.onFocused,
+    this.line,
+    this.progress,
+    this.imageRatio = 1.5,
+  });
+
+  final double width;
+  final Widget image;
+
+  /// Height over width of the image.
+  final double imageRatio;
+  final String title;
+  final String? line;
+  final double? progress;
+  final VoidCallback onTap;
+  final VoidCallback? onFocused;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: width,
+    child: FocusTile(
+      padding: const EdgeInsets.all(4),
+      onTap: onTap,
+      onFocused: onFocused,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: SizedBox(
+              width: width,
+              height: (width - 8) * imageRatio,
+              child: image,
+            ),
+          ),
+          if (progress case final p?)
+            LinearProgressIndicator(
+              value: p.clamp(0, 1),
+              minHeight: 3,
+              color: BtfColors.rose,
+            ),
+          const SizedBox(height: 4),
+          Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+          Text(
+            line ?? '',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: BtfColors.blush, fontSize: 12),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// The film or episode left in the middle, in large: one press to go on.
+class _ResumeCard extends StatelessWidget {
+  const _ResumeCard({
+    required this.item,
+    required this.progress,
+    required this.onTap,
+    required this.onFocused,
+    this.autofocus = false,
+  });
+
+  final CatalogItem item;
+  final PlaybackProgress progress;
+  final VoidCallback onTap;
+  final VoidCallback onFocused;
+  final bool autofocus;
+
+  @override
+  Widget build(BuildContext context) {
+    final left = (progress.duration - progress.position).inMinutes;
+    final backdrop = item.tmdb?.backdropUrl;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+      child: FocusTile(
+        autofocus: autofocus,
+        onTap: onTap,
+        onFocused: onFocused,
+        padding: const EdgeInsets.all(8),
+        child: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: SizedBox(
+                width: 240,
+                height: 135,
+                child: backdrop == null
+                    ? Poster(url: item.poster, title: item.title)
+                    : Image.network(
+                        backdrop,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) =>
+                            Poster(url: item.poster, title: item.title),
+                      ),
+              ),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Reprendre',
+                    style: TextStyle(color: BtfColors.rose, fontSize: 12),
+                  ),
+                  Text(
+                    item.tmdb?.title ?? item.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  if (progress.label case final label?)
+                    Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: BtfColors.blush),
+                    ),
+                  const SizedBox(height: 8),
+                  LinearProgressIndicator(
+                    value: progress.fraction,
+                    color: BtfColors.rose,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    left <= 1 ? 'Presque fini' : 'Encore $left min',
+                    style: const TextStyle(
+                      color: BtfColors.blush,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Réglages: which rows « Suivie » shows, and in which order. Up and down
+/// buttons rather than dragging, for the remote.
+class HomeRowsTile extends ConsumerWidget {
+  const HomeRowsTile({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final store = ref.watch(catalogStoreProvider);
+    final shown = homeRows(store).where((r) => r.$2).length;
+    return ListTile(
+      leading: const Icon(Icons.view_agenda_outlined),
+      title: const Text('Rangées de « Suivie »'),
+      subtitle: Text('$shown sur ${HomeRow.values.length} affichées'),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () async {
+        await showDialog<void>(
+          context: context,
+          builder: (_) => const _HomeRowsDialog(),
+        );
+        ref.read(userDataRevisionProvider.notifier).bump();
+      },
+    );
+  }
+}
+
+class _HomeRowsDialog extends ConsumerStatefulWidget {
+  const _HomeRowsDialog();
+
+  @override
+  ConsumerState<_HomeRowsDialog> createState() => _HomeRowsDialogState();
+}
+
+class _HomeRowsDialogState extends ConsumerState<_HomeRowsDialog> {
+  late final _rows = homeRows(ref.read(catalogStoreProvider));
+
+  void _change(void Function() change) {
+    setState(change);
+    saveHomeRows(ref.read(catalogStoreProvider), _rows);
+  }
+
+  void _move(int i, int delta) => _change(() {
+    final row = _rows.removeAt(i);
+    _rows.insert(i + delta, row);
+  });
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Rangées de « Suivie »'),
+    content: SizedBox(
+      width: 420,
+      child: ListView(
+        shrinkWrap: true,
+        children: [
+          for (final (i, (row, shown)) in _rows.indexed)
+            Row(
+              children: [
+                Checkbox(
+                  autofocus: i == 0,
+                  value: shown,
+                  onChanged: (v) => _change(() => _rows[i] = (row, v ?? true)),
+                ),
+                Expanded(child: Text(row.label)),
+                IconButton(
+                  tooltip: 'Monter ${row.label}',
+                  icon: const Icon(Icons.arrow_upward),
+                  onPressed: i == 0 ? null : () => _move(i, -1),
+                ),
+                IconButton(
+                  tooltip: 'Descendre ${row.label}',
+                  icon: const Icon(Icons.arrow_downward),
+                  onPressed: i == _rows.length - 1 ? null : () => _move(i, 1),
+                ),
+              ],
+            ),
+        ],
+      ),
+    ),
+    actions: [
+      FilledButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Fermer'),
+      ),
+    ],
+  );
+}

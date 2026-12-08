@@ -4,6 +4,7 @@ import 'package:btf_catalog/btf_catalog.dart';
 import 'package:btf_ui/btf_ui.dart';
 import 'package:btf_tv/main.dart';
 import 'package:btf_tv/src/data/providers.dart';
+import 'package:btf_tv/src/ui/home_rows.dart';
 import 'package:btf_tv/src/platform/form_factor.dart';
 import 'package:btf_tv/src/data/source_transfer.dart';
 import 'package:btf_tv/src/ui/focus_tile.dart';
@@ -172,7 +173,7 @@ void main() {
     );
   });
 
-  testWidgets('« Lire sur la TV » from the phone is offered once', (
+  testWidgets('« Lire sur la TV » from the phone is offered on « Suivie »', (
     tester,
   ) async {
     final store = (await tester.runAsync(() => _storeWithChannels(2)))!;
@@ -190,13 +191,39 @@ void main() {
     await tester.pumpWidget(_app(store, FormFactor.desktop));
     await tester.pump();
     await tester.pumpAndSettle();
-    expect(find.text('Demandé depuis le téléphone'), findsOneWidget);
-    expect(find.text('Breaking Bad · S01E02'), findsOneWidget);
+    expect(
+      find.text('Demandé depuis le téléphone : Breaking Bad · S01E02'),
+      findsOneWidget,
+    );
     await tester.tap(find.text('Lire'));
     await tester.pumpAndSettle();
     expect(store.playRequest(), isNull);
     // Not in this playlist: said so.
     expect(find.textContaining('n’est pas dans « Test »'), findsOneWidget);
+  });
+
+  testWidgets('« Suivie » shows the recent channels, unless hidden', (
+    tester,
+  ) async {
+    final store = (await tester.runAsync(() => _storeWithChannels(3)))!;
+    addTearDown(store.close);
+    final id = store.sources().single.id;
+    final channel = store.items(id, ContentKind.live).first;
+    store.recordChannel(id, channel.externalId);
+    await tester.pumpWidget(_app(store, FormFactor.desktop));
+    await tester.pump();
+    expect(find.text('Chaînes récentes'), findsOneWidget);
+    expect(find.text('Dernière chaîne'), findsOneWidget);
+    expect(find.text('Ma liste'), findsOneWidget);
+
+    saveHomeRows(store, [(HomeRow.recentChannels, false)]);
+    expect(homeRows(store).first, (HomeRow.recentChannels, false));
+    expect(homeRows(store).length, HomeRow.values.length);
+    await tester.tap(find.text('Direct').first);
+    await tester.pump();
+    await tester.tap(find.text('Suivie').first);
+    await tester.pump();
+    expect(find.text('Chaînes récentes'), findsNothing);
   });
 
   testWidgets('a source of another device can be added here', (tester) async {
