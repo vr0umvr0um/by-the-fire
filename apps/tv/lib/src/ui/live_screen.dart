@@ -73,7 +73,7 @@ class LiveScreen extends ConsumerWidget {
 
 /// Channels of one category, all of them, or the favorites, loaded page by
 /// page: a list of tens of thousands of channels opens instantly.
-class ChannelList extends ConsumerWidget {
+class ChannelList extends ConsumerStatefulWidget {
   const ChannelList({
     super.key,
     required this.sourceId,
@@ -83,13 +83,41 @@ class ChannelList extends ConsumerWidget {
   final int sourceId;
   final String categoryKey;
 
+  @override
+  ConsumerState<ChannelList> createState() => _ChannelListState();
+}
+
+class _ChannelListState extends ConsumerState<ChannelList> {
   static const _rowHeight = 68.0;
 
+  String _query = '';
+
+  int get sourceId => widget.sourceId;
+  String get categoryKey => widget.categoryKey;
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  void didUpdateWidget(ChannelList old) {
+    super.didUpdateWidget(old);
+    if (old.categoryKey != widget.categoryKey) _query = '';
+  }
+
+  /// The channels whose name holds every word typed, accents aside.
+  static LivePlaylist _matching(LivePlaylist all, String query) {
+    final words = foldDiacritics(query.toLowerCase()).split(' ')
+      ..removeWhere((w) => w.isEmpty);
+    return LivePlaylist.of([
+      for (var i = 0; i < all.length; i++)
+        if (all[i] case final item?
+            when words.every(foldDiacritics(item.title.toLowerCase()).contains))
+          item,
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     ref.watch(catalogRevisionProvider);
     final store = ref.watch(catalogStoreProvider);
-    final LivePlaylist playlist;
+    LivePlaylist playlist;
     final group = groupIdOf(categoryKey);
     if (categoryKey == favoritesKey) {
       ref.watch(userDataRevisionProvider);
@@ -109,6 +137,7 @@ class ChannelList extends ConsumerWidget {
         categoryKey == allKey ? null : categoryKey,
       );
     }
+    if (_query.trim().isNotEmpty) playlist = _matching(playlist, _query);
     final movable =
         categoryKey != favoritesKey &&
         categoryKey != allKey &&
@@ -117,26 +146,39 @@ class ChannelList extends ConsumerWidget {
     return HeaderAbove(
       header: Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-        child: Align(
-          alignment: Alignment.centerRight,
-          child: SegmentedButton<bool>(
-            showSelectedIcon: false,
-            segments: const [
-              ButtonSegment(
-                value: false,
-                icon: Icon(Icons.list),
-                label: Text('Liste'),
+        child: Row(
+          children: [
+            Expanded(
+              child: TextField(
+                key: ValueKey(categoryKey),
+                decoration: const InputDecoration(
+                  isDense: true,
+                  prefixIcon: Icon(Icons.search),
+                  hintText: 'Chercher une chaîne',
+                ),
+                onChanged: (v) => setState(() => _query = v),
               ),
-              ButtonSegment(
-                value: true,
-                icon: Icon(Icons.calendar_view_week),
-                label: Text('Guide'),
-              ),
-            ],
-            selected: {guide},
-            onSelectionChanged: (v) =>
-                ref.read(liveGuideModeProvider.notifier).set(v.first),
-          ),
+            ),
+            const SizedBox(width: 12),
+            SegmentedButton<bool>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(
+                  value: false,
+                  icon: Icon(Icons.list),
+                  label: Text('Liste'),
+                ),
+                ButtonSegment(
+                  value: true,
+                  icon: Icon(Icons.calendar_view_week),
+                  label: Text('Guide'),
+                ),
+              ],
+              selected: {guide},
+              onSelectionChanged: (v) =>
+                  ref.read(liveGuideModeProvider.notifier).set(v.first),
+            ),
+          ],
         ),
       ),
       body: guide
@@ -150,13 +192,12 @@ class ChannelList extends ConsumerWidget {
                 movable: movable,
               ),
             )
-          : _list(context, ref, playlist, group, movable),
+          : _list(context, playlist, group, movable),
     );
   }
 
   Widget _list(
     BuildContext context,
-    WidgetRef ref,
     LivePlaylist playlist,
     int? group,
     bool movable,

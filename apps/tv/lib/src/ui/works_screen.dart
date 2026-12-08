@@ -123,13 +123,36 @@ class _WorkList extends ConsumerWidget {
     final ids = ref.watch(
       workIdsProvider((sourceId, kind, category.categoryId)),
     );
-    return switch (ids) {
-      AsyncData(:final value) => _PagedGrid(store, value),
-      AsyncError(:final error) => Center(child: Text('Erreur : $error')),
-      _ => SkeletonPosterGrid(
-        width: ref.watch(formFactorProvider).isMobile ? 120.0 : 170.0,
+    final order = ref.watch(workOrderProvider);
+    final setOrder = ref.read(workOrderProvider.notifier);
+    return HeaderAbove(
+      header: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+        child: Wrap(
+          spacing: 8,
+          children: [
+            FocusTile(
+              onTap: setOrder.nextSort,
+              child: Text('Tri : ${order.sort.label}'),
+            ),
+            FocusTile(
+              onTap: setOrder.nextRating,
+              child: Text(switch (order.minRating) {
+                null => 'Toutes les notes',
+                final r => 'Note TMDB ${r.round()} et plus',
+              }),
+            ),
+          ],
+        ),
       ),
-    };
+      body: switch (ids) {
+        AsyncData(:final value) => _PagedGrid(store, value),
+        AsyncError(:final error) => Center(child: Text('Erreur : $error')),
+        _ => SkeletonPosterGrid(
+          width: ref.watch(formFactorProvider).isMobile ? 120.0 : 170.0,
+        ),
+      },
+    );
   }
 }
 
@@ -203,8 +226,15 @@ class PosterGrid extends ConsumerWidget {
       itemBuilder: (context, i) {
         final item = itemAt(i);
         if (item == null) return const SizedBox.shrink();
+        final tmdb = item.tmdb?.id;
         return PosterTile(
           item: item,
+          rating: tmdb == null
+              ? null
+              : store.rating(
+                  item.kind == ContentKind.movie ? TmdbKind.movie : TmdbKind.tv,
+                  tmdb,
+                ),
           progress: progressAt?.call(i),
           watched: switch (movieTarget(item)) {
             final t? => store.watchState(t) ?? false,
@@ -261,6 +291,7 @@ class PosterTile extends StatelessWidget {
     required this.item,
     required this.onTap,
     this.progress,
+    this.rating,
     this.watched = false,
     this.autofocus = false,
     this.onLongPress,
@@ -270,6 +301,9 @@ class PosterTile extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
   final double? progress;
+
+  /// The user's rating in the tracker, out of 10.
+  final int? rating;
 
   /// A movie of the journal: a check in the corner.
   final bool watched;
@@ -309,6 +343,29 @@ class PosterTile extends StatelessWidget {
                               size: 16,
                               color: BtfColors.rose,
                             ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (rating != null)
+                    Align(
+                      alignment: Alignment.topLeft,
+                      child: Container(
+                        margin: const EdgeInsets.all(4),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 5,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: BtfColors.night,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          '★ $rating',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: BtfColors.rose,
                           ),
                         ),
                       ),

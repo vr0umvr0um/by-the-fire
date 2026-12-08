@@ -256,6 +256,31 @@ String kindLabel(ContentKind kind) => switch (kind) {
   ContentKind.episode => 'Épisodes',
 };
 
+/// How the lists of films and series are ordered and filtered, for the
+/// time the app is open.
+final workOrderProvider =
+    NotifierProvider<WorkOrder, ({WorkSort sort, double? minRating})>(
+      WorkOrder.new,
+    );
+
+class WorkOrder extends Notifier<({WorkSort sort, double? minRating})> {
+  static const ratings = [null, 6.0, 7.0, 8.0];
+
+  @override
+  ({WorkSort sort, double? minRating}) build() =>
+      (sort: WorkSort.menu, minRating: null);
+
+  void nextSort() => state = (
+    sort: WorkSort.values[(state.sort.index + 1) % WorkSort.values.length],
+    minRating: state.minRating,
+  );
+
+  void nextRating() => state = (
+    sort: state.sort,
+    minRating: ratings[(ratings.indexOf(state.minRating) + 1) % ratings.length],
+  );
+}
+
 /// Works of a list (one id per work), computed off the UI isolate: on a
 /// huge playlist this groups more than a hundred thousand entries.
 final workIdsProvider = FutureProvider.autoDispose
@@ -272,16 +297,31 @@ final workIdsProvider = FutureProvider.autoDispose
         ..onResume(() => release?.cancel())
         ..onDispose(() => release?.cancel());
       final (sourceId, kind, categoryId) = key;
+      final (:sort, :minRating) = ref.watch(workOrderProvider);
       final path = ref.watch(dbPathProvider);
       if (path == null) {
         return ref
             .read(catalogStoreProvider)
-            .workIds(sourceId, kind, categoryId: categoryId);
+            .workIds(
+              sourceId,
+              kind,
+              categoryId: categoryId,
+              sort: sort,
+              minRating: minRating,
+            );
       }
       // The isolate opens its own store: it needs the languages too, to put
       // the user's categories first.
       final languages = ref.watch(preferredLanguagesProvider);
-      return _workIdsInIsolate(path, sourceId, kind, categoryId, languages);
+      return _workIdsInIsolate(
+        path,
+        sourceId,
+        kind,
+        categoryId,
+        languages,
+        sort,
+        minRating,
+      );
     });
 
 /// « Nouveautés »: the works the provider added last, off the UI isolate.
@@ -311,10 +351,18 @@ Future<List<int>> _workIdsInIsolate(
   ContentKind kind,
   String? categoryId,
   List<String> languages,
+  WorkSort sort,
+  double? minRating,
 ) => Isolate.run(() {
   final store = CatalogStore.open(path)..preferredLanguages = languages;
   try {
-    return store.workIds(sourceId, kind, categoryId: categoryId);
+    return store.workIds(
+      sourceId,
+      kind,
+      categoryId: categoryId,
+      sort: sort,
+      minRating: minRating,
+    );
   } finally {
     store.close();
   }

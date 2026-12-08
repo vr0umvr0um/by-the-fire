@@ -21,6 +21,7 @@ const keyboardHelp = <(String, List<(String, String)>)>[
       ('Touche rouge · S', 'Ajouter ou retirer des favoris'),
       ('Entrée · OK · I', 'Afficher les informations'),
       ('Menu · T', 'Pistes, mise en veille'),
+      ('Guide · L', 'Liste des chaînes'),
       ('Espace', 'Pause'),
     ],
   ),

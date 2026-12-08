@@ -173,6 +173,18 @@ void main() {
     );
   });
 
+  testWidgets('a channel is found by its name among all', (tester) async {
+    final store = (await tester.runAsync(() => _storeWithChannels(250)))!;
+    addTearDown(store.close);
+    await tester.pumpWidget(_app(store, FormFactor.desktop));
+    await tester.pump();
+    await _openLive(tester);
+    await tester.enterText(find.byType(TextField), 'chaine 249');
+    await tester.pumpAndSettle();
+    expect(find.text('Chaîne 249'), findsOneWidget);
+    expect(find.text('Chaîne 1'), findsNothing);
+  });
+
   testWidgets('« Lire sur la TV » from the phone is offered on « Suivie »', (
     tester,
   ) async {

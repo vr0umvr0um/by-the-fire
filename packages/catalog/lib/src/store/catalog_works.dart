@@ -48,25 +48,56 @@ class PlaybackProgress {
   static const finishedAt = 0.9;
 }
 
+/// The order of a list of works: the menu's, or the newest added, best
+/// rated or most recent first.
+enum WorkSort {
+  menu('Ordre du fournisseur'),
+  added('Ajout récent'),
+  rating('Note TMDB'),
+  year('Année');
+
+  const WorkSort(this.label);
+  final String label;
+}
+
 /// Movies and series shown as works: one tile per work whatever its
 /// languages, qualities and categories, with every version behind it.
 extension CatalogWorks on CatalogStore {
-  /// One item id per work (its first version), in the menu's order. On a huge
-  /// list this takes a fraction of a second: call it off the UI isolate.
-  List<int> workIds(int sourceId, ContentKind kind, {String? categoryId}) => [
+  /// One item id per work (its first version), in the menu's order or by
+  /// [sort]; with [minRating], only the works rated that much (TMDB, else
+  /// the provider). On a huge list this takes a fraction of a second: call
+  /// it off the UI isolate.
+  List<int> workIds(
+    int sourceId,
+    ContentKind kind, {
+    String? categoryId,
+    WorkSort sort = WorkSort.menu,
+    double? minRating,
+  }) => [
     for (final r in db.select(
       // Titles TMDB recognised as the same work (e.g. "Le Parrain" and
       // "The Godfather") make one tile.
       // Across categories, the works follow the menu's order of categories.
       '${categoryId == null ? categoryOrderWith(sourceId, kind) : ''}'
       'SELECT i.id, MIN(${categoryId == null ? 'COALESCE(cr.k, 999999999) * 10000000 + ' : ''}'
-      'i.position) AS p FROM items i '
+      // MIN() alone picks the row of i.id (SQLite's bare column): the
+      // sort keys are averages over the versions.
+      'i.position) AS p, AVG(i.added_at) AS a, '
+      'AVG(COALESCE(m.rating, i.rating)) AS r, '
+      'AVG(COALESCE(m.year, i.year)) AS y FROM items i '
       'LEFT JOIN tmdb_matches m ON m.group_key = i.group_key $editJoins'
       '${categoryId == null ? 'LEFT JOIN cr ON cr.id = i.category_external_id ' : ''}'
       'WHERE i.source_id = ? AND i.kind = ? AND $visibleItem'
       '${categoryId == null ? '' : ' AND i.category_external_id = ?'} '
-      'GROUP BY COALESCE(m.tmdb_id, i.group_key) ORDER BY p',
-      [sourceId, kind.name, ?categoryId],
+      'GROUP BY COALESCE(m.tmdb_id, i.group_key) '
+      '${minRating == null ? '' : 'HAVING r >= ? '}'
+      'ORDER BY ${switch (sort) {
+        WorkSort.menu => 'p',
+        WorkSort.added => 'a IS NULL, a DESC, p',
+        WorkSort.rating => 'r IS NULL, r DESC, p',
+        WorkSort.year => 'y IS NULL, y DESC, p',
+      }}',
+      [sourceId, kind.name, ?categoryId, ?minRating],
     ))
       r['id'] as int,
   ];

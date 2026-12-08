@@ -12,6 +12,7 @@ import '../platform/display_rate.dart';
 import '../platform/form_factor.dart';
 import '../platform/player_window.dart';
 import '../player/playback.dart';
+import 'focus_tile.dart';
 import 'fullscreen.dart';
 import 'player_extras.dart';
 import 'player_gestures.dart';
@@ -438,6 +439,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     } else if (key == LogicalKeyboardKey.contextMenu ||
         key == LogicalKeyboardKey.keyT) {
       _showTracks();
+    } else if (key == LogicalKeyboardKey.keyL ||
+        key == LogicalKeyboardKey.guide) {
+      _showChannels();
     } else if (key == LogicalKeyboardKey.keyR ||
         key == LogicalKeyboardKey.mediaLast) {
       _back();
@@ -466,6 +470,63 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
       return KeyEventResult.ignored;
     }
     return KeyEventResult.handled;
+  }
+
+  /// The channels in a panel on the right, over the picture: the current
+  /// one in sight, OK plays the chosen one.
+  Future<void> _showChannels() async {
+    _overlayTimer?.cancel();
+    final playlist = widget.playlist;
+    const extent = 52.0;
+    final chosen = await showGeneralDialog<int>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Fermer',
+      barrierColor: Colors.black26,
+      pageBuilder: (context, _, _) => Align(
+        alignment: Alignment.centerRight,
+        child: Material(
+          color: BtfColors.night.withValues(alpha: 0.94),
+          child: SizedBox(
+            width: 360,
+            height: double.infinity,
+            child: ListView.builder(
+              controller: ScrollController(
+                initialScrollOffset: ((_index - 4) * extent).clamp(
+                  0,
+                  double.infinity,
+                ),
+              ),
+              itemExtent: extent,
+              itemCount: playlist.length,
+              itemBuilder: (context, i) {
+                final item = playlist[i];
+                return FocusTile(
+                  autofocus: i == _index,
+                  selected: i == _index,
+                  onTap: () => Navigator.of(context).pop(i),
+                  child: Text(
+                    '${i + 1}   ${item?.title ?? ''}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: i == _index ? BtfColors.rose : null,
+                      fontWeight: i == _index ? FontWeight.w600 : null,
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (chosen != null && chosen != _index) {
+      _open(chosen);
+    } else {
+      _showOverlay();
+    }
   }
 
   Future<void> _screenshot() async {
@@ -583,6 +644,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                               onPrevious: () => _zap(-1),
                               onNext: () => _zap(1),
                               onTracks: _showTracks,
+                              onChannels: _showChannels,
                               favorite:
                                   _item != null &&
                                   ref
@@ -693,6 +755,7 @@ class _InfoOverlay extends StatelessWidget {
     required this.onPrevious,
     required this.onNext,
     required this.onTracks,
+    required this.onChannels,
     required this.favorite,
     required this.onFavorite,
     required this.onBack,
@@ -709,6 +772,7 @@ class _InfoOverlay extends StatelessWidget {
   final VoidCallback onPrevious;
   final VoidCallback onNext;
   final VoidCallback onTracks;
+  final VoidCallback onChannels;
   final bool favorite;
   final VoidCallback onFavorite;
 
@@ -795,6 +859,11 @@ class _InfoOverlay extends StatelessWidget {
         tooltip: 'Pistes audio et sous-titres',
         icon: const Icon(Icons.subtitles_outlined),
         onPressed: onTracks,
+      ),
+      IconButton(
+        tooltip: 'Liste des chaînes (L ou Guide)',
+        icon: const Icon(Icons.format_list_numbered),
+        onPressed: onChannels,
       ),
       if (onSmall != null)
         IconButton(
