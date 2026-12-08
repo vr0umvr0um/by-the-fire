@@ -99,18 +99,20 @@ extension Followed on CatalogStore {
     return [for (final (_, w) in ranked) w];
   }
 
-  /// The first version of each work of the source TMDB recognised, by
-  /// kind and TMDB id.
+  /// The first version in the source of each work of the list, by kind and
+  /// TMDB id. Read from the list: the source may have tens of thousands.
   Map<(TmdbKind, int), int> _availableWorks(int sourceId) => {
     for (final r in db.select(
-      'SELECT m.tmdb_id AS t, '
-      "CASE WHEN i.kind = 'movie' THEN 'movie' ELSE 'tv' END AS k, "
+      'SELECT l.tmdb_id AS t, l.kind AS k, '
       'i.id AS id, MIN(COALESCE(ie.position, i.position)) AS p '
-      'FROM items i JOIN tmdb_matches m ON m.group_key = i.group_key '
+      'FROM library l '
+      'CROSS JOIN tmdb_matches m ON m.tmdb_id = l.tmdb_id '
+      'CROSS JOIN items i ON i.group_key = m.group_key '
       '$editJoins '
       "WHERE i.source_id = ? AND i.kind IN ('movie', 'series', 'episode') "
-      'AND m.tmdb_id IS NOT NULL AND $visibleItem '
-      'GROUP BY m.tmdb_id, k',
+      "AND l.kind = CASE WHEN i.kind = 'movie' THEN 'movie' ELSE 'tv' END "
+      'AND $visibleItem '
+      'GROUP BY l.kind, l.tmdb_id',
       [sourceId],
     ))
       (TmdbKind.values.byName(r['k'] as String), r['t'] as int): r['id'] as int,
