@@ -155,6 +155,38 @@ void main() {
     expect(store.lastEpisodeWatches().keys, [1396]);
   });
 
+  test('episodes marked on their air day, each its own', () {
+    final show = TmdbShow.fromJson(_showJson());
+    store.markEpisodes(
+      show,
+      show.episodes.take(2),
+      device: 'Tel',
+      onRelease: true,
+    );
+    final days = {for (final e in store.watchHistory()) e.title: e.at};
+    expect(days['Breaking Bad · S01E01'], DateTime(2008, 1, 21, 12));
+    expect(days['Breaking Bad · S01E02'], DateTime(2008, 1, 22, 12));
+    final e1 = show.episodes.first;
+    store.markEpisodes(show, [e1], device: 'Tel', at: DateTime(2020));
+    expect(
+      store.watchedDays(WatchTarget.episode(show.id, e1.season, e1.number)),
+      [DateTime(2020), DateTime(2008, 1, 21, 12)],
+    );
+  });
+
+  test('marked again on an older day after being taken back: watched', () {
+    final show = TmdbShow.fromJson(_showJson());
+    final e1 = show.episodes.first;
+    final target = WatchTarget.episode(show.id, e1.season, e1.number);
+    store.markEpisodes(show, [e1], device: 'Tel');
+    store.markEpisodes(show, [e1], device: 'Tel', watched: false);
+    store.markEpisodes(show, [e1], device: 'Tel', onRelease: true);
+    expect(store.watchState(target), isTrue);
+    store.markEpisodes(show, [e1], device: 'Tel', watched: false);
+    store.markEpisodes(show, [e1], device: 'Tel', at: DateTime(2010));
+    expect(store.watchState(target), isTrue);
+  });
+
   test('an ended series, all watched, is finished', () {
     final show = TmdbShow.fromJson(_showJson(status: 'Ended'));
     expect(show.ended, isTrue);

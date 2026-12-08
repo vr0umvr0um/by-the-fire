@@ -263,13 +263,15 @@ class Tracker {
     _changed();
   }
 
-  /// Marks episodes of [show] watched (or not), now or [at] another day.
-  /// A series not in the library yet is then followed.
+  /// Marks episodes of [show] watched (or not), now, [at] another day, or
+  /// with [onRelease] on their air day. A series not in the library yet is
+  /// then followed.
   void markEpisodes(
     TmdbShow show,
     Iterable<ShowEpisode> episodes, {
     bool watched = true,
     DateTime? at,
+    bool onRelease = false,
   }) {
     if (episodes.isEmpty) return;
     _store.markEpisodes(
@@ -278,6 +280,7 @@ class Tracker {
       device: _device,
       watched: watched,
       at: at,
+      onRelease: onRelease,
     );
     final entry = _store.libraryEntry(TmdbKind.tv, show.id);
     if (watched && (entry == null || entry.status == LibraryStatus.watchlist)) {
@@ -300,12 +303,13 @@ class Tracker {
 
   /// Marks a movie watched (once more) or takes the last time back. A
   /// movie watched leaves « À voir » (its entry and note stay).
-  void markMovie(int id, String title, {bool watched = true}) {
+  void markMovie(int id, String title, {bool watched = true, DateTime? at}) {
     _store.logWatch(
       WatchTarget.movie(id),
       device: _device,
       watched: watched,
       title: title,
+      at: at,
     );
     _changed();
   }

@@ -135,6 +135,12 @@ void main() {
     if (settle) await tester.pumpAndSettle();
   }
 
+  /// « Vu quand ? »: today.
+  Future<void> today(WidgetTester tester) async {
+    await tester.tap(find.text('Aujourd’hui'));
+    await tester.pumpAndSettle();
+  }
+
   void follow() {
     store.cacheShow(_show(), language: 'fr');
     store.putInLibrary(
@@ -166,6 +172,8 @@ void main() {
 
     await tester.tap(find.byTooltip('Marquer S01E01 vu'));
     await tester.pumpAndSettle();
+    expect(find.text('Vu quand ?'), findsOneWidget);
+    await today(tester);
     expect(find.text('S01E02 · Titre 2'), findsOneWidget);
     expect(find.textContaining('Cette semaine : 1 épisode'), findsOneWidget);
     expect(store.watchedEpisodes(1396), {
@@ -184,6 +192,7 @@ void main() {
     await start(tester);
     await tester.drag(find.text('Breaking Bad'), const Offset(500, 0));
     await tester.pumpAndSettle();
+    await today(tester);
     expect(store.watchedEpisodes(1396), {
       const WatchTarget.episode(1396, 1, 1),
     });
@@ -200,6 +209,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Toute la saison 1 vue'));
     await tester.pumpAndSettle();
+    await today(tester);
     expect(store.watchedEpisodes(1396).length, 3);
 
     await tester.drag(find.text('Breaking Bad').first, const Offset(-500, 0));
@@ -390,7 +400,13 @@ void main() {
     );
     await tester.tap(find.text('Toute la saison vue'));
     await tester.pumpAndSettle();
+    // On their air days, each its own.
+    await tester.tap(find.text('À leur date de diffusion'));
+    await tester.pumpAndSettle();
     expect(store.watchedEpisodes(1396).length, 3);
+    expect(store.watchHistory().map((e) => e.at).toSet(), {
+      for (final d in [21, 22, 23]) DateTime(2008, 1, d, 12),
+    });
     expect(find.text('3/3 vus'), findsOneWidget);
 
     // Unticked again.
@@ -422,6 +438,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await today(tester);
     expect(store.watchedEpisodes(1396).length, 4);
     expect(find.text('4 épisodes marqués vus'), findsOneWidget);
     // The episode to come cannot be ticked.

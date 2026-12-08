@@ -135,13 +135,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       TmdbKind.tv,
       (e) => e.status == LibraryStatus.following && !finished(e) && upToDate(e),
     );
-    final done = pick(
-      TmdbKind.tv,
-      (e) => e.status != LibraryStatus.watchlist && finished(e),
-    );
+    final done = pick(TmdbKind.tv, finished);
     final toWatch = pick(
       TmdbKind.tv,
-      (e) => e.status == LibraryStatus.watchlist,
+      (e) => e.status == LibraryStatus.watchlist && !finished(e),
     );
     final stopped = pick(
       TmdbKind.tv,

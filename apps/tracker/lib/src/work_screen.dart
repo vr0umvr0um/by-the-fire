@@ -37,9 +37,14 @@ class WorkScreen extends ConsumerWidget {
     final store = ref.watch(catalogStoreProvider);
     final entry = store.libraryEntry(kind, id);
     final favorite = store.isTrackerFavorite(kind, id);
+    // TMDB's title, in the app's language, once read: the one passed may
+    // come from an import in another language.
+    final tmdbTitle = kind == TmdbKind.tv
+        ? ref.watch(showProvider(id)).value?.title
+        : ref.watch(movieProvider(id)).value?.title;
     return Scaffold(
       appBar: AppBar(
-        title: Text(title),
+        title: Text(tmdbTitle ?? title),
         actions: [
           IconButton(
             tooltip: favorite ? 'Retirer des favoris' : 'Ajouter aux favoris',
@@ -260,14 +265,110 @@ Future<void> rateWork(
   int id,
 ) async {
   final rating = ref.read(catalogStoreProvider).rating(kind, id);
+  final messenger = ScaffoldMessenger.of(context);
   final chosen = await showDialog<int>(
     context: context,
     builder: (context) => _RatingDialog(rating),
   );
+  if (chosen == null) return;
   // 0: « Retirer la note ».
-  if (chosen != null) {
-    ref.read(trackerProvider).rate(kind, id, chosen == 0 ? null : chosen);
+  final tracker = ref.read(trackerProvider)
+    ..rate(kind, id, chosen == 0 ? null : chosen);
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        content: Text(chosen == 0 ? 'Note retirée' : 'Noté $chosen/10'),
+        action: SnackBarAction(
+          label: 'Annuler',
+          onPressed: () => tracker.rate(kind, id, rating),
+        ),
+      ),
+    );
+}
+
+/// The day something was watched: on its release day, or [at] (null: now).
+typedef WatchDay = ({bool onRelease, DateTime? at});
+
+/// « Vu quand ? », asked each time something is marked watched: today, the
+/// day it came out ([released], the earliest one for several episodes), or
+/// another day. Not asked for what came out today or has no date. Null when
+/// cancelled.
+Future<WatchDay?> askWatchDay(
+  BuildContext context, {
+  DateTime? released,
+  bool episodes = false,
+  bool several = false,
+}) async {
+  final now = DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
+  if (released == null || !released.isBefore(today)) {
+    return (onRelease: false, at: null);
   }
+  final releaseLabel = several
+      ? 'À leur date de diffusion'
+      : episodes
+      ? 'À sa date de diffusion (${formatDay(released)})'
+      : 'À sa date de sortie (${formatDay(released)})';
+  final choice = await showDialog<int>(
+    context: context,
+    builder: (context) => SimpleDialog(
+      title: const Text('Vu quand ?'),
+      children: [
+        for (final (i, label) in [
+          (0, 'Aujourd’hui'),
+          (1, releaseLabel),
+          (2, 'Un autre jour…'),
+        ])
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, i),
+            child: Text(label),
+          ),
+      ],
+    ),
+  );
+  switch (choice) {
+    case 0:
+      return (onRelease: false, at: null);
+    case 1:
+      return (onRelease: true, at: null);
+    case 2 when context.mounted:
+      final day = await showDatePicker(
+        context: context,
+        helpText: 'Vu le',
+        initialDate: today,
+        firstDate: released,
+        lastDate: now,
+      );
+      // Noon: the day stays the same whatever the time zone.
+      return day == null
+          ? null
+          : (onRelease: false, at: DateTime(day.year, day.month, day.day, 12));
+    default:
+      return null;
+  }
+}
+
+/// Marks [episodes] watched on the day asked; false when cancelled.
+Future<bool> markEpisodesAsked(
+  BuildContext context,
+  WidgetRef ref,
+  TmdbShow show,
+  List<ShowEpisode> episodes,
+) async {
+  if (episodes.isEmpty) return false;
+  final dates = [for (final e in episodes) ?e.airDate]..sort();
+  final day = await askWatchDay(
+    context,
+    released: dates.firstOrNull,
+    episodes: true,
+    several: episodes.length > 1,
+  );
+  if (day == null) return false;
+  ref
+      .read(trackerProvider)
+      .markEpisodes(show, episodes, at: day.at, onRelease: day.onRelease);
+  return true;
 }
 
 class _RatingDialog extends StatelessWidget {
@@ -513,8 +614,7 @@ class _NextEpisode extends ConsumerWidget {
         IconButton(
           tooltip: 'Marquer ${episode.code} vu',
           icon: const Icon(Icons.check_circle_outline),
-          onPressed: () =>
-              ref.read(trackerProvider).markEpisodes(show, [episode]),
+          onPressed: () => markEpisodesAsked(context, ref, show, [episode]),
         ),
       ],
     ),
@@ -604,10 +704,9 @@ class _SeasonBrowserState extends ConsumerState<_SeasonBrowser> {
                           season.episodes.where(seen),
                           watched: false,
                         )
-                      : tracker.markEpisodes(
-                          show,
-                          aired.where((e) => !seen(e)),
-                        ),
+                      : markEpisodesAsked(context, ref, show, [
+                          ...aired.where((e) => !seen(e)),
+                        ]),
                 ),
             ],
           ),
@@ -663,6 +762,14 @@ class _EpisodeCardState extends ConsumerState<_EpisodeCard> {
       else
         'Le ${formatDay(e.airDate!)}',
       if (e.runtime != null && e.runtime! > 0) '${e.runtime} min',
+      if (widget.seen)
+        if (ref
+                .read(catalogStoreProvider)
+                .lastWatched(
+                  WatchTarget.episode(widget.show.id, e.season, e.number),
+                )
+            case final last?)
+          'vu le ${formatDay(last)}',
     ].join(' · ');
     return Card(
       margin: const EdgeInsets.fromLTRB(16, 4, 16, 4),
@@ -722,9 +829,13 @@ class _EpisodeCardState extends ConsumerState<_EpisodeCard> {
                   Checkbox(
                     value: widget.seen,
                     onChanged: aired || widget.seen
-                        ? (v) => tracker.markEpisodes(widget.show, [
-                            e,
-                          ], watched: v ?? false)
+                        ? (v) => v ?? false
+                              ? markEpisodesAsked(context, ref, widget.show, [
+                                  e,
+                                ])
+                              : tracker.markEpisodes(widget.show, [
+                                  e,
+                                ], watched: false)
                         : null,
                   ),
                   if (!widget.special && aired)
@@ -742,7 +853,7 @@ class _EpisodeCardState extends ConsumerState<_EpisodeCard> {
     );
   }
 
-  void _upToHere() {
+  Future<void> _upToHere() async {
     final show = widget.show;
     final now = widget.now;
     final store = ref.read(catalogStoreProvider);
@@ -751,7 +862,11 @@ class _EpisodeCardState extends ConsumerState<_EpisodeCard> {
         .unwatchedUpTo(show, widget.episode)
         .where((x) => x.airedBy(now))
         .toList();
-    tracker.markEpisodes(show, episodes);
+    if (episodes.isNotEmpty &&
+        !await markEpisodesAsked(context, ref, show, episodes)) {
+      return;
+    }
+    if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -822,8 +937,7 @@ class _Movie extends ConsumerWidget {
     final tracker = ref.read(trackerProvider);
     const target = WatchTarget.movie;
     final watched = store.watchState(target(id)) ?? false;
-    final times = store.watchCount(target(id));
-    final last = store.lastWatched(target(id));
+    final days = store.watchedDays(target(id));
     final title = movie?.title ?? entry?.title ?? '';
     return ListView(
       padding: const EdgeInsets.only(bottom: 32),
@@ -836,9 +950,7 @@ class _Movie extends ConsumerWidget {
           year: movie?.year ?? entry?.year,
           poster: movie?.poster ?? entry?.poster,
           overview: movie?.overview,
-          extra: watched && last != null
-              ? 'Vu le ${formatDay(last)}${times > 1 ? ' · $times fois' : ''}'
-              : null,
+          extra: watched && days.isNotEmpty ? _seenOn(days) : null,
         ),
         PlaylistBar(kind: TmdbKind.movie, id: id),
         Padding(
@@ -872,7 +984,18 @@ class _Movie extends ConsumerWidget {
               FilledButton.tonalIcon(
                 icon: const Icon(Icons.check),
                 label: Text(watched ? 'Vu encore une fois' : 'Marquer vu'),
-                onPressed: () => tracker.markMovie(id, title),
+                onPressed: () async {
+                  final r = movie?.released;
+                  final day = await askWatchDay(context, released: r);
+                  if (day == null) return;
+                  tracker.markMovie(
+                    id,
+                    title,
+                    at: day.onRelease && r != null
+                        ? DateTime(r.year, r.month, r.day, 12)
+                        : day.at,
+                  );
+                },
               ),
               if (watched)
                 TextButton(
@@ -901,6 +1024,12 @@ class _Movie extends ConsumerWidget {
     );
   }
 }
+
+/// « Vu le 8 décembre, le 12 mars 2024 », the three latest; « · 5 fois »
+/// beyond.
+String _seenOn(List<DateTime> days) =>
+    'Vu ${days.take(3).map((d) => 'le ${formatDay(d)}').join(', ')}'
+    '${days.length > 3 ? ' · ${days.length} fois' : ''}';
 
 /// « 2 h 28 » or « 95 min ».
 String _runtime(int minutes) => minutes < 60
