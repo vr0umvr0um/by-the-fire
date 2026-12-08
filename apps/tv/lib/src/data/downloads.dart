@@ -1,0 +1,306 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:btf_catalog/btf_catalog.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path_provider/path_provider.dart';
+
+import '../ui/vod_player_screen.dart' show VodEntry;
+import 'providers.dart';
+
+/// Where the files go: the app's own folder on Android (no permission,
+/// removed with the app), « Téléchargements\By The Fire » on Windows.
+final downloadsDirProvider = FutureProvider<Directory>((ref) async {
+  final base = Platform.isAndroid
+      ? await getExternalStorageDirectory()
+      : Platform.isWindows
+      ? await getDownloadsDirectory()
+      : null;
+  final dir = Directory(
+    '${(base ?? await getApplicationDocumentsDirectory()).path}'
+    '${Platform.pathSeparator}By The Fire',
+  );
+  await dir.create(recursive: true);
+  return dir;
+});
+
+/// The address of an entry, built when needed: the Xtream one carries the
+/// credentials, so it is never written down.
+final downloadUrlProvider = Provider<Future<Uri?> Function(VodEntry)>(
+  (ref) => (e) async {
+    if (e.url != null) return Uri.tryParse(e.url!);
+    final credentials = await ref.read(
+      xtreamCredentialsProvider(e.sourceId).future,
+    );
+    return credentials?.streamUrl(e.kind, e.externalId, container: e.container);
+  },
+);
+
+enum DownloadStatus { queued, running, done, failed }
+
+class Download {
+  const Download(
+    this.entry, {
+    required this.status,
+    this.received = 0,
+    this.total,
+    this.file,
+  });
+
+  final VodEntry entry;
+  final DownloadStatus status;
+  final int received;
+
+  /// Bytes in all, when the server says.
+  final int? total;
+
+  /// The video, once done.
+  final File? file;
+
+  double? get fraction =>
+      total == null || total == 0 ? null : (received / total!).clamp(0, 1);
+
+  Download copyWith({
+    DownloadStatus? status,
+    int? received,
+    int? total,
+    File? file,
+  }) => Download(
+    entry,
+    status: status ?? this.status,
+    received: received ?? this.received,
+    total: total ?? this.total,
+    file: file ?? this.file,
+  );
+}
+
+/// The name of the files of [e]: `3-episode-12345`.
+String downloadKey(VodEntry e) =>
+    '${e.sourceId}-${e.kind.name}-'
+    '${e.externalId.replaceAll(RegExp(r'[^A-Za-z0-9_.-]'), '_')}';
+
+Map<String, Object?> _describe(VodEntry e) => {
+  'source': e.sourceId,
+  'kind': e.kind.name,
+  'id': e.externalId,
+  'group': e.groupKey,
+  'title': e.title,
+  'subtitle': e.subtitle,
+  'container': e.container,
+  'parent': e.parentId,
+  'watch': e.watch?.key,
+};
+
+VodEntry? _entryOf(Map<String, Object?> j) {
+  final kind = ContentKind.values.asNameMap()[j['kind']];
+  if (kind == null || j['source'] is! int || j['id'] is! String) return null;
+  return VodEntry(
+    sourceId: j['source']! as int,
+    kind: kind,
+    externalId: j['id']! as String,
+    groupKey: j['group'] as String? ?? '',
+    title: j['title'] as String? ?? '',
+    subtitle: j['subtitle'] as String?,
+    container: j['container'] as String?,
+    parentId: j['parent'] as String?,
+    watch: switch (j['watch']) {
+      final String key => WatchTarget.parse(key),
+      _ => null,
+    },
+  );
+}
+
+/// Movies and episodes kept on this device, one after the other, while
+/// the app is open. A download stopped midway goes on from where it was.
+final downloadsProvider = NotifierProvider<Downloads, Map<String, Download>>(
+  Downloads.new,
+);
+
+class Downloads extends Notifier<Map<String, Download>> {
+  HttpClient? _client;
+  bool _running = false;
+  bool _cancelled = false;
+
+  @override
+  Map<String, Download> build() {
+    ref.onDispose(() => _client?.close(force: true));
+    unawaited(_read());
+    return {};
+  }
+
+  Future<Directory> get _dir => ref.read(downloadsDirProvider.future);
+
+  String _path(Directory dir, String key, [String ext = '']) =>
+      '${dir.path}${Platform.pathSeparator}$key$ext';
+
+  /// The files already there, from an earlier launch.
+  Future<void> _read() async {
+    final Directory dir;
+    try {
+      dir = await _dir;
+    } on Object {
+      return; // No folder to read (a platform without one, the tests).
+    }
+    final found = <String, Download>{};
+    await for (final f in dir.list()) {
+      if (f is! File || !f.path.endsWith('.json')) continue;
+      try {
+        final e = _entryOf(
+          jsonDecode(await f.readAsString()) as Map<String, Object?>,
+        );
+        if (e == null) continue;
+        final key = downloadKey(e);
+        final video = File(_path(dir, key, '.video'));
+        if (await video.exists()) {
+          final size = await video.length();
+          found[key] = Download(
+            e,
+            status: DownloadStatus.done,
+            received: size,
+            total: size,
+            file: video,
+          );
+        } else {
+          // Stopped midway: waits for « Reprendre ».
+          final part = File(_path(dir, key, '.part'));
+          found[key] = Download(
+            e,
+            status: DownloadStatus.failed,
+            received: await part.exists() ? await part.length() : 0,
+          );
+        }
+      } on Object {
+        continue;
+      }
+    }
+    state = {...found, ...state};
+  }
+
+  /// The file of [e], when it was downloaded.
+  File? fileOf(VodEntry e) => state[downloadKey(e)]?.file;
+
+  /// Adds [entries] to the queue (those already there are left as they are).
+  Future<void> add(Iterable<VodEntry> entries) async {
+    final dir = await _dir;
+    final next = {...state};
+    for (final e in entries) {
+      final key = downloadKey(e);
+      final d = next[key];
+      if (d != null && d.status != DownloadStatus.failed) continue;
+      await File(_path(dir, key, '.json'))
+          .writeAsString(jsonEncode(_describe(e)));
+      next[key] = Download(
+        e,
+        status: DownloadStatus.queued,
+        received: d?.received ?? 0,
+      );
+    }
+    state = next;
+    unawaited(_run());
+  }
+
+  /// Stops it if running, and removes its files.
+  Future<void> remove(VodEntry e) async {
+    final key = downloadKey(e);
+    if (state[key]?.status == DownloadStatus.running) {
+      _cancelled = true;
+      _client?.close(force: true);
+      _client = null;
+    }
+    state = {...state}..remove(key);
+    final dir = await _dir;
+    for (final ext in ['.video', '.part', '.json']) {
+      final f = File(_path(dir, key, ext));
+      try {
+        if (await f.exists()) await f.delete();
+      } on FileSystemException {
+        // Still held by the player: gone at the next removal.
+      }
+    }
+  }
+
+  Future<void> _run() async {
+    if (_running) return;
+    _running = true;
+    try {
+      while (true) {
+        final next = state.entries
+            .where((d) => d.value.status == DownloadStatus.queued)
+            .firstOrNull;
+        if (next == null) break;
+        await _download(next.key, next.value.entry);
+      }
+    } finally {
+      _running = false;
+    }
+  }
+
+  void _set(String key, Download Function(Download) change) {
+    final d = state[key];
+    if (d != null) state = {...state, key: change(d)};
+  }
+
+  Future<void> _download(String key, VodEntry e) async {
+    _set(key, (d) => d.copyWith(status: DownloadStatus.running));
+    final dir = await _dir;
+    final part = File(_path(dir, key, '.part'));
+    _cancelled = false;
+    try {
+      final url = await ref.read(downloadUrlProvider)(e);
+      if (url == null) throw const FileSystemException('no address');
+      final client = _client ??= HttpClient();
+      final request = await client.getUrl(url);
+      final had = await part.exists() ? await part.length() : 0;
+      if (had > 0) request.headers.set(HttpHeaders.rangeHeader, 'bytes=$had-');
+      final response = await request.close();
+      final resumed = response.statusCode == HttpStatus.partialContent;
+      if (response.statusCode != HttpStatus.ok && !resumed) {
+        throw HttpException('HTTP ${response.statusCode}');
+      }
+      var received = resumed ? had : 0;
+      final length = response.contentLength;
+      final total = length < 0 ? null : received + length;
+      final sink = part.openWrite(
+        mode: resumed ? FileMode.append : FileMode.write,
+      );
+      var shown = DateTime.now();
+      try {
+        await for (final chunk in response) {
+          sink.add(chunk);
+          received += chunk.length;
+          // A few updates a second, not one per chunk.
+          final now = DateTime.now();
+          if (now.difference(shown) > const Duration(milliseconds: 300)) {
+            shown = now;
+            _set(key, (d) => d.copyWith(received: received, total: total));
+          }
+        }
+      } finally {
+        await sink.close();
+      }
+      if (total != null && received < total) {
+        throw const HttpException('incomplete');
+      }
+      final video = await part.rename(_path(dir, key, '.video'));
+      _set(
+        key,
+        (d) => d.copyWith(
+          status: DownloadStatus.done,
+          received: received,
+          total: received,
+          file: video,
+        ),
+      );
+    } on Object {
+      if (_cancelled) return;
+      _set(
+        key,
+        (d) => d.copyWith(
+          status: DownloadStatus.failed,
+          received: part.existsSync() ? part.lengthSync() : 0,
+        ),
+      );
+    }
+  }
+}

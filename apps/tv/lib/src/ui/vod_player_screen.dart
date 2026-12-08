@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../data/downloads.dart';
 import '../data/providers.dart';
 import '../data/watch.dart';
 import '../platform/display_rate.dart';
@@ -303,12 +304,11 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
     await _player.open(url.toString(), start: start);
   }
 
+  /// The downloaded file when there is one: played without network.
   Future<Uri?> _urlOf(VodEntry e) async {
-    if (e.url != null) return Uri.tryParse(e.url!);
-    final credentials = await ref.read(
-      xtreamCredentialsProvider(e.sourceId).future,
-    );
-    return credentials?.streamUrl(e.kind, e.externalId, container: e.container);
+    final file = ref.read(downloadsProvider.notifier).fileOf(e);
+    if (file != null) return Uri.file(file.path);
+    return ref.read(downloadUrlProvider)(e);
   }
 
   /// Saves where the playback is. Never waits for the database: if an

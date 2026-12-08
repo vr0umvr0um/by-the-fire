@@ -7,6 +7,8 @@ import 'package:url_launcher/url_launcher.dart';
 import '../data/providers.dart';
 import '../data/watch.dart';
 import '../platform/android_apps.dart';
+import '../data/downloads.dart';
+import 'downloads_screen.dart';
 import 'edit_actions.dart';
 import 'focus_tile.dart';
 import 'live_screen.dart';
@@ -496,32 +498,30 @@ class _MovieVersions extends ConsumerWidget {
       target,
       saved.values.where((p) => p.finished).firstOrNull,
     );
+    final downloads = !ref.watch(formFactorProvider).isTv;
+    VodEntry entryOf(CatalogItem v) => VodEntry(
+      sourceId: v.sourceId,
+      kind: ContentKind.movie,
+      externalId: v.externalId,
+      groupKey: v.groupKey,
+      // The title of the page, not the provider's.
+      title: v.renamed ? v.title : v.tmdb?.title ?? v.title,
+      subtitle: _versionLabel(v),
+      container: v.container,
+      url: v.url,
+      watch: movieTarget(v),
+    );
     Widget tile(int i, CatalogItem v) => _VersionTile(
       item: v,
       category: categories[v.categoryExternalId],
       progress: saved[v.externalId],
       watched: watched,
       autofocus: i == 0,
+      trailing: downloads ? DownloadButton(entryOf(v)) : null,
       onPlay: (resume) => Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => VodPlayerScreen(
-            queue: [
-              VodEntry(
-                sourceId: v.sourceId,
-                kind: ContentKind.movie,
-                externalId: v.externalId,
-                groupKey: v.groupKey,
-                // The title of the page, not the provider's.
-                title: v.renamed ? v.title : v.tmdb?.title ?? v.title,
-                subtitle: _versionLabel(v),
-                container: v.container,
-                url: v.url,
-                watch: movieTarget(v),
-              ),
-            ],
-            index: 0,
-            resume: resume,
-          ),
+          builder: (_) =>
+              VodPlayerScreen(queue: [entryOf(v)], index: 0, resume: resume),
         ),
       ),
     );
@@ -567,8 +567,11 @@ class _VersionTile extends StatelessWidget {
     this.progress,
     this.watched = false,
     this.autofocus = false,
+    this.trailing,
   });
 
+  /// The download button, on phones and computers.
+  final Widget? trailing;
   final CatalogItem item;
   final String? category;
   final PlaybackProgress? progress;
@@ -634,6 +637,7 @@ class _VersionTile extends StatelessWidget {
               child: const Text('Depuis le début'),
             ),
           ],
+          ?trailing,
         ],
       ),
     );
@@ -859,6 +863,9 @@ class _XtreamSeries extends ConsumerWidget {
               image: e.image ?? tmdbOf(e)?.stillUrl,
               progress: saved[e.id],
               watched: isWatched(journal, entryOf(e).watch, saved[e.id]),
+              trailing: ref.watch(formFactorProvider).isTv
+                  ? null
+                  : DownloadButton(entryOf(e)),
               onActions: (watched) => _episodeActions(
                 context,
                 ref,
@@ -966,6 +973,9 @@ class _M3uEpisodes extends ConsumerWidget {
             title: _versionLabel(e),
             progress: saved[e.externalId],
             watched: watchedOf(queue[i]),
+            trailing: ref.watch(formFactorProvider).isTv
+                ? null
+                : DownloadButton(queue[i]),
             onActions: (watched) => _episodeActions(
               context,
               ref,
@@ -1008,7 +1018,11 @@ class _EpisodeTile extends StatelessWidget {
     this.progress,
     this.watched = false,
     this.autofocus = false,
+    this.trailing,
   });
+
+  /// The download button, on phones and computers.
+  final Widget? trailing;
 
   /// Opens the episode menu (play from the start, mark watched…).
   final ValueChanged<bool> onActions;
@@ -1079,6 +1093,7 @@ class _EpisodeTile extends StatelessWidget {
                 padding: EdgeInsets.only(left: 12),
                 child: Icon(Icons.check, color: BtfColors.blush),
               ),
+            ?trailing,
           ],
         ),
       ),
@@ -1170,6 +1185,18 @@ Future<void> _episodeActions(
     else
       EditAction(Icons.remove_done, 'Marquer la saison comme non vue', () {
         mark(season, false);
+      }),
+    if (!ref.read(formFactorProvider).isTv)
+      EditAction(Icons.download_outlined, 'Télécharger la saison', () {
+        ref.read(downloadsProvider.notifier).add(season);
+        messenger?.showSnackBar(
+          SnackBar(
+            content: Text(
+              '${season.length} épisode${season.length > 1 ? 's' : ''} '
+              'ajouté${season.length > 1 ? 's' : ''} aux téléchargements',
+            ),
+          ),
+        );
       }),
   ]);
 }

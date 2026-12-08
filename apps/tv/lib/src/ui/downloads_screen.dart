@@ -1,0 +1,193 @@
+import 'package:btf_catalog/btf_catalog.dart';
+import 'package:btf_ui/btf_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../data/downloads.dart';
+import 'vod_player_screen.dart';
+
+/// « 1,2 Go », « 350 Mo ».
+String formatBytes(int bytes) {
+  const mb = 1024 * 1024;
+  if (bytes < 1024 * mb) return '${(bytes / mb).round()} Mo';
+  return '${(bytes / (1024 * mb)).toStringAsFixed(1).replaceAll('.', ',')} Go';
+}
+
+String downloadLine(Download d) => switch (d.status) {
+  DownloadStatus.queued => 'En attente',
+  DownloadStatus.running =>
+    d.total == null
+        ? formatBytes(d.received)
+        : '${formatBytes(d.received)} sur ${formatBytes(d.total!)}',
+  DownloadStatus.done => 'Téléchargé · ${formatBytes(d.received)}',
+  DownloadStatus.failed => 'Interrompu',
+};
+
+Future<bool> _confirmRemove(BuildContext context, VodEntry e) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Supprimer le téléchargement ?'),
+        content: Text([e.title, ?e.subtitle].join(' · ')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Garder'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Supprimer'),
+          ),
+        ],
+      ),
+    ) ??
+    false;
+
+/// Download, its progress, or remove: next to a movie or an episode.
+class DownloadButton extends ConsumerWidget {
+  const DownloadButton(this.entry, {super.key});
+
+  final VodEntry entry;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final d = ref.watch(downloadsProvider)[downloadKey(entry)];
+    final downloads = ref.read(downloadsProvider.notifier);
+    return switch (d?.status) {
+      null => IconButton(
+        tooltip: 'Télécharger',
+        icon: const Icon(Icons.download_outlined),
+        onPressed: () => downloads.add([entry]),
+      ),
+      DownloadStatus.failed => IconButton(
+        tooltip: 'Reprendre le téléchargement',
+        icon: const Icon(Icons.refresh),
+        onPressed: () => downloads.add([entry]),
+      ),
+      DownloadStatus.done => IconButton(
+        tooltip: 'Téléchargé · supprimer',
+        icon: const Icon(Icons.download_done, color: BtfColors.rose),
+        onPressed: () async {
+          if (await _confirmRemove(context, entry)) downloads.remove(entry);
+        },
+      ),
+      _ => IconButton(
+        tooltip: 'Annuler le téléchargement',
+        onPressed: () => downloads.remove(entry),
+        icon: SizedBox(
+          width: 22,
+          height: 22,
+          child: CircularProgressIndicator(
+            value: d!.fraction,
+            strokeWidth: 2.5,
+            color: BtfColors.rose,
+          ),
+        ),
+      ),
+    };
+  }
+}
+
+/// Everything downloaded or on its way, by work; played without network.
+class DownloadsScreen extends ConsumerWidget {
+  const DownloadsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final all = ref.watch(downloadsProvider).values.toList()
+      ..sort((a, b) {
+        final t = a.entry.title.compareTo(b.entry.title);
+        return t != 0
+            ? t
+            : (a.entry.subtitle ?? '').compareTo(b.entry.subtitle ?? '');
+      });
+    final dir = ref.watch(downloadsDirProvider).value;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Téléchargements')),
+      body: all.isEmpty
+          ? const Center(
+              child: Padding(
+                padding: EdgeInsets.all(32),
+                child: Text(
+                  'Rien de téléchargé. Sur la fiche d’un film ou d’une '
+                  'série, touche l’icône de téléchargement d’une version ou '
+                  'd’un épisode ; un appui long sur un épisode télécharge '
+                  'toute la saison.',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            )
+          : ListView(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              children: [
+                for (final d in all)
+                  ListTile(
+                    leading: Icon(
+                      d.entry.kind == ContentKind.movie
+                          ? Icons.movie_outlined
+                          : Icons.video_library_outlined,
+                    ),
+                    title: Text(d.entry.title),
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (d.entry.subtitle != null) Text(d.entry.subtitle!),
+                        Text(
+                          downloadLine(d),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: BtfColors.blush,
+                          ),
+                        ),
+                        if (d.status == DownloadStatus.running)
+                          LinearProgressIndicator(
+                            value: d.fraction,
+                            color: BtfColors.rose,
+                          ),
+                      ],
+                    ),
+                    trailing: DownloadButton(d.entry),
+                    onTap: d.status == DownloadStatus.done
+                        ? () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => VodPlayerScreen(
+                                queue: _following(all, d),
+                                index: 0,
+                              ),
+                            ),
+                          )
+                        : null,
+                  ),
+                if (dir != null)
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Text(
+                      'Dossier : ${dir.path}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: BtfColors.blush,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+    );
+  }
+}
+
+/// [d], then the episodes of the same series downloaded after it.
+List<VodEntry> _following(List<Download> all, Download d) {
+  final done = [
+    for (final x in all)
+      if (x.status == DownloadStatus.done) x,
+  ];
+  final from = done.indexOf(d);
+  return [
+    for (final x in done.skip(from))
+      if (x == d ||
+          (d.entry.kind == ContentKind.episode &&
+              x.entry.groupKey == d.entry.groupKey &&
+              x.entry.sourceId == d.entry.sourceId))
+        x.entry,
+  ];
+}
