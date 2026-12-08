@@ -200,6 +200,15 @@ extension WatchJournal on CatalogStore {
     return at == null ? null : DateTime.fromMillisecondsSinceEpoch(at);
   }
 
+  /// When an episode of each series was last marked watched, by TMDB id.
+  Map<int, DateTime> lastEpisodeWatches() => {
+    for (final r in db.select(
+      'SELECT tmdb_id, MAX(at) AS at FROM watch_events '
+      "WHERE watched = 1 AND target LIKE 'episode:%' GROUP BY tmdb_id",
+    ))
+      r['tmdb_id'] as int: DateTime.fromMillisecondsSinceEpoch(r['at'] as int),
+  };
+
   /// Journal state of every movie or episode of TMDB work [tmdbId]: for a
   /// series, the targets of its episodes.
   Map<WatchTarget, bool> watchStates(int tmdbId) {

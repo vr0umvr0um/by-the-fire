@@ -82,6 +82,8 @@ class ShowProgress {
     required this.total,
     required this.next,
     required this.ended,
+    this.toWatch = 0,
+    this.minutesToWatch = 0,
   });
 
   /// Episodes watched (specials left out).
@@ -99,6 +101,12 @@ class ShowProgress {
 
   /// The series will have no more episodes.
   final bool ended;
+
+  /// Episodes already shown from [next] on, not watched yet.
+  final int toWatch;
+
+  /// Their length, as far as TMDB knows it.
+  final int minutesToWatch;
 
   /// The next episode can be watched now.
   bool nextAvailable(DateTime now) => next?.airedBy(now) ?? false;
@@ -240,10 +248,15 @@ extension TrackerLibrary on CatalogStore {
     // before it is not brought back.
     final last = episodes.lastIndexWhere(seen);
     ShowEpisode? next;
+    var toWatch = 0;
+    var minutes = 0;
     for (var i = last + 1; i < episodes.length; i++) {
-      if (!seen(episodes[i])) {
-        next = episodes[i];
-        break;
+      final e = episodes[i];
+      if (seen(e)) continue;
+      next ??= e;
+      if (e.airedBy(now)) {
+        toWatch++;
+        minutes += e.runtime ?? 0;
       }
     }
     return ShowProgress(
@@ -252,6 +265,8 @@ extension TrackerLibrary on CatalogStore {
       total: episodes.length,
       next: next,
       ended: show.ended,
+      toWatch: toWatch,
+      minutesToWatch: minutes,
     );
   }
 
