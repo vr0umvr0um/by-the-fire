@@ -19,7 +19,7 @@ final personProvider = FutureProvider.family<TmdbPersonSheet?, int>((
   }
 });
 
-/// The films and series of a person, the best known first.
+/// The films and series of a person, the newest first.
 class PersonScreen extends ConsumerStatefulWidget {
   const PersonScreen({super.key, required this.id, required this.name});
 
@@ -39,10 +39,20 @@ class _PersonScreenState extends ConsumerState<PersonScreen> {
   Widget build(BuildContext context) {
     final async = ref.watch(personProvider(widget.id));
     final sheet = async.value;
-    final credits = [
-      for (final c in sheet?.credits ?? const <TmdbCredit>[])
-        if (_kind == null || c.kind == _kind) c,
-    ];
+    // Newest first; undated (announced) ones at the end.
+    final credits =
+        [
+          for (final c in sheet?.credits ?? const <TmdbCredit>[])
+            if (_kind == null || c.kind == _kind) c,
+        ]..sort((a, b) {
+          final da = a.work.released, db = b.work.released;
+          return switch ((da, db)) {
+            (final x?, final y?) => y.compareTo(x),
+            (null, null) => 0,
+            (null, _) => 1,
+            (_, null) => -1,
+          };
+        });
     return Scaffold(
       appBar: AppBar(title: Text(widget.name)),
       body: sheet == null
