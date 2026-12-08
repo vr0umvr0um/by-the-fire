@@ -673,6 +673,7 @@ class _EpisodeCardState extends ConsumerState<_EpisodeCard> {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onLongPress: widget.special || !aired ? null : _upToHere,
+        onSecondaryTap: widget.special || !aired ? null : _upToHere,
         child: Padding(
           padding: const EdgeInsets.all(8),
           child: Row(

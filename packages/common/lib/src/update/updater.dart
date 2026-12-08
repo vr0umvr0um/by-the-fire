@@ -52,6 +52,7 @@ const trackerUpdates = UpdateTarget(
   tagPrefix: 'tracker-v',
   filePrefix: 'ByTheFireTracker',
   channel: 'app.bythefire.tracker/device',
+  windows: true,
 );
 
 /// A version such as `0.3.0` or `0.3.0-beta.1`.

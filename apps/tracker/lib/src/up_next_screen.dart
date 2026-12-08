@@ -1067,24 +1067,27 @@ class _GalleryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox(
     width: 100,
-    child: InkWell(
-      onTap: onTap,
-      onLongPress: onLongPress,
-      borderRadius: BorderRadius.circular(6),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Poster(poster, width: 100),
-          const SizedBox(height: 4),
-          Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
-          if (line.isNotEmpty)
-            Text(
-              line,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12, color: BtfColors.blush),
-            ),
-        ],
+    child: MoreActions(
+      onActions: onLongPress,
+      child: InkWell(
+        onTap: onTap,
+        onLongPress: onLongPress,
+        borderRadius: BorderRadius.circular(6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Poster(poster, width: 100),
+            const SizedBox(height: 4),
+            Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
+            if (line.isNotEmpty)
+              Text(
+                line,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12, color: BtfColors.blush),
+              ),
+          ],
+        ),
       ),
     ),
   );
@@ -1324,7 +1327,7 @@ class _Swipe extends ConsumerWidget {
         }
         return false;
       },
-      child: child,
+      child: MoreActions(onActions: onLeft, child: child),
     );
   }
 }
