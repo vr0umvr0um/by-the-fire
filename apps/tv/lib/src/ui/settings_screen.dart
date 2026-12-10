@@ -368,59 +368,61 @@ class _SourceCard extends ConsumerWidget {
               dimension: 24,
               child: CircularProgressIndicator(strokeWidth: 2),
             )
-          else ...[
-            IconButton(
-              style: _actionStyle,
-              tooltip: 'Mettre à jour',
-              icon: const Icon(Icons.refresh),
-              onPressed: () {
-                // The guide is read again too, after the catalog.
-                ref
-                    .read(guideControllerProvider.notifier)
-                    .markForRefresh(source.id);
-                ref.read(importControllerProvider.notifier).refresh(source.id);
-              },
-            ),
-            if (source.kind == SourceKind.xtream)
-              IconButton(
-                style: _actionStyle,
-                tooltip: 'Tester la connexion',
-                icon: const Icon(Icons.network_check),
-                onPressed: () => _test(context, ref),
-              ),
-            // Step 9: to the TV or the PC, by its QR code.
-            if (ref.watch(formFactorProvider).isMobile)
-              IconButton(
-                style: _actionStyle,
-                tooltip: 'Envoyer à un autre appareil',
-                icon: const Icon(Icons.qr_code_scanner),
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => SendSourceScreen(source: source),
-                  ),
-                ),
-              ),
-            IconButton(
-              style: _actionStyle,
-              tooltip: 'Modifier',
-              icon: const Icon(Icons.edit_outlined),
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => AddSourceScreen(source: source),
-                ),
-              ),
-            ),
-            IconButton(
-              style: _actionStyle,
-              tooltip: 'Supprimer',
-              icon: const Icon(Icons.delete_outline),
-              onPressed: () => _remove(context, ref),
-            ),
-          ],
+          else
+            ..._actions(context, ref),
         ],
       ),
     );
   }
+
+  /// Update, test, send, edit, remove.
+  List<Widget> _actions(BuildContext context, WidgetRef ref) => [
+    IconButton(
+      style: _actionStyle,
+      tooltip: 'Mettre à jour',
+      icon: const Icon(Icons.refresh),
+      onPressed: () {
+        // The guide is read again too, after the catalog.
+        ref.read(guideControllerProvider.notifier).markForRefresh(source.id);
+        ref.read(importControllerProvider.notifier).refresh(source.id);
+      },
+    ),
+    if (source.kind == SourceKind.xtream)
+      IconButton(
+        style: _actionStyle,
+        tooltip: 'Tester la connexion',
+        icon: const Icon(Icons.network_check),
+        onPressed: () => _test(context, ref),
+      ),
+    // Step 9: to the TV or the PC, by its QR code.
+    if (ref.watch(formFactorProvider).isMobile)
+      IconButton(
+        style: _actionStyle,
+        tooltip: 'Envoyer à un autre appareil',
+        icon: const Icon(Icons.qr_code_scanner),
+        onPressed: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => SendSourceScreen(source: source),
+          ),
+        ),
+      ),
+    IconButton(
+      style: _actionStyle,
+      tooltip: 'Modifier',
+      icon: const Icon(Icons.edit_outlined),
+      onPressed: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => AddSourceScreen(source: source),
+        ),
+      ),
+    ),
+    IconButton(
+      style: _actionStyle,
+      tooltip: 'Supprimer',
+      icon: const Icon(Icons.delete_outline),
+      onPressed: () => _remove(context, ref),
+    ),
+  ];
 
   /// Asks the provider for the account and says how it answered: time,
   /// subscription, connections in use.
