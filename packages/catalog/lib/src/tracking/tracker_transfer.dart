@@ -4,6 +4,7 @@ import 'package:archive/archive.dart';
 
 import '../store/catalog_store.dart';
 import '../tmdb/tmdb_client.dart';
+import '../util/lenient.dart';
 import 'favorites.dart';
 import 'library.dart';
 import 'ratings.dart';
@@ -217,7 +218,7 @@ extension TrackerTransfer on CatalogStore {
     for (final e in (doc['library'] as List?) ?? const []) {
       if (e is! Map) continue;
       final kind = TmdbKind.values.asNameMap()[e['kind']];
-      final id = _int(e['tmdb']);
+      final id = asInt(e['tmdb']);
       final title = e['title'];
       if (kind == null || id == null || title is! String) {
         report.skipped++;
@@ -232,7 +233,7 @@ extension TrackerTransfer on CatalogStore {
               LibraryStatus.watchlist,
           title: title,
           originalTitle: e['original_title'] as String?,
-          year: _int(e['year']),
+          year: asInt(e['year']),
           poster: e['poster'] as String?,
           addedAt: _date(e['added']) ?? DateTime.now(),
         ),
@@ -242,17 +243,17 @@ extension TrackerTransfer on CatalogStore {
     for (final e in (doc['ratings'] as List?) ?? const []) {
       if (e is! Map) continue;
       final kind = TmdbKind.values.asNameMap()[e['kind']];
-      final id = _int(e['tmdb']);
+      final id = asInt(e['tmdb']);
       if (kind == null || id == null) {
         report.skipped++;
         continue;
       }
-      _addRating(kind, id, _int(e['rating']), null, report);
+      _addRating(kind, id, asInt(e['rating']), null, report);
     }
     for (final e in (doc['favorites'] as List?) ?? const []) {
       if (e is! Map) continue;
       final kind = TmdbKind.values.asNameMap()[e['kind']];
-      final id = _int(e['tmdb']);
+      final id = asInt(e['tmdb']);
       final title = e['title'];
       if (kind == null || id == null || title is! String) {
         report.skipped++;
@@ -262,10 +263,10 @@ extension TrackerTransfer on CatalogStore {
     }
     for (final e in (doc['journal'] as List?) ?? const []) {
       if (e is! Map) continue;
-      final id = _int(e['tmdb']);
+      final id = asInt(e['tmdb']);
       final at = _date(e['at']);
-      final season = _int(e['season']);
-      final episode = _int(e['episode']);
+      final season = asInt(e['season']);
+      final episode = asInt(e['episode']);
       final target = switch (e['type']) {
         'movie' when id != null => WatchTarget.movie(id),
         'episode' when id != null && season != null && episode != null =>
@@ -333,7 +334,7 @@ extension TrackerTransfer on CatalogStore {
           _addRating(
             TmdbKind.movie,
             movieId,
-            _int(item['rating']),
+            asInt(item['rating']),
             _date(item['rated_at']),
             report,
           );
@@ -341,7 +342,7 @@ extension TrackerTransfer on CatalogStore {
           _addRating(
             TmdbKind.tv,
             showId,
-            _int(item['rating']),
+            asInt(item['rating']),
             _date(item['rated_at']),
             report,
           );
@@ -358,8 +359,8 @@ extension TrackerTransfer on CatalogStore {
           known.add(WatchTarget.movie(id));
         } else if (show is Map && episode is Map && showId != null) {
           final id = showId;
-          final s = _int(episode['season']);
-          final n = _int(episode['number']);
+          final s = asInt(episode['season']);
+          final n = asInt(episode['number']);
           if (s == null || n == null) {
             report.skipped++;
             continue;
@@ -386,7 +387,7 @@ extension TrackerTransfer on CatalogStore {
             tmdbId: id,
             status: LibraryStatus.watchlist,
             title: work['title'] as String,
-            year: _int(work['year']),
+            year: asInt(work['year']),
             addedAt: _date(item['listed_at']) ?? DateTime.now(),
           ),
           report,
@@ -406,10 +407,10 @@ extension TrackerTransfer on CatalogStore {
           _follow(show, id, report);
           for (final season in (item['seasons'] as List?) ?? const []) {
             if (season is! Map) continue;
-            final s = _int(season['number']);
+            final s = asInt(season['number']);
             for (final e in (season['episodes'] as List?) ?? const []) {
               if (e is! Map) continue;
-              final n = _int(e['number']);
+              final n = asInt(e['number']);
               final when = _date(e['last_watched_at']) ?? at;
               if (s == null || n == null || when == null) {
                 report.skipped++;
@@ -448,7 +449,7 @@ extension TrackerTransfer on CatalogStore {
           'show' => TmdbKind.tv,
           _ => null,
         };
-        final id = _int(r['tmdb_id']);
+        final id = asInt(r['tmdb_id']);
         final title = r['title'] ?? '';
         if (kind == null || id == null || title.isEmpty) {
           report.skipped++;
@@ -465,12 +466,12 @@ extension TrackerTransfer on CatalogStore {
           'show' => TmdbKind.tv,
           _ => null,
         };
-        final id = _int(r['tmdb_id']);
+        final id = asInt(r['tmdb_id']);
         if (kind == null || id == null) continue;
         _addRating(
           kind,
           id,
-          _int(double.tryParse(r['rating'] ?? '')?.round()),
+          asInt(double.tryParse(r['rating'] ?? '')?.round()),
           _date(r['rated_at']) ??
               _date(r['created_at']) ??
               _date(r['updated_at']),
@@ -484,7 +485,7 @@ extension TrackerTransfer on CatalogStore {
     for (final r in csv.rows) {
       final type = r['type'];
       if (type != 'show' && type != 'movie') continue;
-      final id = _int(r['tmdb_id']);
+      final id = asInt(r['tmdb_id']);
       final title = r['title'] ?? '';
       if (id == null || title.isEmpty) {
         report.skipped++;
@@ -504,7 +505,7 @@ extension TrackerTransfer on CatalogStore {
             tmdbId: id,
             status: status,
             title: title,
-            year: _int(r['year']),
+            year: asInt(r['year']),
             addedAt: _date(r['tracked_at']) ?? DateTime.now(),
           ),
           report,
@@ -516,9 +517,9 @@ extension TrackerTransfer on CatalogStore {
     }
     for (final r in csv.rows) {
       if (r['type'] != 'episode' || r['status'] != 'watched') continue;
-      final id = _int(r['show_tmdb_id']);
-      final s = _int(r['season_number']);
-      final n = _int(r['episode_number']);
+      final id = asInt(r['show_tmdb_id']);
+      final s = asInt(r['season_number']);
+      final n = asInt(r['episode_number']);
       if (id == null || s == null || n == null) {
         report.skipped++;
         continue;
@@ -577,7 +578,7 @@ extension TrackerTransfer on CatalogStore {
         tmdbId: id,
         status: LibraryStatus.following,
         title: title,
-        year: _int(show['year']),
+        year: asInt(show['year']),
         addedAt: DateTime.now(),
       ),
       r,
@@ -727,16 +728,9 @@ Object? _json(String name, List<int> bytes) {
   }
 }
 
-int? _int(Object? v) => switch (v) {
-  int() => v,
-  num() => v.toInt(),
-  String() => int.tryParse(v),
-  _ => null,
-};
-
 int? _tmdb(Map<Object?, Object?> work) {
   final ids = work['ids'];
-  return ids is Map ? _int(ids['tmdb']) : null;
+  return ids is Map ? asInt(ids['tmdb']) : null;
 }
 
 DateTime? _date(Object? v) => v is String ? DateTime.tryParse(v) : null;

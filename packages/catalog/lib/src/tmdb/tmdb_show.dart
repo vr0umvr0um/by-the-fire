@@ -16,11 +16,11 @@ class ShowEpisode {
   factory ShowEpisode.fromJson(Map<String, Object?> j) => ShowEpisode(
     season: asInt(j['season_number']) ?? 0,
     number: asInt(j['episode_number']) ?? 0,
-    name: _text(j['name']),
+    name: asString(j['name']),
     airDate: _date(j['air_date']),
     runtime: asInt(j['runtime']),
-    overview: _text(j['overview']),
-    still: _text(j['still_path']),
+    overview: asString(j['overview']),
+    still: asString(j['still_path']),
   );
 
   final int season;
@@ -82,10 +82,10 @@ class ShowSeason {
     return ShowSeason(
       number: number,
       name:
-          _text(j['name']) ??
+          asString(j['name']) ??
           (number == 0 ? 'Épisodes spéciaux' : 'Saison $number'),
       airDate: _date(j['air_date']),
-      poster: _text(j['poster_path']),
+      poster: asString(j['poster_path']),
       episodes: [
         for (final e in (j['episodes'] as List? ?? const []))
           if (e is Map)
@@ -151,11 +151,11 @@ class TmdbShow {
       year: first != null && first.length >= 4
           ? int.tryParse(first.substring(0, 4))
           : null,
-      poster: _text(j['poster_path']),
-      backdrop: _text(j['backdrop_path']),
-      overview: _text(j['overview']),
-      status: _text(j['status']),
-      originalLanguage: _text(j['original_language']),
+      poster: asString(j['poster_path']),
+      backdrop: asString(j['backdrop_path']),
+      overview: asString(j['overview']),
+      status: asString(j['status']),
+      originalLanguage: asString(j['original_language']),
       seasons: seasons,
     );
   }
@@ -196,11 +196,6 @@ class TmdbShow {
     'seasons': [for (final s in seasons) s.toJson()],
     for (final s in seasons) 'season/${s.number}': s.toJson(),
   };
-}
-
-String? _text(Object? v) {
-  final s = asString(v)?.trim();
-  return s == null || s.isEmpty ? null : s;
 }
 
 DateTime? _date(Object? v) {
