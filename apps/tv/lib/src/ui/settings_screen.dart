@@ -55,50 +55,7 @@ class SettingsScreen extends ConsumerWidget {
             },
             lastRefresh: store.lastRefresh(s.id, ContentKind.live),
           ),
-        for (final p in pending)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: FocusTile(
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => AddSourceScreen(pending: p),
-                ),
-              ),
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          p.name,
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                        Text(
-                          [
-                            if (p.kind == SourceKind.xtream)
-                              'Xtream'
-                            else
-                              'M3U',
-                            ?p.server,
-                          ].join(' · '),
-                          style: const TextStyle(color: BtfColors.blush),
-                        ),
-                        const SizedBox(height: 6),
-                        const Text(
-                          'Sur un autre appareil. Saisis ses identifiants pour '
-                          'l’avoir ici aussi, avec tes favoris et ta '
-                          'progression.',
-                        ),
-                      ],
-                    ),
-                  ),
-                  const Icon(Icons.add_circle_outline, color: BtfColors.rose),
-                ],
-              ),
-            ),
-          ),
+        for (final p in pending) _PendingSourceCard(pending: p),
         const SizedBox(height: 12),
         Wrap(
           spacing: 12,
@@ -142,6 +99,89 @@ class SettingsScreen extends ConsumerWidget {
         const SizedBox(height: 32),
         const WatchSettingsTile(),
         const HomeRowsTile(),
+        const _PlaybackSettings(),
+        const SizedBox(height: 32),
+        LocalBackupTile(device: ref.watch(deviceNameProvider)),
+        const SizedBox(height: 32),
+        const UpdateSettingsTile(tvUpdates),
+        const CrashLogTile(),
+        if (ref.watch(formFactorProvider) == FormFactor.desktop)
+          TextButton.icon(
+            icon: const Icon(Icons.keyboard),
+            label: const Text('Raccourcis clavier (F1)'),
+            onPressed: () => showKeyboardHelp(context),
+          ),
+      ],
+    );
+  }
+}
+
+/// A source added on another device: its credentials are asked here.
+class _PendingSourceCard extends StatelessWidget {
+  const _PendingSourceCard({required this.pending});
+
+  final PendingSource pending;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: FocusTile(
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => AddSourceScreen(pending: pending),
+          ),
+        ),
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    pending.name,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  Text(
+                    [
+                      if (pending.kind == SourceKind.xtream)
+                        'Xtream'
+                      else
+                        'M3U',
+                      ?pending.server,
+                    ].join(' · '),
+                    style: const TextStyle(color: BtfColors.blush),
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Sur un autre appareil. Saisis ses identifiants pour '
+                    'l’avoir ici aussi, avec tes favoris et ta '
+                    'progression.',
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.add_circle_outline, color: BtfColors.rose),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Where the player starts, the screen's refresh rate, the full-screen
+/// screen.
+class _PlaybackSettings extends ConsumerWidget {
+  const _PlaybackSettings();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(userDataRevisionProvider);
+    final store = ref.watch(catalogStoreProvider);
+    final formFactor = ref.watch(formFactorProvider);
+    return Column(
+      children: [
         SwitchListTile(
           title: const Text('Reprendre la dernière chaîne au lancement'),
           subtitle: const Text(
@@ -154,7 +194,7 @@ class SettingsScreen extends ConsumerWidget {
           },
         ),
         // Default on; off for a TV that goes dark too long at each change.
-        if (ref.watch(formFactorProvider).isTv)
+        if (formFactor.isTv)
           SwitchListTile(
             title: const Text('Adapter la fréquence de l’écran à la vidéo'),
             subtitle: const Text(
@@ -168,7 +208,7 @@ class SettingsScreen extends ConsumerWidget {
               ref.read(userDataRevisionProvider.notifier).bump();
             },
           ),
-        if (ref.watch(formFactorProvider) == FormFactor.desktop)
+        if (formFactor == FormFactor.desktop)
           FutureBuilder<int>(
             future: screenCount(),
             builder: (context, count) {
@@ -195,17 +235,6 @@ class SettingsScreen extends ConsumerWidget {
                 ),
               );
             },
-          ),
-        const SizedBox(height: 32),
-        LocalBackupTile(device: ref.watch(deviceNameProvider)),
-        const SizedBox(height: 32),
-        const UpdateSettingsTile(tvUpdates),
-        const CrashLogTile(),
-        if (ref.watch(formFactorProvider) == FormFactor.desktop)
-          TextButton.icon(
-            icon: const Icon(Icons.keyboard),
-            label: const Text('Raccourcis clavier (F1)'),
-            onPressed: () => showKeyboardHelp(context),
           ),
       ],
     );
