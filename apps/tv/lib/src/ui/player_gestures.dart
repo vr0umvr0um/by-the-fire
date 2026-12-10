@@ -156,8 +156,8 @@ class _PlayerGesturesState extends State<PlayerGestures> {
     final target = _target();
     _show(
       seconds < 0 ? Icons.fast_rewind : Icons.fast_forward,
-      '${seconds < 0 ? '−' : '+'}${_clock(_seek.abs())}'
-      '${target == null ? '' : '  ·  ${_clock(target)}'}',
+      '${seconds < 0 ? '−' : '+'}${formatPlayTime(_seek.abs())}'
+      '${target == null ? '' : '  ·  ${formatPlayTime(target)}'}',
       stay: true,
     );
   }
@@ -192,12 +192,6 @@ class _PlayerGesturesState extends State<PlayerGestures> {
     } else {
       widget.onDoubleTap?.call();
     }
-  }
-
-  static String _clock(Duration d) {
-    String two(int n) => n.toString().padLeft(2, '0');
-    final h = d.inHours, m = d.inMinutes % 60, s = d.inSeconds % 60;
-    return h > 0 ? '$h:${two(m)}:${two(s)}' : '${two(m)}:${two(s)}';
   }
 
   @override

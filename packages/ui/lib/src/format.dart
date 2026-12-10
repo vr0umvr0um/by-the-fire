@@ -1,8 +1,16 @@
+/// `7` → `07`.
+String twoDigits(int n) => n.toString().padLeft(2, '0');
+
 /// `18:05`, local time.
 String formatClock(DateTime t) {
   final l = t.toLocal();
-  return '${l.hour.toString().padLeft(2, '0')}:'
-      '${l.minute.toString().padLeft(2, '0')}';
+  return '${twoDigits(l.hour)}:${twoDigits(l.minute)}';
+}
+
+/// `1:52:10` or `42:05`.
+String formatPlayTime(Duration d) {
+  final h = d.inHours, m = d.inMinutes % 60, s = d.inSeconds % 60;
+  return h > 0 ? '$h:${twoDigits(m)}:${twoDigits(s)}' : '$m:${twoDigits(s)}';
 }
 
 const _months = [

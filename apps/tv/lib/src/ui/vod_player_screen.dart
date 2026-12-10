@@ -528,7 +528,7 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
     // other and OK presses it; Back leaves the bar.
     if (!_rootFocus.hasPrimaryFocus) {
       _showOverlay();
-      if (event is KeyDownEvent && _backKeys.contains(key)) {
+      if (event is KeyDownEvent && playerBackKeys.contains(key)) {
         _rootFocus.requestFocus();
         return KeyEventResult.handled;
       }
@@ -537,7 +537,7 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
     // The countdown and the sleep warning answer OK and Back first.
     if ((_nextIn != null || _sleepWarning) && event is KeyDownEvent) {
       final ok = _okKeys.contains(key) || key == LogicalKeyboardKey.keyN;
-      final back = _backKeys.contains(key);
+      final back = playerBackKeys.contains(key);
       if (_nextIn != null && ok) {
         _open(_index + 1);
         return KeyEventResult.handled;
@@ -556,7 +556,7 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
         _open(_index + 1, resume: false);
         return KeyEventResult.handled;
       }
-      if (_backKeys.contains(key)) {
+      if (playerBackKeys.contains(key)) {
         _skipCreditsLater();
         return KeyEventResult.handled;
       }
@@ -595,7 +595,7 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
       _screenshot();
     } else if (key == LogicalKeyboardKey.escape && (_fullscreen || _small)) {
       _toggleFullscreen();
-    } else if (_backKeys.contains(key)) {
+    } else if (playerBackKeys.contains(key)) {
       // Back: Escape on a computer, Back on a remote.
       Navigator.of(context).maybePop();
     } else {
@@ -613,13 +613,6 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
     LogicalKeyboardKey.mediaPlay,
     LogicalKeyboardKey.mediaPause,
   };
-  static final _backKeys = {
-    LogicalKeyboardKey.escape,
-    LogicalKeyboardKey.backspace,
-    LogicalKeyboardKey.browserBack,
-    LogicalKeyboardKey.goBack,
-  };
-
   @override
   Widget build(BuildContext context) {
     // Touch and mouse need buttons; the remote has its own keys.
@@ -866,12 +859,12 @@ class _VodOverlay extends StatelessWidget {
                       ),
                       Row(
                         children: [
-                          Text(formatDuration(position)),
+                          Text(formatPlayTime(position)),
                           const Spacer(),
                           Text(
                             duration == Duration.zero
                                 ? ''
-                                : '-${formatDuration(duration - position)}',
+                                : '-${formatPlayTime(duration - position)}',
                             style: const TextStyle(color: BtfColors.blush),
                           ),
                         ],
@@ -964,11 +957,4 @@ class _VodOverlay extends StatelessWidget {
       ),
     );
   }
-}
-
-/// `1:52:10` or `42:05`.
-String formatDuration(Duration d) {
-  String two(int n) => n.toString().padLeft(2, '0');
-  final h = d.inHours, m = d.inMinutes % 60, s = d.inSeconds % 60;
-  return h > 0 ? '$h:${two(m)}:${two(s)}' : '$m:${two(s)}';
 }
