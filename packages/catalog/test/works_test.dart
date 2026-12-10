@@ -162,6 +162,26 @@ void main() {
     expect(store.progressOfWork(sourceId, works[0].groupKey), hasLength(1));
   });
 
+  test('progress: every position forgotten at once', () {
+    final works = store.itemsByIds(store.workIds(sourceId, ContentKind.movie));
+    for (final (i, item) in works.take(2).indexed) {
+      store.saveProgress(
+        PlaybackProgress(
+          sourceId: sourceId,
+          kind: ContentKind.movie,
+          externalId: item.externalId,
+          groupKey: item.groupKey,
+          position: const Duration(minutes: 10),
+          duration: const Duration(minutes: 100),
+          updatedAt: DateTime.fromMillisecondsSinceEpoch(1000 + i),
+        ),
+      );
+    }
+    expect(store.continueWatching(sourceId), hasLength(2));
+    store.clearAllProgress();
+    expect(store.continueWatching(sourceId), isEmpty);
+  });
+
   test('favorites: works and channels, removed with the source', () {
     final works = store.itemsByIds(store.workIds(sourceId, ContentKind.movie));
     store.setFavorite(sourceId, ContentKind.movie, works[2].groupKey, true);

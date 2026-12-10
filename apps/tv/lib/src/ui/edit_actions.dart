@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/guide.dart';
 import '../data/providers.dart';
+import 'player_screen.dart' show recentChannelsRevisionProvider;
 
 /// One choice of an action menu.
 class EditAction {
@@ -181,6 +182,11 @@ Future<void> showChannelActions(
       ? const <CatalogItem>[]
       : store.groupItems(groupId);
   final place = inGroup.indexWhere((x) => x.externalId == item.externalId);
+  final recent = store
+      .recentChannelIds(item.sourceId)
+      .contains(item.externalId);
+  void recentChanged() =>
+      ref.read(recentChannelsRevisionProvider.notifier).bump();
   return showActions(context, item.title, [
     EditAction(
       favorite ? Icons.star : Icons.star_border,
@@ -205,6 +211,15 @@ Future<void> showChannelActions(
         );
       },
     ),
+    if (recent)
+      EditAction(Icons.history_toggle_off, 'Retirer des chaînes récentes', () {
+        final undo = store.forgetChannel(item.sourceId, item.externalId);
+        recentChanged();
+        done('${item.title} retirée des chaînes récentes', () {
+          undo();
+          recentChanged();
+        });
+      }),
     EditAction(Icons.calendar_view_week, 'Associer au guide…', () async {
       if (store.epgChannelCount(item.sourceId) == 0) {
         messenger?.showSnackBar(
