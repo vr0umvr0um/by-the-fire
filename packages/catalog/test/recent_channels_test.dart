@@ -42,4 +42,23 @@ void main() {
       expect(store.recentChannelIds(source), hasLength(RecentChannels.keep));
     },
   );
+  test('a recent channel is forgotten, the undo brings it back', () {
+    final store = CatalogStore.inMemory();
+    addTearDown(store.close);
+    final a = store.addSource(kind: SourceKind.m3u, name: 'A', url: 'x');
+    final b = store.addSource(kind: SourceKind.m3u, name: 'B', url: 'y');
+    for (final id in ['1', '2', '3']) {
+      store.recordChannel(a, id);
+    }
+    store.recordChannel(b, '9');
+
+    final undo = store.forgetChannel(a, '2');
+    expect(store.recentChannelIds(a), ['3', '1']);
+    undo();
+    expect(store.recentChannelIds(a), ['3', '2', '1']);
+
+    store.forgetAllChannels();
+    expect(store.recentChannelIds(a), isEmpty);
+    expect(store.recentChannelIds(b), isEmpty);
+  });
 }

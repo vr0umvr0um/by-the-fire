@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../store/catalog_browse.dart';
+import '../store/catalog_edits.dart' show Undo;
 import '../store/catalog_store.dart';
 import 'watch_journal.dart';
 
@@ -28,6 +29,26 @@ extension RecentChannels on CatalogStore {
       ...recentChannelIds(sourceId).where((id) => id != externalId),
     ].take(keep).toList();
     setSetting(_key(sourceId), jsonEncode(ids));
+  }
+
+  /// Takes a channel out of the recent ones; the undo puts it back in place.
+  Undo forgetChannel(int sourceId, String externalId) {
+    final before = setting(_key(sourceId));
+    setSetting(
+      _key(sourceId),
+      jsonEncode([
+        for (final id in recentChannelIds(sourceId))
+          if (id != externalId) id,
+      ]),
+    );
+    return () => setSetting(_key(sourceId), before);
+  }
+
+  /// Forgets the recent channels of every source.
+  void forgetAllChannels() {
+    for (final r in db.select('SELECT id FROM sources')) {
+      setSetting(_key(r['id'] as int), null);
+    }
   }
 
   /// The channels still in the playlist (and not hidden), latest first.

@@ -7,6 +7,7 @@ import '../data/providers.dart';
 import '../data/watch.dart';
 import 'edit_actions.dart';
 import 'focus_tile.dart';
+import 'player_screen.dart' show recentChannelsRevisionProvider;
 
 /// Watch settings: when a movie or an episode counts as watched, and the
 /// journal.
@@ -60,8 +61,49 @@ class WatchSettingsTile extends ConsumerWidget {
             MaterialPageRoute<void>(builder: (_) => const WatchJournalScreen()),
           ),
         ),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.delete_sweep_outlined),
+          label: const Text('Effacer l’historique…'),
+          onPressed: () => _clearHistory(context, ref),
+        ),
       ],
     );
+  }
+
+  Future<void> _clearHistory(BuildContext context, WidgetRef ref) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Effacer l’historique ?'),
+        content: const Text(
+          'Les chaînes récentes de cet appareil et la liste « En cours » '
+          '(sur tous tes appareils) seront vidées. Le journal de visionnage '
+          'est gardé.',
+        ),
+        actions: [
+          TextButton(
+            autofocus: true,
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Effacer'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    ref.read(catalogStoreProvider)
+      ..forgetAllChannels()
+      ..clearAllProgress();
+    ref.read(recentChannelsRevisionProvider.notifier).bump();
+    ref.read(userDataRevisionProvider.notifier).bump();
+    if (context.mounted) {
+      ScaffoldMessenger.maybeOf(context)
+          ?.showSnackBar(const SnackBar(content: Text('Historique effacé')));
+    }
   }
 }
 

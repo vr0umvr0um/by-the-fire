@@ -913,6 +913,51 @@ void main() {
       expect(find.text('Retiré de « En cours »'), findsOneWidget);
     });
 
+    testWidgets('the settings clear the history, not the journal', (
+      tester,
+    ) async {
+      final store = (await tester.runAsync(
+        () => _storeWithChannels(3, extra: movies),
+      ))!;
+      addTearDown(store.close);
+      final source = store.sources().single;
+      final channel = store.items(source.id, ContentKind.live).first;
+      store.recordChannel(source.id, channel.externalId);
+      final alien = store
+          .items(source.id, ContentKind.movie)
+          .firstWhere((i) => i.title == 'Alien');
+      store.saveProgress(
+        PlaybackProgress(
+          sourceId: source.id,
+          kind: ContentKind.movie,
+          externalId: alien.externalId,
+          groupKey: alien.groupKey,
+          position: const Duration(minutes: 10),
+          duration: const Duration(minutes: 100),
+          updatedAt: DateTime(2026),
+        ),
+      );
+      store.logWatch(const WatchTarget.movie(27205), device: 'test');
+      await tester.pumpWidget(_app(store, FormFactor.desktop));
+      await tester.pump();
+      await tester.tap(find.text('Réglages'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Effacer l’historique…'),
+        300,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.ensureVisible(find.text('Effacer l’historique…'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Effacer l’historique…'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Effacer'));
+      await tester.pumpAndSettle();
+      expect(store.recentChannelIds(source.id), isEmpty);
+      expect(store.continueWatching(source.id), isEmpty);
+      expect(store.watchState(const WatchTarget.movie(27205)), isTrue);
+    });
+
     testWidgets('search groups versions and shows languages', (tester) async {
       final store = (await tester.runAsync(
         () => _storeWithChannels(3, extra: movies),

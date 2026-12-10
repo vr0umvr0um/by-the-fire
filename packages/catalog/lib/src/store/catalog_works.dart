@@ -269,6 +269,10 @@ extension CatalogWorks on CatalogStore {
     [sourceId, kind.name, id],
   );
 
+  /// Forgets every position, of every source: « En cours » empties, on
+  /// the other devices too after the next sync. The journal stays.
+  void clearAllProgress() => db.execute('DELETE FROM progress');
+
   /// Progress of every episode of a series (or every version of a movie),
   /// by external id.
   Map<String, PlaybackProgress> progressOfWork(int sourceId, String groupKey) =>
