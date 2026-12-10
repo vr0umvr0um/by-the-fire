@@ -123,4 +123,4 @@ Pas de forme en pilule par défaut. Pas d'ombre portée : les surfaces sont pos�
 
 ## À ne pas faire
 
-Dégradés, lueurs, verre dépoli, ombres larges, grilles ou points en fond, icônes « magie » ou étincelles, badges décoratifs (« Nouveau » seulement pour un épisode sorti depuis moins de 7 jours), illustrations génériques, données d'exemple déguisées en vraies. Les fonctionnalités refusées sont listées dans `.claude/CLAUDE.md`.
+Dégradés, lueurs, verre dépoli, ombres larges, grilles ou points en fond, icônes « magie » ou étincelles, badges décoratifs (« Nouveau » seulement pour un épisode sorti depuis moins de 7 jours), illustrations génériques, données d'exemple déguisées en vraies.

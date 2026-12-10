@@ -110,10 +110,10 @@ jobs:
           range="$GITHUB_REF_NAME"
           [ -n "$previous" ] && range="$previous..$GITHUB_REF_NAME"
           # Without the version commits (« By The Fire TV 0.11.0 »: only the
-          # number changes) and the co-author lines; one blank line at most.
+          # number changes); one blank line at most.
           git log --reverse -E --invert-grep --grep='^By The Fire (TV|Tracker) [0-9]' \
             --format='### %s%n%n%b' "$range" -- apps/tracker packages \
-            | grep -v '^Co-Authored-By:' | cat -s > notes.md
+            | cat -s > notes.md
           [ -s notes.md ] || echo "Corrections et améliorations." > notes.md
           args=(--title "By The Fire Tracker $VERSION" --notes-file notes.md --verify-tag)
           [[ "$VERSION" == *-* ]] && args+=(--prerelease)
