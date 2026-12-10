@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
-import '../platform/playback_stats.dart';
 import 'playback.dart';
 
 /// mpv (media_kit), on Windows.
@@ -15,7 +14,6 @@ class MpvPlayback implements Playback {
         configuration: PlayerConfiguration(bufferSize: bufferSize),
       ) {
     _video = VideoController(_player);
-    _stats = PlaybackStats.start(_player);
     final native = _player.platform;
     if (native is NativePlayer) {
       // Subtitles only come on by themselves when forced. Older mpv builds
@@ -26,7 +24,6 @@ class MpvPlayback implements Playback {
 
   final Player _player;
   late final VideoController _video;
-  PlaybackStats? _stats;
   StreamController<double>? _frameRate;
 
   @override
@@ -164,7 +161,6 @@ class MpvPlayback implements Playback {
 
   @override
   Future<void> dispose() async {
-    _stats?.stop();
     await _frameRate?.close();
     await _player.dispose();
   }
