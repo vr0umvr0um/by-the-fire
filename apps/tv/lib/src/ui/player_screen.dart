@@ -107,7 +107,13 @@ class PlayerScreen extends ConsumerStatefulWidget {
   ConsumerState<PlayerScreen> createState() => _PlayerScreenState();
 }
 
-class _PlayerScreenState extends ConsumerState<PlayerScreen> {
+class _PlayerScreenState extends ConsumerState<PlayerScreen>
+    with PlayerChrome<PlayerScreen> {
+  @override
+  Playback get player => _player;
+  @override
+  CatalogStore get store => _store;
+
   static const _maxRetries = 5;
 
   late final _player = Playback(bufferSize: 32 * 1024 * 1024);
@@ -137,10 +143,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   int _retries = 0;
   Timer? _retryTimer;
   Timer? _healthyTimer;
-  bool _fullscreen = false;
-
-  /// Windows: shrunk into a small window over the others.
-  bool _small = false;
 
   String _digits = '';
 
@@ -151,17 +153,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
 
   /// The player's last error, to say why when it gives up.
   String? _lastError;
-
-  late final _sleep = SleepTimer(
-    onWarn: () {
-      if (mounted) setState(() => _sleepWarning = true);
-    },
-    onSleep: () {
-      _player.pause();
-      if (mounted) Navigator.of(context).maybePop();
-    },
-  );
-  bool _sleepWarning = false;
 
   @override
   void initState() {
@@ -228,10 +219,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     _retryTimer?.cancel();
     _healthyTimer?.cancel();
     _digitsTimer?.cancel();
-    _sleep.cancel();
+    sleepTimer.cancel();
     releaseMediaKeys(_onMediaKey);
-    if (_fullscreen) setFullscreen(false);
-    if (_small) setWindowPip(false, _store);
+    if (isFullscreen) setFullscreen(false);
+    if (isSmall) setWindowPip(false, _store);
     _rate?.leave();
     _window?.leave();
     _player.dispose();
@@ -308,6 +299,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     _open((_index + delta) % length);
   }
 
+  @override
+  void showOverlay({bool keep = false}) => _showOverlay(keep: keep);
+
   void _showOverlay({bool keep = false}) {
     _overlayTimer?.cancel();
     setState(() => _overlay = true);
@@ -381,34 +375,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     _showOverlay();
   }
 
-  void _setSleep(Duration? after) {
-    _sleep.set(after);
-    setState(() => _sleepWarning = false);
-  }
-
-  Future<void> _toggleFullscreen() async {
-    if (ref.read(formFactorProvider) != FormFactor.desktop) return;
-    if (_small) return _toggleSmall();
-    setState(() => _fullscreen = !_fullscreen);
-    await setFullscreen(
-      _fullscreen,
-      screen: int.tryParse(_store.setting(fullscreenScreenKey) ?? ''),
-    );
-    // The controls in sight (and clickable) right after the change.
-    if (mounted) _showOverlay();
-  }
-
-  /// Windows: the player in a small window over the others, or back.
-  Future<void> _toggleSmall() async {
-    if (ref.read(formFactorProvider) != FormFactor.desktop) return;
-    setState(() {
-      _small = !_small;
-      _fullscreen = false;
-    });
-    await setWindowPip(_small, _store);
-    if (mounted) _showOverlay();
-  }
-
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
     final key = event.logicalKey;
@@ -430,10 +396,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
       _barFocus.requestFocus();
       return KeyEventResult.handled;
     }
-    if (_sleepWarning &&
+    if (sleepWarning &&
         event is KeyDownEvent &&
         (_ok.contains(key) || key == LogicalKeyboardKey.escape)) {
-      _setSleep(null);
+      setSleep(null);
       return KeyEventResult.handled;
     }
     final digit = _digitKeys[key];
@@ -464,12 +430,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
       _toggleFavorite();
     } else if (key == LogicalKeyboardKey.keyF ||
         key == LogicalKeyboardKey.f11) {
-      _toggleFullscreen();
+      toggleFullscreen();
     } else if (key == LogicalKeyboardKey.keyC &&
         ref.read(formFactorProvider) == FormFactor.desktop) {
       _screenshot();
-    } else if (key == LogicalKeyboardKey.escape && (_fullscreen || _small)) {
-      _toggleFullscreen();
+    } else if (key == LogicalKeyboardKey.escape && (isFullscreen || isSmall)) {
+      toggleFullscreen();
     } else if (playerBackKeys.contains(key)) {
       Navigator.of(context).maybePop();
     } else if (key == LogicalKeyboardKey.mediaPlayPause ||
@@ -558,8 +524,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
       context: context,
       builder: (_) => TracksDialog(
         player: _player,
-        sleepAt: _sleep.at,
-        onSleep: _setSleep,
+        sleepAt: sleepTimer.at,
+        onSleep: setSleep,
         extra: [
           if (_item != null)
             FavoriteOption(kind: ContentKind.live, item: _item!),
@@ -587,7 +553,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
         child: MouseRegion(
           onHover: (_) => _showOverlay(),
           child: MouseDoubleClick(
-            onDoubleClick: desktop ? _toggleFullscreen : null,
+            onDoubleClick: desktop ? toggleFullscreen : null,
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: _toggleOverlay,
@@ -635,13 +601,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                         ),
                       ),
                     AnimatedOpacity(
-                      opacity: _overlay && !_inPip && !_small ? 1 : 0,
+                      opacity: _overlay && !_inPip && !isSmall ? 1 : 0,
                       duration: const Duration(milliseconds: 200),
                       child: IgnorePointer(
-                        ignoring: !_overlay || _inPip || _small,
+                        ignoring: !_overlay || _inPip || isSmall,
                         // Hidden, its buttons cannot take the focus.
                         child: ExcludeFocus(
-                          excluding: !_overlay || _inPip || _small,
+                          excluding: !_overlay || _inPip || isSmall,
                           child: RemoteButtons(
                             child: _InfoOverlay(
                               barFocus: _barFocus,
@@ -666,24 +632,24 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                               onFavorite: _toggleFavorite,
                               onBack: _previousIndex == null ? null : _back,
                               onClose: () => Navigator.of(context).maybePop(),
-                              fullscreen: _fullscreen,
-                              onFullscreen: desktop ? _toggleFullscreen : null,
-                              onSmall: desktop ? _toggleSmall : null,
+                              fullscreen: isFullscreen,
+                              onFullscreen: desktop ? toggleFullscreen : null,
+                              onSmall: desktop ? toggleSmall : null,
                             ),
                           ),
                         ),
                       ),
                     ),
-                    if (_small)
+                    if (isSmall)
                       SmallWindowControls(
                         visible: _overlay,
-                        onExpand: _toggleSmall,
+                        onExpand: toggleSmall,
                       ),
-                    if (_sleepWarning && !_small)
+                    if (sleepWarning && !isSmall)
                       PlayerBanner(
                         text: 'Mise en veille dans 1 min',
                         hint: mobile ? null : 'OK : continuer à regarder',
-                        actions: [('Continuer', () => _setSleep(null))],
+                        actions: [('Continuer', () => setSleep(null))],
                       ),
                   ],
                 ),
