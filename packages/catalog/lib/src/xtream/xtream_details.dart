@@ -19,12 +19,14 @@ class MovieDetails {
   factory MovieDetails.fromJson(Map<String, Object?> json) {
     final info = _map(json['info']);
     return MovieDetails(
-      originalTitle: _text(info['o_name']) ?? _text(info['original_name']),
-      plot: _text(info['plot']) ?? _text(info['description']),
-      genre: _text(info['genre']),
-      cast: _text(info['cast']) ?? _text(info['actors']),
-      director: _text(info['director']),
-      releaseDate: _text(info['releasedate']) ?? _text(info['release_date']),
+      originalTitle:
+          asString(info['o_name']) ?? asString(info['original_name']),
+      plot: asString(info['plot']) ?? asString(info['description']),
+      genre: asString(info['genre']),
+      cast: asString(info['cast']) ?? asString(info['actors']),
+      director: asString(info['director']),
+      releaseDate:
+          asString(info['releasedate']) ?? asString(info['release_date']),
       duration: _duration(info),
       backdrop: _firstImage(info['backdrop_path']),
       rating: asDouble(info['rating']),
@@ -112,11 +114,12 @@ class SeriesDetails {
                 id: id,
                 season: season,
                 number: number,
-                title: episodeTitle(_text(ep['title'])) ?? 'Épisode $number',
-                container: _text(ep['container_extension']),
-                plot: _text(epInfo['plot']),
+                title: episodeTitle(asString(ep['title'])) ?? 'Épisode $number',
+                container: asString(ep['container_extension']),
+                plot: asString(epInfo['plot']),
                 image:
-                    _text(epInfo['movie_image']) ?? _text(epInfo['cover_big']),
+                    asString(epInfo['movie_image']) ??
+                    asString(epInfo['cover_big']),
                 duration: _duration(epInfo),
               ),
             );
@@ -129,10 +132,11 @@ class SeriesDetails {
       seasons: Map.fromEntries(
         bySeason.entries.toList()..sort((a, b) => a.key.compareTo(b.key)),
       ),
-      plot: _text(info['plot']),
-      genre: _text(info['genre']),
-      cast: _text(info['cast']),
-      releaseDate: _text(info['releaseDate']) ?? _text(info['release_date']),
+      plot: asString(info['plot']),
+      genre: asString(info['genre']),
+      cast: asString(info['cast']),
+      releaseDate:
+          asString(info['releaseDate']) ?? asString(info['release_date']),
       backdrop: _firstImage(info['backdrop_path']),
       rating: asDouble(info['rating']),
       tmdbId: asInt(info['tmdb']) ?? asInt(info['tmdb_id']),
@@ -153,20 +157,15 @@ class SeriesDetails {
 Map<String, Object?> _map(Object? v) =>
     v is Map ? v.cast<String, Object?>() : const {};
 
-String? _text(Object? v) {
-  final s = asString(v)?.trim();
-  return s == null || s.isEmpty ? null : s;
-}
-
 String? _firstImage(Object? v) => switch (v) {
-  List() => v.map(_text).nonNulls.firstOrNull,
-  _ => _text(v),
+  List() => v.map(asString).nonNulls.firstOrNull,
+  _ => asString(v),
 };
 
 Duration? _duration(Map<String, Object?> info) {
   final secs = asInt(info['duration_secs']);
   if (secs != null && secs > 0) return Duration(seconds: secs);
-  final text = _text(info['duration']); // "01:52:10"
+  final text = asString(info['duration']); // "01:52:10"
   if (text == null) return null;
   final parts = text.split(':').map(int.tryParse).toList();
   if (parts.length != 3 || parts.contains(null)) return null;
