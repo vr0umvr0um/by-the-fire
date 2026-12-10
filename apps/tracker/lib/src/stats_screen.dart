@@ -153,6 +153,76 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
     );
   }
 
+  /// Hours by day of the week and by time of day.
+  List<Widget> _rhythm(TrackerStats s, TextTheme text) => [
+    const SizedBox(height: 28),
+    Text('Par jour de la semaine', style: text.titleMedium),
+    const SizedBox(height: 12),
+    _GenreBars([
+      for (final (i, d) in const [
+        'Lundi',
+        'Mardi',
+        'Mercredi',
+        'Jeudi',
+        'Vendredi',
+        'Samedi',
+        'Dimanche',
+      ].indexed)
+        (d, s.byWeekday[i]),
+    ]),
+    const SizedBox(height: 28),
+    Text('Au fil de la journée', style: text.titleMedium),
+    const SizedBox(height: 12),
+    _GenreBars([
+      for (final (label, from, to) in const [
+        ('Matin', 6, 12),
+        ('Après-midi', 12, 18),
+        ('Soirée', 18, 24),
+        ('Nuit', 0, 6),
+      ])
+        (label, s.byHour.sublist(from, to).fold(0, (a, b) => a + b)),
+    ]),
+  ];
+
+  /// The series watched most, the actors seen most.
+  List<Widget> _tops(BuildContext context, TrackerStats s, TextTheme text) => [
+    if (s.topSeries.isNotEmpty) ...[
+      const SizedBox(height: 28),
+      Text('Séries les plus regardées', style: text.titleMedium),
+      const SizedBox(height: 4),
+      for (final (title, n) in s.topSeries)
+        ListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          title: Text(title),
+          trailing: Text('$n épisodes'),
+        ),
+    ],
+    if (s.topActors.isNotEmpty) ...[
+      const SizedBox(height: 28),
+      Text('Acteurs les plus vus', style: text.titleMedium),
+      const SizedBox(height: 4),
+      for (final a in s.topActors)
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: CircleAvatar(
+            backgroundColor: BtfColors.dusk,
+            foregroundImage: a.photo == null
+                ? null
+                : NetworkImage('https://image.tmdb.org/t/p/w185${a.photo}'),
+            child: const Icon(Icons.person, color: BtfColors.blush),
+          ),
+          title: Text(a.name),
+          trailing: Text('${a.works} titres'),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => PersonScreen(id: a.id, name: a.name),
+            ),
+          ),
+        ),
+    ],
+  ];
+
   @override
   Widget build(BuildContext context) {
     final s = ref.watch(statsProvider(_year));
@@ -247,75 +317,8 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                   const SizedBox(height: 12),
                   _GenreBars(s.genres.take(8).toList()),
                 ],
-                if (s.minutes > 0) ...[
-                  const SizedBox(height: 28),
-                  Text('Par jour de la semaine', style: text.titleMedium),
-                  const SizedBox(height: 12),
-                  _GenreBars([
-                    for (final (i, d) in const [
-                      'Lundi',
-                      'Mardi',
-                      'Mercredi',
-                      'Jeudi',
-                      'Vendredi',
-                      'Samedi',
-                      'Dimanche',
-                    ].indexed)
-                      (d, s.byWeekday[i]),
-                  ]),
-                  const SizedBox(height: 28),
-                  Text('Au fil de la journée', style: text.titleMedium),
-                  const SizedBox(height: 12),
-                  _GenreBars([
-                    for (final (label, from, to) in const [
-                      ('Matin', 6, 12),
-                      ('Après-midi', 12, 18),
-                      ('Soirée', 18, 24),
-                      ('Nuit', 0, 6),
-                    ])
-                      (
-                        label,
-                        s.byHour.sublist(from, to).fold(0, (a, b) => a + b),
-                      ),
-                  ]),
-                ],
-                if (s.topSeries.isNotEmpty) ...[
-                  const SizedBox(height: 28),
-                  Text('Séries les plus regardées', style: text.titleMedium),
-                  const SizedBox(height: 4),
-                  for (final (title, n) in s.topSeries)
-                    ListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(title),
-                      trailing: Text('$n épisodes'),
-                    ),
-                ],
-                if (s.topActors.isNotEmpty) ...[
-                  const SizedBox(height: 28),
-                  Text('Acteurs les plus vus', style: text.titleMedium),
-                  const SizedBox(height: 4),
-                  for (final a in s.topActors)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: CircleAvatar(
-                        backgroundColor: BtfColors.dusk,
-                        foregroundImage: a.photo == null
-                            ? null
-                            : NetworkImage(
-                                'https://image.tmdb.org/t/p/w185${a.photo}',
-                              ),
-                        child: const Icon(Icons.person, color: BtfColors.blush),
-                      ),
-                      title: Text(a.name),
-                      trailing: Text('${a.works} titres'),
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => PersonScreen(id: a.id, name: a.name),
-                        ),
-                      ),
-                    ),
-                ],
+                if (s.minutes > 0) ..._rhythm(s, text),
+                ..._tops(context, s, text),
                 const SizedBox(height: 16),
                 Text(
                   '${s.seriesStarted} séries commencées, '
