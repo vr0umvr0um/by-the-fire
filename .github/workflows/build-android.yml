@@ -71,11 +71,14 @@ jobs:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+        # The build number must keep growing for Android to update over an
+        # installed APK. +100: the former repository went up to 50 (TV)
+        # and 27 (Tracker), and this one counts again from 1.
         run: >
           flutter build apk --release --split-per-abi
           --target-platform android-arm,android-arm64
           --build-name "${{ inputs.version }}"
-          --build-number "${{ github.run_number }}"
+          --build-number "$(( ${{ github.run_number }} + 100 ))"
           --dart-define "BTF_VERSION=${{ inputs.version }}"
           --dart-define "TMDB_API_KEY=$TMDB_API_KEY"
           --dart-define "GOOGLE_CLIENT_ID=$GOOGLE_CLIENT_ID"
