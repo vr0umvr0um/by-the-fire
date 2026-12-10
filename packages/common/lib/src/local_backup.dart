@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:btf_catalog/btf_catalog.dart';
+import 'package:btf_ui/btf_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -51,8 +52,8 @@ class LocalBackups {
   File write(CatalogStore store, {DateTime? now}) {
     final today = now ?? DateTime.now();
     dir.createSync(recursive: true);
-    String two(int n) => n.toString().padLeft(2, '0');
-    final day = '${today.year}-${two(today.month)}-${two(today.day)}';
+    final day =
+        '${today.year}-${twoDigits(today.month)}-${twoDigits(today.day)}';
     final file = File(
       '${dir.path}${Platform.pathSeparator}by-the-fire-$day.json',
     )..writeAsStringSync(store.exportTrackerJson(now: today));
