@@ -754,6 +754,74 @@ class _VodOverlay extends StatelessWidget {
   /// Null where the window cannot shrink (TV, phone).
   final VoidCallback? onSmall;
 
+  /// Back, the title, the episode.
+  Widget _title(BuildContext context) {
+    return Row(
+      children: [
+        if (showButtons)
+          IconButton(icon: const Icon(Icons.arrow_back), onPressed: onClose),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                entry.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              if (entry.subtitle != null)
+                Text(
+                  entry.subtitle!,
+                  style: const TextStyle(color: BtfColors.blush),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Where the playback is, and what remains.
+  Widget _seekBar() {
+    return StreamBuilder<Duration>(
+      stream: player.stream.position,
+      builder: (context, _) {
+        final position = player.state.position;
+        final duration = player.state.duration;
+        final max = duration.inMilliseconds.toDouble();
+        return Column(
+          children: [
+            ExcludeFocus(
+              child: Slider(
+                value: position.inMilliseconds
+                    .clamp(0, max <= 0 ? 0 : max)
+                    .toDouble(),
+                max: max <= 0 ? 1 : max,
+                activeColor: BtfColors.rose,
+                onChanged: max <= 0
+                    ? null
+                    : (v) => player.seek(Duration(milliseconds: v.round())),
+              ),
+            ),
+            Row(
+              children: [
+                Text(formatPlayTime(position)),
+                const Spacer(),
+                Text(
+                  duration == Duration.zero
+                      ? ''
+                      : '-${formatPlayTime(duration - position)}',
+                  style: const TextStyle(color: BtfColors.blush),
+                ),
+              ],
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     // A phone held upright: the buttons must fit its width.
@@ -773,72 +841,9 @@ class _VodOverlay extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  if (showButtons)
-                    IconButton(
-                      icon: const Icon(Icons.arrow_back),
-                      onPressed: onClose,
-                    ),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          entry.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.titleLarge,
-                        ),
-                        if (entry.subtitle != null)
-                          Text(
-                            entry.subtitle!,
-                            style: const TextStyle(color: BtfColors.blush),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+              _title(context),
               const Spacer(),
-              StreamBuilder<Duration>(
-                stream: player.stream.position,
-                builder: (context, _) {
-                  final position = player.state.position;
-                  final duration = player.state.duration;
-                  final max = duration.inMilliseconds.toDouble();
-                  return Column(
-                    children: [
-                      ExcludeFocus(
-                        child: Slider(
-                          value: position.inMilliseconds
-                              .clamp(0, max <= 0 ? 0 : max)
-                              .toDouble(),
-                          max: max <= 0 ? 1 : max,
-                          activeColor: BtfColors.rose,
-                          onChanged: max <= 0
-                              ? null
-                              : (v) => player.seek(
-                                  Duration(milliseconds: v.round()),
-                                ),
-                        ),
-                      ),
-                      Row(
-                        children: [
-                          Text(formatPlayTime(position)),
-                          const Spacer(),
-                          Text(
-                            duration == Duration.zero
-                                ? ''
-                                : '-${formatPlayTime(duration - position)}',
-                            style: const TextStyle(color: BtfColors.blush),
-                          ),
-                        ],
-                      ),
-                    ],
-                  );
-                },
-              ),
+              _seekBar(),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
