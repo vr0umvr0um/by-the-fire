@@ -91,6 +91,125 @@ class _GuideGridState extends ConsumerState<GuideGrid> {
     if (picked != null && mounted) setState(() => _start = _startFor(picked));
   }
 
+  /// Highlights one kind of programme.
+  Widget _genreChips() {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+      child: Row(
+        children: [
+          for (final g in [null, ...EpgGenre.values])
+            if (g != EpgGenre.other)
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: FocusTile(
+                  selected: _genre == g,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 4,
+                  ),
+                  onTap: () => setState(() => _genre = g),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (g != null) ...[
+                        Container(
+                          width: 10,
+                          height: 10,
+                          decoration: BoxDecoration(
+                            color: genreColour(g),
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                      ],
+                      Text(
+                        g?.label ?? 'Tout',
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+        ],
+      ),
+    );
+  }
+
+  /// The day, the arrows of two hours, the half hours.
+  Widget _timeBar(
+    DateTime now,
+    bool narrow,
+    double channelWidth,
+    double perMinute,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+      child: Row(
+        children: [
+          SizedBox(
+            width: channelWidth,
+            child: Row(
+              children: [
+                IconButton(
+                  tooltip: '2 h plus tôt',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.chevron_left),
+                  onPressed: () => _shift(-_step),
+                ),
+                if (!narrow)
+                  Expanded(
+                    child: TextButton(
+                      onPressed: _jump,
+                      child: Text(
+                        guideDayLabel(_start, now),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                if (narrow)
+                  IconButton(
+                    tooltip: 'Aller à…',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.schedule),
+                    onPressed: _jump,
+                  ),
+                IconButton(
+                  tooltip: '2 h plus tard',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.chevron_right),
+                  onPressed: () => _shift(_step),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: SizedBox(
+              height: 24,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  for (var m = 0; m < _span.inMinutes; m += 30)
+                    Positioned(
+                      left: m * perMinute,
+                      child: Text(
+                        formatClock(_start.add(Duration(minutes: m))),
+                        style: const TextStyle(
+                          color: BtfColors.blush,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final now = watchGuideTime(ref, context);
@@ -117,113 +236,8 @@ class _GuideGridState extends ConsumerState<GuideGrid> {
             children: [
               // Highlights one kind of programme when the guide says what
               // each one is.
-              if (genres)
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
-                  child: Row(
-                    children: [
-                      for (final g in [null, ...EpgGenre.values])
-                        if (g != EpgGenre.other)
-                          Padding(
-                            padding: const EdgeInsets.only(right: 6),
-                            child: FocusTile(
-                              selected: _genre == g,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 4,
-                              ),
-                              onTap: () => setState(() => _genre = g),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  if (g != null) ...[
-                                    Container(
-                                      width: 10,
-                                      height: 10,
-                                      decoration: BoxDecoration(
-                                        color: genreColour(g),
-                                        shape: BoxShape.circle,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                  ],
-                                  Text(
-                                    g?.label ?? 'Tout',
-                                    style: const TextStyle(fontSize: 13),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                    ],
-                  ),
-                ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
-                child: Row(
-                  children: [
-                    SizedBox(
-                      width: channelWidth,
-                      child: Row(
-                        children: [
-                          IconButton(
-                            tooltip: '2 h plus tôt',
-                            visualDensity: VisualDensity.compact,
-                            icon: const Icon(Icons.chevron_left),
-                            onPressed: () => _shift(-_step),
-                          ),
-                          if (!narrow)
-                            Expanded(
-                              child: TextButton(
-                                onPressed: _jump,
-                                child: Text(
-                                  guideDayLabel(_start, now),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ),
-                          if (narrow)
-                            IconButton(
-                              tooltip: 'Aller à…',
-                              visualDensity: VisualDensity.compact,
-                              icon: const Icon(Icons.schedule),
-                              onPressed: _jump,
-                            ),
-                          IconButton(
-                            tooltip: '2 h plus tard',
-                            visualDensity: VisualDensity.compact,
-                            icon: const Icon(Icons.chevron_right),
-                            onPressed: () => _shift(_step),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Expanded(
-                      child: SizedBox(
-                        height: 24,
-                        child: Stack(
-                          clipBehavior: Clip.none,
-                          children: [
-                            for (var m = 0; m < _span.inMinutes; m += 30)
-                              Positioned(
-                                left: m * perMinute,
-                                child: Text(
-                                  formatClock(_start.add(Duration(minutes: m))),
-                                  style: const TextStyle(
-                                    color: BtfColors.blush,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              if (genres) _genreChips(),
+              _timeBar(now, narrow, channelWidth, perMinute),
             ],
           ),
           body: Stack(
