@@ -110,12 +110,7 @@ class PlayerScreen extends ConsumerStatefulWidget {
 class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   static const _maxRetries = 5;
 
-  late final _player = Playback(
-    mpv: ref.read(catalogStoreProvider).setting(playerEngineKey) == 'mpv',
-    bufferSize: 32 * 1024 * 1024,
-    compatible:
-        ref.read(catalogStoreProvider).setting(compatibleVideoKey) == 'true',
-  );
+  late final _player = Playback(bufferSize: 32 * 1024 * 1024);
   DisplayRate? _rate;
   PlayerWindow? _window;
 

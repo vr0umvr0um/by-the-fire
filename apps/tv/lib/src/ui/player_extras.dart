@@ -4,7 +4,6 @@ import 'dart:io';
 
 import 'package:btf_ui/btf_ui.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:media_kit_video/media_kit_video.dart';
 
 import '../player/playback.dart';
 
@@ -162,22 +161,6 @@ Future<String?> saveScreenshot(Playback player, String title) async {
   await file.writeAsBytes(bytes);
   return file.path;
 }
-
-/// The setting that brings back the former way of showing the video, for
-/// a device or a stream the direct one does not suit.
-const compatibleVideoKey = 'tv.video.compatible';
-
-/// How the video reaches the screen. On Android, the decoder draws
-/// straight into the picture (no copy of each image through the GPU): a
-/// small TV box keeps the image in step with the sound. Subtitles are
-/// drawn by the app, so they still show.
-VideoControllerConfiguration videoConfiguration({bool compatible = false}) =>
-    Platform.isAndroid && !compatible
-    ? const VideoControllerConfiguration(
-        vo: 'mediacodec_embed',
-        hwdec: 'mediacodec',
-      )
-    : const VideoControllerConfiguration();
 
 /// The buttons of a player bar: a rose ring when the remote is on them.
 class RemoteButtons extends StatelessWidget {

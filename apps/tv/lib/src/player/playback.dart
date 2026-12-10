@@ -10,26 +10,16 @@ import 'mpv_playback.dart';
 export 'package:media_kit/media_kit.dart'
     show AudioTrack, PlayerState, PlayerStream, SubtitleTrack, Track, Tracks;
 
-/// Setting: 'mpv' to play with the former player on Android (a stream or
-/// a device the Android player does not suit).
-const playerEngineKey = 'tv.video.engine';
-
 /// What the player screens need from a video player. Two of them:
 ///
 /// - On Android, the system's own player (ExoPlayer). Its images go
 ///   straight to the screen, each one on time: no stutter. The picture
 ///   lies behind the app, which leaves the player screen see-through.
-/// - Elsewhere (Windows), or when chosen in the settings, mpv.
+/// - On Windows, mpv.
 abstract class Playback {
-  /// The player for this device. [bufferSize] and [compatible] (the older
-  /// way of drawing the picture) concern mpv only.
-  factory Playback({
-    required bool mpv,
-    required int bufferSize,
-    bool compatible = false,
-  }) => Platform.isAndroid && !mpv
-      ? ExoPlayback()
-      : MpvPlayback(bufferSize: bufferSize, compatible: compatible);
+  /// The player for this device. [bufferSize] concerns mpv only.
+  factory Playback({required int bufferSize}) =>
+      Platform.isAndroid ? ExoPlayback() : MpvPlayback(bufferSize: bufferSize);
 
   PlayerState get state;
   PlayerStream get stream;
