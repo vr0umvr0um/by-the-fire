@@ -543,7 +543,6 @@ class _SourceCard extends ConsumerWidget {
   }
 
   static String _date(DateTime d) {
-    String two(int n) => n.toString().padLeft(2, '0');
-    return '${two(d.day)}/${two(d.month)} à ${two(d.hour)}h${two(d.minute)}';
+    return '${twoDigits(d.day)}/${twoDigits(d.month)} à ${twoDigits(d.hour)}h${twoDigits(d.minute)}';
   }
 }

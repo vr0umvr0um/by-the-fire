@@ -664,7 +664,7 @@ class _VersionTile extends StatelessWidget {
                   ),
                   if (resumable)
                     Text(
-                      'Reprendre à ${formatDuration(progress!.position)}',
+                      'Reprendre à ${formatPlayTime(progress!.position)}',
                       style: const TextStyle(color: BtfColors.rose),
                     )
                   else if (watched)

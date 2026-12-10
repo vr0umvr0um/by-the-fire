@@ -198,6 +198,5 @@ class WatchJournalScreen extends ConsumerWidget {
 /// `4/12/2026 20:35`, local time.
 String formatDateTime(DateTime t) {
   final l = t.toLocal();
-  String two(int n) => n.toString().padLeft(2, '0');
-  return '${l.day}/${l.month}/${l.year} ${two(l.hour)}:${two(l.minute)}';
+  return '${l.day}/${l.month}/${l.year} ${twoDigits(l.hour)}:${twoDigits(l.minute)}';
 }

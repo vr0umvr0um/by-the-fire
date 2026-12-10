@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:btf_ui/btf_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../player/playback.dart';
@@ -152,15 +153,22 @@ Future<String?> saveScreenshot(Playback player, String title) async {
   final dir = Directory('$home\\Pictures\\By The Fire');
   await dir.create(recursive: true);
   final name = title.replaceAll(RegExp(r'[\\/:*?"<>|]'), ' ').trim();
-  String two(int n) => n.toString().padLeft(2, '0');
   final t = DateTime.now();
   final stamp =
-      '${t.year}-${two(t.month)}-${two(t.day)} '
-      '${two(t.hour)}h${two(t.minute)}m${two(t.second)}s';
+      '${t.year}-${twoDigits(t.month)}-${twoDigits(t.day)} '
+      '${twoDigits(t.hour)}h${twoDigits(t.minute)}m${twoDigits(t.second)}s';
   final file = File('${dir.path}\\$name $stamp.jpg');
   await file.writeAsBytes(bytes);
   return file.path;
 }
+
+/// Back in a player: Escape or Backspace on a computer, Back on a remote.
+final playerBackKeys = {
+  LogicalKeyboardKey.escape,
+  LogicalKeyboardKey.backspace,
+  LogicalKeyboardKey.browserBack,
+  LogicalKeyboardKey.goBack,
+};
 
 /// The buttons of a player bar: a rose ring when the remote is on them.
 class RemoteButtons extends StatelessWidget {

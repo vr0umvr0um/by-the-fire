@@ -128,11 +128,10 @@ String releaseNotesText(String markdown) => markdown
 
 /// "à 22h13" today, else "le 03/12".
 String _when(DateTime t) {
-  String two(int n) => n.toString().padLeft(2, '0');
   final now = DateTime.now();
   return t.year == now.year && t.month == now.month && t.day == now.day
-      ? 'à ${t.hour}h${two(t.minute)}'
-      : 'le ${two(t.day)}/${two(t.month)}';
+      ? 'à ${t.hour}h${twoDigits(t.minute)}'
+      : 'le ${twoDigits(t.day)}/${twoDigits(t.month)}';
 }
 
 /// "Application" block of the settings: version and manual check.

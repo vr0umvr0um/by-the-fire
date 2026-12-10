@@ -416,11 +416,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     // other and OK presses it; Back leaves the bar.
     if (!_rootFocus.hasPrimaryFocus) {
       _showOverlay();
-      if (event is KeyDownEvent &&
-          (key == LogicalKeyboardKey.goBack ||
-              key == LogicalKeyboardKey.escape ||
-              key == LogicalKeyboardKey.browserBack ||
-              key == LogicalKeyboardKey.backspace)) {
+      if (event is KeyDownEvent && playerBackKeys.contains(key)) {
         _rootFocus.requestFocus();
         return KeyEventResult.handled;
       }
@@ -474,11 +470,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
       _screenshot();
     } else if (key == LogicalKeyboardKey.escape && (_fullscreen || _small)) {
       _toggleFullscreen();
-    } else if (key == LogicalKeyboardKey.escape ||
-        key == LogicalKeyboardKey.backspace ||
-        key == LogicalKeyboardKey.browserBack ||
-        key == LogicalKeyboardKey.goBack) {
-      // Back: Escape on a computer, Back on a remote.
+    } else if (playerBackKeys.contains(key)) {
       Navigator.of(context).maybePop();
     } else if (key == LogicalKeyboardKey.mediaPlayPause ||
         key == LogicalKeyboardKey.space) {
