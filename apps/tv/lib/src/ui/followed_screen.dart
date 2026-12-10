@@ -230,6 +230,111 @@ class _FollowedScreenState extends ConsumerState<FollowedScreen> {
     );
   }
 
+  /// The search field and the sort menu.
+  Widget _searchBar(FollowedFilter f) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+      child: Row(
+        children: [
+          Expanded(
+            // Down leaves the field for the chips and the posters.
+            child: CallbackShortcuts(
+              bindings: {
+                const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
+                    _field.focusInDirection(TraversalDirection.down),
+              },
+              child: TextField(
+                controller: _query,
+                focusNode: _field,
+                onChanged: (v) =>
+                    setState(() => _filter = _filter.copyWith(query: v)),
+                decoration: InputDecoration(
+                  isDense: true,
+                  prefixIcon: const Icon(Icons.search),
+                  hintText: 'Chercher dans ma liste',
+                  suffixIcon: ClearFieldButton(
+                    _query,
+                    onCleared: () =>
+                        setState(() => _filter = _filter.copyWith(query: '')),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          PopupMenuButton<FollowedSort>(
+            tooltip: 'Trier',
+            icon: const Icon(Icons.sort),
+            initialValue: f.sort,
+            onSelected: (s) => _set(f.copyWith(sort: s)),
+            itemBuilder: (_) => [
+              for (final s in FollowedSort.values)
+                CheckedPopupMenuItem(
+                  value: s,
+                  checked: s == f.sort,
+                  child: Text(s.label),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Films, séries, in the playlist or not, new, started.
+  Widget _filterChips(FollowedFilter f) {
+    Widget chip(String label, bool on, VoidCallback onTap) => Padding(
+      padding: const EdgeInsets.only(right: 6),
+      child: FilterChip(
+        label: Text(label),
+        selected: on,
+        onSelected: (_) => onTap(),
+      ),
+    );
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: Row(
+        children: [
+          for (final (kind, label) in const [
+            (TmdbKind.movie, 'Films'),
+            (TmdbKind.tv, 'Séries'),
+          ])
+            chip(
+              label,
+              f.kind == kind,
+              () => _set(f.copyWith(kind: () => f.kind == kind ? null : kind)),
+            ),
+          for (final (on, label) in const [
+            (true, 'Dans ma playlist'),
+            (false, 'Pas encore'),
+          ])
+            chip(
+              label,
+              f.available == on,
+              () => _set(
+                f.copyWith(available: () => f.available == on ? null : on),
+              ),
+            ),
+          chip(
+            'Nouveautés',
+            f.newOnly,
+            () => _set(f.copyWith(newOnly: !f.newOnly)),
+          ),
+          for (final (on, label) in const [
+            (true, 'En cours'),
+            (false, 'Pas commencées'),
+          ])
+            chip(
+              label,
+              f.started == on,
+              () =>
+                  _set(f.copyWith(started: () => f.started == on ? null : on)),
+            ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final all = ref.watch(followedProvider);
@@ -243,14 +348,6 @@ class _FollowedScreenState extends ConsumerState<FollowedScreen> {
     };
     final f = _filter;
     final works = filterFollowed(all, f, watched: watched);
-    Widget chip(String label, bool on, VoidCallback onTap) => Padding(
-      padding: const EdgeInsets.only(right: 6),
-      child: FilterChip(
-        label: Text(label),
-        selected: on,
-        onSelected: (_) => onTap(),
-      ),
-    );
     final width = mobile ? 120.0 : 170.0;
     final backdrop = mobile ? null : _backdrop;
     final list = CustomScrollView(
@@ -294,111 +391,7 @@ class _FollowedScreenState extends ConsumerState<FollowedScreen> {
           SliverToBoxAdapter(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        // Down leaves the field for the chips and the posters.
-                        child: CallbackShortcuts(
-                          bindings: {
-                            const SingleActivator(
-                              LogicalKeyboardKey.arrowDown,
-                            ): () => _field.focusInDirection(
-                              TraversalDirection.down,
-                            ),
-                          },
-                          child: TextField(
-                            controller: _query,
-                            focusNode: _field,
-                            onChanged: (v) => setState(
-                              () => _filter = _filter.copyWith(query: v),
-                            ),
-                            decoration: InputDecoration(
-                              isDense: true,
-                              prefixIcon: const Icon(Icons.search),
-                              hintText: 'Chercher dans ma liste',
-                              suffixIcon: ClearFieldButton(
-                                _query,
-                                onCleared: () => setState(
-                                  () => _filter = _filter.copyWith(query: ''),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      PopupMenuButton<FollowedSort>(
-                        tooltip: 'Trier',
-                        icon: const Icon(Icons.sort),
-                        initialValue: f.sort,
-                        onSelected: (s) => _set(f.copyWith(sort: s)),
-                        itemBuilder: (_) => [
-                          for (final s in FollowedSort.values)
-                            CheckedPopupMenuItem(
-                              value: s,
-                              checked: s == f.sort,
-                              child: Text(s.label),
-                            ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: Row(
-                    children: [
-                      for (final (kind, label) in const [
-                        (TmdbKind.movie, 'Films'),
-                        (TmdbKind.tv, 'Séries'),
-                      ])
-                        chip(
-                          label,
-                          f.kind == kind,
-                          () => _set(
-                            f.copyWith(
-                              kind: () => f.kind == kind ? null : kind,
-                            ),
-                          ),
-                        ),
-                      for (final (on, label) in const [
-                        (true, 'Dans ma playlist'),
-                        (false, 'Pas encore'),
-                      ])
-                        chip(
-                          label,
-                          f.available == on,
-                          () => _set(
-                            f.copyWith(
-                              available: () => f.available == on ? null : on,
-                            ),
-                          ),
-                        ),
-                      chip(
-                        'Nouveautés',
-                        f.newOnly,
-                        () => _set(f.copyWith(newOnly: !f.newOnly)),
-                      ),
-                      for (final (on, label) in const [
-                        (true, 'En cours'),
-                        (false, 'Pas commencées'),
-                      ])
-                        chip(
-                          label,
-                          f.started == on,
-                          () => _set(
-                            f.copyWith(
-                              started: () => f.started == on ? null : on,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
+              children: [_searchBar(f), _filterChips(f)],
             ),
           ),
           if (works.isEmpty)
