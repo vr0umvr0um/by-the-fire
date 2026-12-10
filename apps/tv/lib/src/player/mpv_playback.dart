@@ -6,19 +6,15 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import '../platform/playback_stats.dart';
-import '../ui/player_extras.dart' show videoConfiguration;
 import 'playback.dart';
 
-/// mpv (media_kit): Windows, and Android when chosen in the settings.
+/// mpv (media_kit), on Windows.
 class MpvPlayback implements Playback {
-  MpvPlayback({required int bufferSize, required bool compatible})
+  MpvPlayback({required int bufferSize})
     : _player = Player(
         configuration: PlayerConfiguration(bufferSize: bufferSize),
       ) {
-    _video = VideoController(
-      _player,
-      configuration: videoConfiguration(compatible: compatible),
-    );
+    _video = VideoController(_player);
     _stats = PlaybackStats.start(_player);
     final native = _player.platform;
     if (native is NativePlayer) {

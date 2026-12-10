@@ -19,9 +19,7 @@ import 'focus_tile.dart';
 import 'home_rows.dart';
 import 'keyboard_help.dart';
 import '../platform/display_rate.dart';
-import '../player/playback.dart' show playerEngineKey;
 import 'fullscreen.dart' show fullscreenScreenKey, screenCount;
-import 'player_extras.dart' show compatibleVideoKey;
 import 'player_screen.dart' show resumeChannelKey;
 import 'playlist_editor_screen.dart';
 import 'source_transfer_screens.dart';
@@ -155,37 +153,6 @@ class SettingsScreen extends ConsumerWidget {
             ref.read(userDataRevisionProvider.notifier).bump();
           },
         ),
-        // The Android player shows each image on time; mpv stays at hand
-        // for a stream or a device it does not suit.
-        if (ref.watch(formFactorProvider) != FormFactor.desktop)
-          SwitchListTile(
-            title: const Text('Ancien lecteur vidéo (mpv)'),
-            subtitle: const Text(
-              'À n’activer que si une chaîne ou un film ne se lit pas avec '
-              'le lecteur d’Android. Moins fluide.',
-            ),
-            value: store.setting(playerEngineKey) == 'mpv',
-            onChanged: (on) {
-              store.setSetting(playerEngineKey, on ? 'mpv' : null);
-              ref.read(userDataRevisionProvider.notifier).bump();
-            },
-          ),
-        // With mpv, a way back if the direct video output does not suit a
-        // stream or a device (black picture with sound).
-        if (ref.watch(formFactorProvider) != FormFactor.desktop &&
-            store.setting(playerEngineKey) == 'mpv')
-          SwitchListTile(
-            title: const Text('Affichage vidéo compatible'),
-            subtitle: const Text(
-              'À n’activer que si une vidéo reste noire alors que le son '
-              'passe. Plus lent : l’image peut prendre du retard sur le son.',
-            ),
-            value: store.setting(compatibleVideoKey) == 'true',
-            onChanged: (on) {
-              store.setSetting(compatibleVideoKey, on ? 'true' : null);
-              ref.read(userDataRevisionProvider.notifier).bump();
-            },
-          ),
         // Default on; off for a TV that goes dark too long at each change.
         if (ref.watch(formFactorProvider).isTv)
           SwitchListTile(

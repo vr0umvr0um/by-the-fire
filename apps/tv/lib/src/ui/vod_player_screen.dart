@@ -85,12 +85,7 @@ class VodPlayerScreen extends ConsumerStatefulWidget {
 }
 
 class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
-  late final _player = Playback(
-    mpv: ref.read(catalogStoreProvider).setting(playerEngineKey) == 'mpv',
-    bufferSize: 64 * 1024 * 1024,
-    compatible:
-        ref.read(catalogStoreProvider).setting(compatibleVideoKey) == 'true',
-  );
+  late final _player = Playback(bufferSize: 64 * 1024 * 1024);
   DisplayRate? _rate;
   PlayerWindow? _window;
 
