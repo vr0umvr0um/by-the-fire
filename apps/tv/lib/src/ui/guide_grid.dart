@@ -370,103 +370,7 @@ class _GuideRow extends StatelessWidget {
       if (from.isAfter(cursor)) {
         cells.add(SizedBox(width: x(from) - x(cursor)));
       }
-      final onAir = p.isOnAir(now);
-      final width = x(to) - x(from);
-      final genre = p.genre;
-      final colour = genreColour(genre);
-      final faded = highlight != null && genre != highlight;
-      final alarm = reminded(p);
-      cells.add(
-        SizedBox(
-          width: width,
-          child: Padding(
-            padding: const EdgeInsets.all(2),
-            // The whole title and the times on hover: a narrow or cut tile
-            // says too little.
-            child: Tooltip(
-              message:
-                  '${formatClock(p.start)} – ${formatClock(p.stop)} · ${p.title}'
-                  '${genre == EpgGenre.other ? '' : ' · ${p.category}'}'
-                  '${alarm ? ' · rappel prévu' : ''}',
-              waitDuration: const Duration(milliseconds: 400),
-              child: Opacity(
-                opacity: faded ? 0.35 : 1,
-                child: FocusTile(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  selected: onAir,
-                  // The programme on air plays; the others say what they
-                  // are (and offer a reminder).
-                  onTap: onAir ? onPlay : () => _showProgramme(context, p),
-                  onLongPress: () => _showProgramme(context, p),
-                  // Too narrow for a readable word: the tile alone (a long
-                  // press shows the programme).
-                  child: Container(
-                    // The colour of its genre, on the left edge.
-                    decoration: colour == null
-                        ? null
-                        : BoxDecoration(
-                            border: Border(
-                              left: BorderSide(color: colour, width: 3),
-                            ),
-                          ),
-                    padding: colour == null
-                        ? null
-                        : const EdgeInsets.only(left: 6),
-                    child: width < 48
-                        ? const SizedBox.expand()
-                        : Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                p.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: p.stop.isBefore(now)
-                                      ? BtfColors.blush
-                                      : null,
-                                ),
-                              ),
-                              if (width >= 64)
-                                Row(
-                                  children: [
-                                    Flexible(
-                                      child: Text(
-                                        formatClock(p.start),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.clip,
-                                        softWrap: false,
-                                        style: const TextStyle(
-                                          color: BtfColors.blush,
-                                          fontSize: 11,
-                                        ),
-                                      ),
-                                    ),
-                                    if (alarm && width >= 96)
-                                      const Padding(
-                                        padding: EdgeInsets.only(left: 4),
-                                        child: Icon(
-                                          Icons.alarm,
-                                          size: 12,
-                                          color: BtfColors.rose,
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                            ],
-                          ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
+      cells.add(_cell(context, p, x(to) - x(from)));
       cursor = to;
     }
     return Row(
@@ -520,6 +424,99 @@ class _GuideRow extends StatelessWidget {
             child: ClipRect(child: Row(children: cells)),
           ),
       ],
+    );
+  }
+
+  /// One programme, [width] wide: its genre's colour, the time, a reminder.
+  Widget _cell(BuildContext context, EpgProgramme p, double width) {
+    final onAir = p.isOnAir(now);
+    final genre = p.genre;
+    final colour = genreColour(genre);
+    final faded = highlight != null && genre != highlight;
+    final alarm = reminded(p);
+    return SizedBox(
+      width: width,
+      child: Padding(
+        padding: const EdgeInsets.all(2),
+        // The whole title and the times on hover: a narrow or cut tile
+        // says too little.
+        child: Tooltip(
+          message:
+              '${formatClock(p.start)} – ${formatClock(p.stop)} · ${p.title}'
+              '${genre == EpgGenre.other ? '' : ' · ${p.category}'}'
+              '${alarm ? ' · rappel prévu' : ''}',
+          waitDuration: const Duration(milliseconds: 400),
+          child: Opacity(
+            opacity: faded ? 0.35 : 1,
+            child: FocusTile(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              selected: onAir,
+              // The programme on air plays; the others say what they
+              // are (and offer a reminder).
+              onTap: onAir ? onPlay : () => _showProgramme(context, p),
+              onLongPress: () => _showProgramme(context, p),
+              // Too narrow for a readable word: the tile alone (a long
+              // press shows the programme).
+              child: Container(
+                // The colour of its genre, on the left edge.
+                decoration: colour == null
+                    ? null
+                    : BoxDecoration(
+                        border: Border(
+                          left: BorderSide(color: colour, width: 3),
+                        ),
+                      ),
+                padding: colour == null ? null : const EdgeInsets.only(left: 6),
+                child: width < 48
+                    ? const SizedBox.expand()
+                    : Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            p.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: p.stop.isBefore(now)
+                                  ? BtfColors.blush
+                                  : null,
+                            ),
+                          ),
+                          if (width >= 64)
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    formatClock(p.start),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.clip,
+                                    softWrap: false,
+                                    style: const TextStyle(
+                                      color: BtfColors.blush,
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                ),
+                                if (alarm && width >= 96)
+                                  const Padding(
+                                    padding: EdgeInsets.only(left: 4),
+                                    child: Icon(
+                                      Icons.alarm,
+                                      size: 12,
+                                      color: BtfColors.rose,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                        ],
+                      ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 
