@@ -2,11 +2,70 @@ import 'dart:async';
 
 import 'dart:io';
 
+import 'package:btf_catalog/btf_catalog.dart';
 import 'package:btf_ui/btf_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../data/providers.dart';
+import '../platform/form_factor.dart';
 import '../player/playback.dart';
+import 'fullscreen.dart';
+
+/// What the channel player and the VOD player share around the picture:
+/// full screen, the small window (Windows) and the sleep timer.
+mixin PlayerChrome<T extends ConsumerStatefulWidget> on ConsumerState<T> {
+  Playback get player;
+  CatalogStore get store;
+
+  /// Shows the controls, for a while unless [keep].
+  void showOverlay({bool keep = false});
+
+  bool isFullscreen = false;
+
+  /// Windows: shrunk into a small window over the others.
+  bool isSmall = false;
+
+  late final sleepTimer = SleepTimer(
+    onWarn: () {
+      if (mounted) setState(() => sleepWarning = true);
+    },
+    onSleep: () {
+      player.pause();
+      if (mounted) Navigator.of(context).maybePop();
+    },
+  );
+  bool sleepWarning = false;
+
+  void setSleep(Duration? after) {
+    sleepTimer.set(after);
+    setState(() => sleepWarning = false);
+  }
+
+  Future<void> toggleFullscreen() async {
+    if (ref.read(formFactorProvider) != FormFactor.desktop) return;
+    if (isSmall) return toggleSmall();
+    setState(() => isFullscreen = !isFullscreen);
+    await setFullscreen(
+      isFullscreen,
+      screen: int.tryParse(store.setting(fullscreenScreenKey) ?? ''),
+    );
+    // The controls in sight (and clickable) right after the change.
+    if (mounted) showOverlay();
+  }
+
+  /// Windows: the player in a small window over the others, or back.
+  Future<void> toggleSmall() async {
+    if (ref.read(formFactorProvider) != FormFactor.desktop) return;
+    setState(() {
+      isSmall = !isSmall;
+      isFullscreen = false;
+    });
+    await setWindowPip(isSmall, store);
+    if (mounted) showOverlay();
+  }
+}
 
 /// Stops the playback after a while (falling asleep in front of a
 /// series): a warning a minute before, then [onSleep].

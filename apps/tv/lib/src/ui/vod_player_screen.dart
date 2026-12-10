@@ -84,7 +84,13 @@ class VodPlayerScreen extends ConsumerStatefulWidget {
   ConsumerState<VodPlayerScreen> createState() => _VodPlayerScreenState();
 }
 
-class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
+class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
+    with PlayerChrome<VodPlayerScreen> {
+  @override
+  Playback get player => _player;
+  @override
+  CatalogStore get store => _store;
+
   late final _player = Playback(bufferSize: 64 * 1024 * 1024);
   DisplayRate? _rate;
   PlayerWindow? _window;
@@ -109,10 +115,6 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
   Timer? _overlayTimer;
   String? _status;
   bool _failed = false;
-  bool _fullscreen = false;
-
-  /// Windows: shrunk into a small window over the others.
-  bool _small = false;
   DateTime _lastSave = DateTime.fromMillisecondsSinceEpoch(0);
 
   /// Logged in the journal during this playback of the current entry.
@@ -135,17 +137,6 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
   /// générique ». Back hides it for this episode.
   bool _credits = false;
   bool _creditsDismissed = false;
-
-  late final _sleep = SleepTimer(
-    onWarn: () {
-      if (mounted) setState(() => _sleepWarning = true);
-    },
-    onSleep: () {
-      _player.pause();
-      if (mounted) Navigator.of(context).maybePop();
-    },
-  );
-  bool _sleepWarning = false;
 
   /// The remembered languages were applied to the current entry.
   bool _tracksApplied = false;
@@ -263,10 +254,10 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
     }
     _overlayTimer?.cancel();
     _nextTimer?.cancel();
-    _sleep.cancel();
+    sleepTimer.cancel();
     releaseMediaKeys(_onMediaKey);
-    if (_fullscreen) setFullscreen(false);
-    if (_small) setWindowPip(false, _store);
+    if (isFullscreen) setFullscreen(false);
+    if (isSmall) setWindowPip(false, _store);
     _rate?.leave();
     _window?.leave();
     _player.dispose();
@@ -451,6 +442,9 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
     _showOverlay();
   }
 
+  @override
+  void showOverlay({bool keep = false}) => _showOverlay(keep: keep);
+
   void _showOverlay({bool keep = false}) {
     _overlayTimer?.cancel();
     if (mounted) setState(() => _overlay = true);
@@ -472,18 +466,6 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
     _showOverlay(keep: !_player.state.playing);
   }
 
-  Future<void> _toggleFullscreen() async {
-    if (ref.read(formFactorProvider) != FormFactor.desktop) return;
-    if (_small) return _toggleSmall();
-    setState(() => _fullscreen = !_fullscreen);
-    await setFullscreen(
-      _fullscreen,
-      screen: int.tryParse(_store.setting(fullscreenScreenKey) ?? ''),
-    );
-    // The controls in sight (and clickable) right after the change.
-    if (mounted) _showOverlay();
-  }
-
   Future<void> _showTracks() async {
     _overlayTimer?.cancel();
     final e = _entry;
@@ -492,8 +474,8 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
       builder: (_) => TracksDialog(
         player: _player,
         speed: true,
-        sleepAt: _sleep.at,
-        onSleep: _setSleep,
+        sleepAt: sleepTimer.at,
+        onSleep: setSleep,
         onAudio: (l) => _store.tryWrite(
           () => _store.setTrackPreference(e.sourceId, e.groupKey, audio: l),
         ),
@@ -502,22 +484,6 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
         ),
       ),
     );
-    if (mounted) _showOverlay();
-  }
-
-  void _setSleep(Duration? after) {
-    _sleep.set(after);
-    setState(() => _sleepWarning = false);
-  }
-
-  /// Windows: the player in a small window over the others, or back.
-  Future<void> _toggleSmall() async {
-    if (ref.read(formFactorProvider) != FormFactor.desktop) return;
-    setState(() {
-      _small = !_small;
-      _fullscreen = false;
-    });
-    await setWindowPip(_small, _store);
     if (mounted) _showOverlay();
   }
 
@@ -535,7 +501,7 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
       return KeyEventResult.ignored;
     }
     // The countdown and the sleep warning answer OK and Back first.
-    if ((_nextIn != null || _sleepWarning) && event is KeyDownEvent) {
+    if ((_nextIn != null || sleepWarning) && event is KeyDownEvent) {
       final ok = _okKeys.contains(key) || key == LogicalKeyboardKey.keyN;
       final back = playerBackKeys.contains(key);
       if (_nextIn != null && ok) {
@@ -546,8 +512,8 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
         _cancelCountdown();
         return KeyEventResult.handled;
       }
-      if (_sleepWarning && (ok || back)) {
-        _setSleep(null);
+      if (sleepWarning && (ok || back)) {
+        setSleep(null);
         return KeyEventResult.handled;
       }
     }
@@ -590,11 +556,11 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
       _open(_index + 1, resume: false);
     } else if (key == LogicalKeyboardKey.keyF ||
         key == LogicalKeyboardKey.f11) {
-      _toggleFullscreen();
+      toggleFullscreen();
     } else if (key == LogicalKeyboardKey.keyC) {
       _screenshot();
-    } else if (key == LogicalKeyboardKey.escape && (_fullscreen || _small)) {
-      _toggleFullscreen();
+    } else if (key == LogicalKeyboardKey.escape && (isFullscreen || isSmall)) {
+      toggleFullscreen();
     } else if (playerBackKeys.contains(key)) {
       // Back: Escape on a computer, Back on a remote.
       Navigator.of(context).maybePop();
@@ -634,7 +600,7 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
           // A double click fills the screen on a computer; a double tap
           // pauses on a phone.
           child: MouseDoubleClick(
-            onDoubleClick: desktop ? _toggleFullscreen : null,
+            onDoubleClick: desktop ? toggleFullscreen : null,
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: () =>
@@ -661,13 +627,13 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
                         ),
                       ),
                     AnimatedOpacity(
-                      opacity: _overlay && !_inPip && !_small ? 1 : 0,
+                      opacity: _overlay && !_inPip && !isSmall ? 1 : 0,
                       duration: const Duration(milliseconds: 200),
                       child: IgnorePointer(
-                        ignoring: !_overlay || _inPip || _small,
+                        ignoring: !_overlay || _inPip || isSmall,
                         // Hidden, its buttons cannot take the focus.
                         child: ExcludeFocus(
-                          excluding: !_overlay || _inPip || _small,
+                          excluding: !_overlay || _inPip || isSmall,
                           child: RemoteButtons(
                             child: _VodOverlay(
                               player: _player,
@@ -681,23 +647,23 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
                               onSeekBy: _seekBy,
                               onTracks: _showTracks,
                               onNext: () => _open(_index + 1, resume: false),
-                              fullscreen: _fullscreen,
-                              onFullscreen: desktop ? _toggleFullscreen : null,
-                              onSmall: desktop ? _toggleSmall : null,
+                              fullscreen: isFullscreen,
+                              onFullscreen: desktop ? toggleFullscreen : null,
+                              onSmall: desktop ? toggleSmall : null,
                             ),
                           ),
                         ),
                       ),
                     ),
-                    if (_small)
+                    if (isSmall)
                       SmallWindowControls(
                         visible: _overlay,
-                        onExpand: _toggleSmall,
+                        onExpand: toggleSmall,
                         playing: _player.stream.playing,
                         playingNow: _player.state.playing,
                         onPlayPause: _togglePlay,
                       ),
-                    if (_nextIn != null && !_small)
+                    if (_nextIn != null && !isSmall)
                       PlayerBanner(
                         text: 'Épisode suivant dans $_nextIn s',
                         hint: mobile ? null : 'OK : lire · Retour : annuler',
@@ -706,7 +672,7 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
                           ('Annuler', _cancelCountdown),
                         ],
                       )
-                    else if (_credits && !_small)
+                    else if (_credits && !isSmall)
                       PlayerBanner(
                         text: 'Générique de fin',
                         hint: mobile
@@ -720,11 +686,11 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen> {
                           ('Rester', _skipCreditsLater),
                         ],
                       )
-                    else if (_sleepWarning)
+                    else if (sleepWarning)
                       PlayerBanner(
                         text: 'Mise en veille dans 1 min',
                         hint: mobile ? null : 'OK : continuer à regarder',
-                        actions: [('Continuer', () => _setSleep(null))],
+                        actions: [('Continuer', () => setSleep(null))],
                       ),
                   ],
                 ),
