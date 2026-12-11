@@ -188,8 +188,15 @@ class SourceSetup {
       );
       await _vault(() => secrets.saveGuide(id, guide));
       store
-        ..setSourceHeaders(id, userAgent: draft.userAgent, referer: draft.referer)
-        ..setSourceLiveHls(id, draft.kind == SourceKind.xtream && draft.liveHls);
+        ..setSourceHeaders(
+          id,
+          userAgent: draft.userAgent,
+          referer: draft.referer,
+        )
+        ..setSourceLiveHls(
+          id,
+          draft.kind == SourceKind.xtream && draft.liveHls,
+        );
     } on SourceSetupException {
       // Never a source without its logins: the form stays, to try again.
       if (added case final id?) store.removeSource(id);
