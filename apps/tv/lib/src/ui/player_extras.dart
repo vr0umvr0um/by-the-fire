@@ -11,6 +11,28 @@ import '../platform/form_factor.dart';
 import '../player/playback.dart';
 import 'fullscreen.dart';
 
+/// Setting: how far the arrows, the buttons and a double tap jump in a
+/// film or an episode, in seconds.
+const seekStepKey = 'tv.vod.step';
+const seekSteps = [5, 10, 30, 60];
+
+Duration seekStepOf(CatalogStore store) => Duration(
+  seconds: switch (int.tryParse(store.setting(seekStepKey) ?? '')) {
+    final s? when seekSteps.contains(s) => s,
+    _ => 10,
+  },
+);
+
+/// The icon of a jump of [step]: « 10 » in a round arrow, or a double
+/// arrow past 30 s.
+IconData seekIcon(Duration step, {required bool forward}) =>
+    switch (step.inSeconds) {
+      5 => forward ? Icons.forward_5 : Icons.replay_5,
+      10 => forward ? Icons.forward_10 : Icons.replay_10,
+      30 => forward ? Icons.forward_30 : Icons.replay_30,
+      _ => forward ? Icons.fast_forward : Icons.fast_rewind,
+    };
+
 /// What the channel player and the VOD player share around the picture:
 /// full screen, the small window (Windows) and the sleep timer.
 mixin PlayerChrome<T extends ConsumerStatefulWidget> on ConsumerState<T> {

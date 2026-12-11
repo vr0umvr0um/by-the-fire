@@ -106,6 +106,7 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
 
   // Read once: dispose() saves the position and may not use ref.
   late final CatalogStore _store;
+  late final Duration _step;
   late final CatalogRevision _userData;
 
   late int _index = widget.index;
@@ -159,6 +160,7 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
       },
     );
     _store = ref.read(catalogStoreProvider);
+    _step = seekStepOf(_store);
     _userData = ref.read(userDataRevisionProvider.notifier);
     _threshold = _store.watchThreshold;
     _device = ref.read(deviceNameProvider);
@@ -512,8 +514,8 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
       }
     }
     final repeatable = {
-      LogicalKeyboardKey.arrowLeft: const Duration(seconds: -10),
-      LogicalKeyboardKey.arrowRight: const Duration(seconds: 10),
+      LogicalKeyboardKey.arrowLeft: -_step,
+      LogicalKeyboardKey.arrowRight: _step,
       LogicalKeyboardKey.mediaRewind: const Duration(seconds: -30),
       LogicalKeyboardKey.mediaFastForward: const Duration(seconds: 30),
     }[key];
@@ -627,6 +629,7 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
                               onClose: () => Navigator.of(context).maybePop(),
                               onPlayPause: _togglePlay,
                               onSeekBy: _seekBy,
+                              step: _step,
                               onTracks: _showTracks,
                               onNext: () => _open(_index + 1, resume: false),
                               fullscreen: isFullscreen,
@@ -689,6 +692,7 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
           volume: () => _player.state.volume,
           setVolume: _player.setVolume,
           onSeekBy: _seekBy,
+          seekStep: _step,
           position: () => _position,
           duration: () => _duration,
           onDoubleTap: _togglePlay,
@@ -708,6 +712,7 @@ class _VodOverlay extends StatelessWidget {
     required this.onClose,
     required this.onPlayPause,
     required this.onSeekBy,
+    required this.step,
     required this.onTracks,
     required this.onNext,
     this.fullscreen = false,
@@ -726,6 +731,9 @@ class _VodOverlay extends StatelessWidget {
   final VoidCallback onClose;
   final VoidCallback onPlayPause;
   final ValueChanged<Duration> onSeekBy;
+
+  /// How far the two jump buttons go.
+  final Duration step;
   final VoidCallback onTracks;
   final VoidCallback onNext;
   final bool fullscreen;
@@ -832,8 +840,8 @@ class _VodOverlay extends StatelessWidget {
                   if (showButtons) ...[
                     IconButton(
                       iconSize: 32,
-                      icon: const Icon(Icons.replay_10),
-                      onPressed: () => onSeekBy(const Duration(seconds: -10)),
+                      icon: Icon(seekIcon(step, forward: false)),
+                      onPressed: () => onSeekBy(-step),
                     ),
                     StreamBuilder<bool>(
                       stream: player.stream.playing,
@@ -850,8 +858,8 @@ class _VodOverlay extends StatelessWidget {
                     ),
                     IconButton(
                       iconSize: 32,
-                      icon: const Icon(Icons.forward_10),
-                      onPressed: () => onSeekBy(const Duration(seconds: 10)),
+                      icon: Icon(seekIcon(step, forward: true)),
+                      onPressed: () => onSeekBy(step),
                     ),
                   ] else
                     StreamBuilder<bool>(

@@ -4,6 +4,8 @@ import 'package:btf_ui/btf_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'player_extras.dart';
+
 /// Brightness of this window (Android), 0 to 1; null elsewhere or unknown.
 /// Set back to the system's when the player closes.
 class ScreenBrightness {
@@ -31,7 +33,7 @@ class ScreenBrightness {
 /// - slide up or down on the left: brightness; on the right: volume;
 /// - with [onZap] (live TV), a quick slide in the middle changes channel;
 /// - with [onSeekBy] (movies, series), slide sideways to move in time, and
-///   double tap on the left or the right: 10 s back or forward;
+///   double tap on the left or the right: [seekStep] back or forward;
 /// - double tap in the middle: [onDoubleTap] (pause).
 /// A small pill shows what changes.
 class PlayerGestures extends StatefulWidget {
@@ -41,6 +43,7 @@ class PlayerGestures extends StatefulWidget {
     required this.setVolume,
     required this.child,
     this.onSeekBy,
+    this.seekStep = const Duration(seconds: 10),
     this.position,
     this.duration,
     this.onZap,
@@ -52,6 +55,7 @@ class PlayerGestures extends StatefulWidget {
   final void Function(double volume) setVolume;
   final Widget child;
   final void Function(Duration delta)? onSeekBy;
+  final Duration seekStep;
 
   /// For the pill while sliding sideways: where the slide would land.
   final Duration Function()? position;
@@ -184,11 +188,17 @@ class _PlayerGesturesState extends State<PlayerGestures> {
     final x = _doubleTapAt?.dx;
     final seek = widget.onSeekBy;
     if (seek != null && x != null && x < width / 3) {
-      seek(const Duration(seconds: -10));
-      _show(Icons.replay_10, '−10 s');
+      seek(-widget.seekStep);
+      _show(
+        seekIcon(widget.seekStep, forward: false),
+        '−${widget.seekStep.inSeconds} s',
+      );
     } else if (seek != null && x != null && x > width * 2 / 3) {
-      seek(const Duration(seconds: 10));
-      _show(Icons.forward_10, '+10 s');
+      seek(widget.seekStep);
+      _show(
+        seekIcon(widget.seekStep, forward: true),
+        '+${widget.seekStep.inSeconds} s',
+      );
     } else {
       widget.onDoubleTap?.call();
     }
