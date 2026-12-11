@@ -95,9 +95,11 @@ class UpdateController extends Notifier<UpdateState> {
     final updater = _updater;
     try {
       state = UpdateDownloading(update, 0);
+      // Android: the folder update_paths.xml shares with the installer.
+      // Windows: the temp folder is shared by both apps.
       final dir = Directory(
-        '${(await getTemporaryDirectory()).path}'
-        '${Platform.pathSeparator}${updater.target.filePrefix}-updates',
+        '${(await getTemporaryDirectory()).path}${Platform.pathSeparator}'
+        '${Platform.isAndroid ? 'updates' : '${updater.target.filePrefix}-updates'}',
       );
       if (await dir.exists()) await dir.delete(recursive: true);
       final file = await updater.download(
