@@ -58,7 +58,21 @@ class EpgService {
 
   static const _parallel = 4;
 
+  // Every row of a long channel list asks at each rebuild: kept until the
+  // clock ticks or the guide changes.
+  final _nowNext = <(int, String), NowNext>{};
+  (int, DateTime)? _nowNextAt;
+
   NowNext nowNext(CatalogItem item, DateTime now) {
+    final at = (_ref.read(guideRevisionProvider), now);
+    if (_nowNextAt != at) {
+      _nowNext.clear();
+      _nowNextAt = at;
+    }
+    return _nowNext[(item.sourceId, item.epgKey)] ??= _readNowNext(item, now);
+  }
+
+  NowNext _readNowNext(CatalogItem item, DateTime now) {
     final store = _ref.read(catalogStoreProvider);
     final fromGuide = store.nowNextOf(item, now);
     if (fromGuide.current != null || fromGuide.next != null) return fromGuide;
