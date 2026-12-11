@@ -20,6 +20,10 @@ import 'player_gestures.dart';
 import 'tracks_dialog.dart';
 
 /// A movie or an episode to play.
+/// « Film suivant » or « Épisode suivant », after the current video.
+String nextLabel(VodEntry next) =>
+    next.kind == ContentKind.movie ? 'Film suivant' : 'Épisode suivant';
+
 class VodEntry {
   const VodEntry({
     required this.sourceId,
@@ -647,7 +651,9 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
                               playFocus: _playFocus,
                               remoteHint: !mobile,
                               showButtons: true,
-                              hasNext: hasNext,
+                              next: hasNext
+                                  ? nextLabel(widget.queue[_index + 1])
+                                  : null,
                               onClose: () => Navigator.of(context).maybePop(),
                               onPlayPause: _togglePlay,
                               onSeekBy: _seekBy,
@@ -672,7 +678,9 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
                       ),
                     if (_nextIn != null && !isSmall)
                       PlayerBanner(
-                        text: 'Épisode suivant dans $_nextIn s',
+                        text:
+                            '${nextLabel(widget.queue[_index + 1])} '
+                            'dans $_nextIn s',
                         hint: mobile ? null : 'OK : lire · Retour : annuler',
                         actions: [
                           ('Lire maintenant', () => _open(_index + 1)),
@@ -730,7 +738,7 @@ class _VodOverlay extends StatelessWidget {
     required this.playFocus,
     required this.showButtons,
     this.remoteHint = false,
-    required this.hasNext,
+    required this.next,
     required this.onClose,
     required this.onPlayPause,
     required this.onSeekBy,
@@ -749,7 +757,9 @@ class _VodOverlay extends StatelessWidget {
 
   /// Says how to reach the buttons with a remote.
   final bool remoteHint;
-  final bool hasNext;
+
+  /// « Film suivant » or « Épisode suivant »; null at the end of the queue.
+  final String? next;
   final VoidCallback onClose;
   final VoidCallback onPlayPause;
   final ValueChanged<Duration> onSeekBy;
@@ -897,16 +907,16 @@ class _VodOverlay extends StatelessWidget {
                     icon: const Icon(Icons.subtitles_outlined),
                     onPressed: onTracks,
                   ),
-                  if (hasNext)
+                  if (next case final next?)
                     narrow
                         ? IconButton(
-                            tooltip: 'Épisode suivant',
+                            tooltip: next,
                             icon: const Icon(Icons.skip_next),
                             onPressed: onNext,
                           )
                         : TextButton.icon(
                             icon: const Icon(Icons.skip_next),
-                            label: const Text('Épisode suivant'),
+                            label: Text(next),
                             onPressed: onNext,
                           ),
                   if (onSmall != null)

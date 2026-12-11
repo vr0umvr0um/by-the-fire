@@ -549,29 +549,17 @@ class _MovieVersions extends ConsumerWidget {
       saved.values.where((p) => p.finished).firstOrNull,
     );
     final downloads = !ref.watch(formFactorProvider).isTv;
-    VodEntry entryOf(CatalogItem v) => VodEntry(
-      sourceId: v.sourceId,
-      kind: ContentKind.movie,
-      externalId: v.externalId,
-      groupKey: v.groupKey,
-      // The title of the page, not the provider's.
-      title: v.renamed ? v.title : v.tmdb?.title ?? v.title,
-      subtitle: _versionLabel(v),
-      container: v.container,
-      url: v.url,
-      watch: movieTarget(v),
-    );
     Widget tile(int i, CatalogItem v) => _VersionTile(
       item: v,
       category: categories[v.categoryExternalId],
       progress: saved[v.externalId],
       watched: watched,
       autofocus: i == 0,
-      trailing: downloads ? DownloadButton(entryOf(v)) : null,
+      trailing: downloads ? DownloadButton(movieEntry(v)) : null,
       onPlay: (resume) => Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) =>
-              VodPlayerScreen(queue: [entryOf(v)], index: 0, resume: resume),
+              VodPlayerScreen(queue: [movieEntry(v)], index: 0, resume: resume),
         ),
       ),
     );
@@ -602,6 +590,19 @@ class _MovieVersions extends ConsumerWidget {
     );
   }
 }
+
+/// A film to play: its title as on its page, not the provider's.
+VodEntry movieEntry(CatalogItem v) => VodEntry(
+  sourceId: v.sourceId,
+  kind: ContentKind.movie,
+  externalId: v.externalId,
+  groupKey: v.groupKey,
+  title: v.renamed ? v.title : v.tmdb?.title ?? v.title,
+  subtitle: _versionLabel(v),
+  container: v.container,
+  url: v.url,
+  watch: movieTarget(v),
+);
 
 String _versionLabel(CatalogItem v) => [
   for (final l in v.audio) languageLabel(l),
