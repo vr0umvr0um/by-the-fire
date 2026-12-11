@@ -34,7 +34,9 @@ class LiveScreen extends ConsumerWidget {
         ),
       );
     }
-    final categories = store.categories(source.id, ContentKind.live);
+    final categories = ref.watch(
+      categoriesProvider((source.id, ContentKind.live)),
+    );
     // « Toutes les chaînes » goes through these categories.
     final total = categories.fold(0, (n, c) => n + c.itemCount);
     final favorites = store.favoriteChannels(source.id).length;

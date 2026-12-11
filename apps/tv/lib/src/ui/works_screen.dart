@@ -73,7 +73,7 @@ class WorksScreen extends ConsumerWidget {
             icon: Icons.fiber_new_outlined,
           ),
         BrowseCategory(allKey, series ? 'Toutes les séries' : 'Tous les films'),
-        for (final c in store.categories(source.id, kind))
+        for (final c in ref.watch(categoriesProvider((source.id, kind))))
           BrowseCategory(c.externalId, c.name, count: c.itemCount),
       ],
       builder: (context, c) =>
