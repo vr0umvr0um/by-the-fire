@@ -204,7 +204,12 @@ class GuideController extends Notifier<Map<int, GuideStatus>> {
       return credentials?.xmltvUrl.toString();
     }
     final m3u = await secrets.m3uLocation(source.id);
-    return m3u == null ? null : m3uGuideUrl(m3u);
+    return m3u == null
+        ? null
+        : m3uGuideUrl(
+            m3u,
+            headers: ref.read(catalogStoreProvider).sourceHeaders(source.id),
+          );
   }
 
   /// Reads the full guide of a source again, if it has one.

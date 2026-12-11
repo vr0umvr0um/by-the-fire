@@ -111,4 +111,20 @@ void main() {
     );
     expect(store.sources(), isEmpty);
   });
+
+  test('the User-Agent of a source goes with it to another device', () async {
+    final store = CatalogStore.inMemory();
+    addTearDown(store.close);
+    final c = container(_FlakyVault(0), store);
+    final id = store.addSource(kind: SourceKind.m3u, name: 'T', url: 'x');
+    await c.read(sourceSecretsProvider).saveM3u(id, '/tmp/list.m3u');
+    store.setSourceHeaders(id, userAgent: ' VLC/3.0.20 ', referer: '');
+    expect(store.sourceUserAgent(id), 'VLC/3.0.20');
+    expect(store.sourceReferer(id), isNull);
+    final draft = await c
+        .read(sourceSetupProvider)
+        .draftOf(store.sources().single);
+    expect(draft!.userAgent, 'VLC/3.0.20');
+    expect(draft.referer, isNull);
+  });
 }

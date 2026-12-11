@@ -14,6 +14,7 @@ const _draft = SourceDraft(
   username: 'utilisateur',
   password: 'motdepasse',
   guideFull: true,
+  userAgent: 'VLC/3.0.20',
 );
 
 void main() {

@@ -109,7 +109,11 @@ class ImportRunner {
       });
       final ImportReport report;
       if (xtream != null) {
-        final client = XtreamClient(xtream);
+        final client = XtreamClient(
+          xtream,
+          userAgent: store.sourceUserAgent(args.sourceId) ?? defaultUserAgent,
+          referer: store.sourceReferer(args.sourceId),
+        );
         try {
           report = await XtreamImporter(
             store: store,

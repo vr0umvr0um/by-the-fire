@@ -25,6 +25,19 @@ final sourceSecretsProvider = Provider<SourceSecrets>((ref) => SourceSecrets());
 ContentKind seriesKindOf(CatalogSource source) =>
     source.kind == SourceKind.xtream ? ContentKind.series : ContentKind.episode;
 
+/// An Xtream client with the User-Agent and Referer of the source.
+XtreamClient xtreamClientOf(
+  CatalogStore store,
+  int sourceId,
+  XtreamCredentials credentials, {
+  int retries = 3,
+}) => XtreamClient(
+  credentials,
+  retries: retries,
+  userAgent: store.sourceUserAgent(sourceId) ?? defaultUserAgent,
+  referer: store.sourceReferer(sourceId),
+);
+
 /// Opens an Xtream client for a source, runs [run] and closes it.
 Future<T?> withXtream<T>(
   Ref ref,
@@ -35,7 +48,12 @@ Future<T?> withXtream<T>(
     xtreamCredentialsProvider(sourceId).future,
   );
   if (credentials == null) return null;
-  final client = XtreamClient(credentials, retries: 1);
+  final client = xtreamClientOf(
+    ref.read(catalogStoreProvider),
+    sourceId,
+    credentials,
+    retries: 1,
+  );
   try {
     return await run(client);
   } finally {

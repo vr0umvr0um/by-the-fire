@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import '../epg/xmltv.dart';
 import '../model.dart';
+import '../store/source_headers.dart';
 import '../util/lenient.dart';
 import 'json_array_splitter.dart';
 import 'xtream_account.dart';
@@ -143,12 +144,14 @@ class XtreamClient {
     this.credentials, {
     HttpClient? httpClient,
     this.retries = 3,
-    this.userAgent = 'ByTheFire/0.1',
+    this.userAgent = defaultUserAgent,
+    this.referer,
   }) : _http = httpClient ?? _defaultClient();
 
   final XtreamCredentials credentials;
   final int retries;
   final String userAgent;
+  final String? referer;
   final HttpClient _http;
 
   static HttpClient _defaultClient() => HttpClient()
@@ -310,6 +313,9 @@ class XtreamClient {
   Future<HttpClientResponse> _get(Uri uri) async {
     final request = await _http.getUrl(uri);
     request.headers.set(HttpHeaders.userAgentHeader, userAgent);
+    if (referer case final r?) {
+      request.headers.set(HttpHeaders.refererHeader, r);
+    }
     request.headers.set(HttpHeaders.acceptEncodingHeader, 'gzip');
     final response = await request.close();
     if (response.statusCode != 200) {
