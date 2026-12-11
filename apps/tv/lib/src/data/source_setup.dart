@@ -187,11 +187,9 @@ class SourceSetup {
         full: draft.kind == SourceKind.xtream && draft.guideFull,
       );
       await _vault(() => secrets.saveGuide(id, guide));
-      store.setSourceHeaders(
-        id,
-        userAgent: draft.userAgent,
-        referer: draft.referer,
-      );
+      store
+        ..setSourceHeaders(id, userAgent: draft.userAgent, referer: draft.referer)
+        ..setSourceLiveHls(id, draft.kind == SourceKind.xtream && draft.liveHls);
     } on SourceSetupException {
       // Never a source without its logins: the form stays, to try again.
       if (added case final id?) store.removeSource(id);
@@ -249,6 +247,7 @@ class SourceSetup {
         guideFull: guide.full,
         userAgent: userAgent,
         referer: referer,
+        liveHls: store.sourceLiveHls(source.id),
       );
     }
     final location = await secrets.m3uLocation(source.id);

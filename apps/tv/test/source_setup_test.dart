@@ -127,4 +127,26 @@ void main() {
     expect(draft!.userAgent, 'VLC/3.0.20');
     expect(draft.referer, isNull);
   });
+
+  test('an Xtream source sent along keeps its live format', () async {
+    final store = CatalogStore.inMemory();
+    addTearDown(store.close);
+    final c = container(_FlakyVault(0), store);
+    final id = store.addSource(kind: SourceKind.xtream, name: 'X', url: 'x');
+    await c
+        .read(sourceSecretsProvider)
+        .saveXtream(
+          id,
+          XtreamCredentials(
+            server: 'http://exemple.test:8080',
+            username: 'utilisateur',
+            password: 'motdepasse',
+          ),
+        );
+    store.setSourceLiveHls(id, true);
+    final draft = await c
+        .read(sourceSetupProvider)
+        .draftOf(store.sources().single);
+    expect(draft!.liveHls, isTrue);
+  });
 }

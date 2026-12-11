@@ -21,6 +21,7 @@ class SourceDraft {
     this.guideFull = false,
     this.userAgent,
     this.referer,
+    this.liveHls = false,
   });
 
   factory SourceDraft.fromJson(Map<String, Object?> j) => SourceDraft(
@@ -35,6 +36,7 @@ class SourceDraft {
     guideFull: j['guideFull'] == true,
     userAgent: j['ua'] as String?,
     referer: j['referer'] as String?,
+    liveHls: j['hls'] == true,
   );
 
   final SourceKind kind;
@@ -56,6 +58,9 @@ class SourceDraft {
   final String? userAgent;
   final String? referer;
 
+  /// Xtream: live channels in HLS rather than MPEG-TS.
+  final bool liveHls;
+
   Map<String, Object?> toJson() => {
     'kind': kind.name,
     'name': name,
@@ -70,6 +75,7 @@ class SourceDraft {
     'guideFull': guideFull,
     'ua': ?userAgent,
     'referer': ?referer,
+    if (liveHls) 'hls': true,
   };
 
   @override
