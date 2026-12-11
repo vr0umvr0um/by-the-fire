@@ -185,20 +185,39 @@ class SubtitleLookSetting extends Notifier<SubtitleLook> {
   @override
   SubtitleLook build() {
     final store = ref.watch(catalogStoreProvider);
+    T? known<T>(List<T> values, T? value) =>
+        values.contains(value) ? value : null;
     return SubtitleLook(
       scale: double.tryParse(store.setting(SubtitleLook.scaleKey) ?? '') ?? 1,
       band: store.setting(SubtitleLook.bandKey) == 'true',
+      lift:
+          known(
+            SubtitleLook.lifts,
+            double.tryParse(store.setting(SubtitleLook.liftKey) ?? ''),
+          ) ??
+          SubtitleLook.lifts.first,
+      color:
+          known(
+            SubtitleLook.colors,
+            int.tryParse(store.setting(SubtitleLook.colorKey) ?? ''),
+          ) ??
+          SubtitleLook.colors.first,
     );
   }
 
-  void set({double? scale, bool? band}) {
+  void set({double? scale, bool? band, double? lift, int? color}) {
     final store = ref.read(catalogStoreProvider);
     final next = SubtitleLook(
       scale: scale ?? state.scale,
       band: band ?? state.band,
+      lift: lift ?? state.lift,
+      color: color ?? state.color,
     );
-    store.setSetting(SubtitleLook.scaleKey, '${next.scale}');
-    store.setSetting(SubtitleLook.bandKey, '${next.band}');
+    store
+      ..setSetting(SubtitleLook.scaleKey, '${next.scale}')
+      ..setSetting(SubtitleLook.bandKey, '${next.band}')
+      ..setSetting(SubtitleLook.liftKey, '${next.lift}')
+      ..setSetting(SubtitleLook.colorKey, '${next.color}');
     state = next;
   }
 }
@@ -207,6 +226,33 @@ class _LookOptions extends ConsumerWidget {
   const _LookOptions();
 
   static const _names = ['Petits', 'Normaux', 'Grands', 'Très grands'];
+  static const _heights = ['En bas', 'Plus haut', 'Haut'];
+  static const _colors = ['Blancs', 'Jaunes', 'Bleu clair'];
+
+  /// One line of choices; the chosen one in rose.
+  static Widget _choices<T>(
+    List<T> values,
+    List<String> names,
+    bool Function(T) chosen,
+    void Function(T) pick,
+  ) => Wrap(
+    spacing: 4,
+    runSpacing: 4,
+    children: [
+      for (final (i, v) in values.indexed)
+        FocusTile(
+          selected: chosen(v),
+          onTap: () => pick(v),
+          child: Text(
+            names[i],
+            style: TextStyle(
+              color: chosen(v) ? BtfColors.rose : null,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+    ],
+  );
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -216,25 +262,25 @@ class _LookOptions extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const _Header('Aspect des sous-titres'),
-        Wrap(
-          spacing: 4,
-          runSpacing: 4,
-          children: [
-            for (final (i, s) in SubtitleLook.scales.indexed)
-              FocusTile(
-                selected: (look.scale - s).abs() < 0.01,
-                onTap: () => setting.set(scale: s),
-                child: Text(
-                  _names[i],
-                  style: TextStyle(
-                    color: (look.scale - s).abs() < 0.01
-                        ? BtfColors.rose
-                        : null,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-          ],
+        _choices(
+          SubtitleLook.scales,
+          _names,
+          (s) => (look.scale - s).abs() < 0.01,
+          (s) => setting.set(scale: s),
+        ),
+        const SizedBox(height: 4),
+        _choices(
+          SubtitleLook.lifts,
+          _heights,
+          (l) => l == look.lift,
+          (l) => setting.set(lift: l),
+        ),
+        const SizedBox(height: 4),
+        _choices(
+          SubtitleLook.colors,
+          _colors,
+          (c) => c == look.color,
+          (c) => setting.set(color: c),
         ),
         _Toggle(
           label: 'Fond sombre derrière le texte',

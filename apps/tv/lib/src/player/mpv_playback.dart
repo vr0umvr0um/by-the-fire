@@ -107,20 +107,21 @@ class MpvPlayback implements Playback {
   }
 
   @override
-  Widget view({SubtitleLook look = const SubtitleLook()}) => Video(
-    controller: _video,
-    controls: NoVideoControls,
-    fill: Colors.black,
-    subtitleViewConfiguration: SubtitleViewConfiguration(
-      textScaler: TextScaler.linear(look.scale),
-      style: TextStyle(
-        height: 1.4,
-        fontSize: 32,
-        color: Colors.white,
-        backgroundColor: look.band ? const Color(0xaa000000) : null,
-        shadows: look.band ? null : subtitleOutline,
+  Widget view({SubtitleLook look = const SubtitleLook()}) => Stack(
+    fit: StackFit.expand,
+    children: [
+      // media_kit's own subtitle view keeps its first position: a change of
+      // look would wait for the next film.
+      Video(
+        controller: _video,
+        controls: NoVideoControls,
+        fill: Colors.black,
+        subtitleViewConfiguration: const SubtitleViewConfiguration(
+          visible: false,
+        ),
       ),
-    ),
+      SubtitleText(this, look),
+    ],
   );
 
   @override
