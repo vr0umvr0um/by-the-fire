@@ -284,10 +284,12 @@ class HomeRows extends ConsumerWidget {
       for (final p in store.continueWatching(source.id))
         if (workOf(p) case final item?) (p, item),
     ];
+    final favorites = store.favoriteChannels(source.id);
+    final favoriteIds = {for (final f in favorites) f.id};
     final channels = <CatalogItem>[
-      ...store.favoriteChannels(source.id),
+      ...favorites,
       for (final c in store.recentChannels(source.id))
-        if (!store.favoriteChannels(source.id).any((f) => f.id == c.id)) c,
+        if (!favoriteIds.contains(c.id)) c,
     ];
     final epg = ref.read(epgServiceProvider);
     Widget channel(List<CatalogItem> list, int i) {
