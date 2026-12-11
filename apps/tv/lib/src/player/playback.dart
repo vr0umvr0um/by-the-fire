@@ -31,7 +31,12 @@ abstract class Playback {
   /// (no background of its own).
   bool get behind;
 
-  Future<void> open(String url, {Duration? start});
+  /// [headers]: User-Agent and Referer of the source, if set.
+  Future<void> open(
+    String url, {
+    Duration? start,
+    Map<String, String> headers = const {},
+  });
   Future<void> play();
   Future<void> pause();
   Future<void> playOrPause();

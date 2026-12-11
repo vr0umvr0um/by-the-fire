@@ -251,6 +251,10 @@ class Downloads extends Notifier<Map<String, Download>> {
       if (url == null) throw const FileSystemException('no address');
       final client = _client ??= HttpClient();
       final request = await client.getUrl(url);
+      ref
+          .read(catalogStoreProvider)
+          .customSourceHeaders(e.sourceId)
+          .forEach(request.headers.set);
       final had = await part.exists() ? await part.length() : 0;
       if (had > 0) request.headers.set(HttpHeaders.rangeHeader, 'bytes=$had-');
       final response = await request.close();

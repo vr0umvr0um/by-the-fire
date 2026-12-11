@@ -115,6 +115,7 @@ class VideoPlayers(private val activity: Activity, messenger: BinaryMessenger) :
             "open" -> {
                 val url = call.argument<String>("url")!!
                 val start = (call.argument<Number>("start") ?: 0).toLong()
+                entry.headers(call.argument<Map<String, String>>("headers") ?: emptyMap())
                 entry.reset(url)
                 player.setMediaItem(MediaItem.fromUri(url), start)
                 player.prepare()
@@ -186,6 +187,7 @@ class VideoPlayers(private val activity: Activity, messenger: BinaryMessenger) :
 
     private inner class Entry(val id: Int) : Player.Listener, AnalyticsListener {
         val player: ExoPlayer
+        private val http = DefaultHttpDataSource.Factory()
         var width = 0
         var height = 0
         var pixelRatio = 1f
@@ -237,7 +239,7 @@ class VideoPlayers(private val activity: Activity, messenger: BinaryMessenger) :
 
         init {
             // The provider's address often moves from http to https.
-            val http = DefaultHttpDataSource.Factory()
+            http
                 .setAllowCrossProtocolRedirects(true)
                 .setConnectTimeoutMs(15_000)
                 .setReadTimeoutMs(20_000)
@@ -269,6 +271,13 @@ class VideoPlayers(private val activity: Activity, messenger: BinaryMessenger) :
             player.addAnalyticsListener(this)
             player.setVideoFrameMetadataListener(frames)
             main.post(ticker)
+        }
+
+        // User-Agent and Referer of the source, for the next loads. None:
+        // ExoPlayer's own User-Agent.
+        fun headers(headers: Map<String, String>) {
+            http.setUserAgent(headers["User-Agent"])
+            http.setDefaultRequestProperties(headers - "User-Agent")
         }
 
         fun reset(url: String) {
