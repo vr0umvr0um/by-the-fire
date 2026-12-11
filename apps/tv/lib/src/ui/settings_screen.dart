@@ -20,6 +20,7 @@ import 'home_rows.dart';
 import 'keyboard_help.dart';
 import '../platform/display_rate.dart';
 import 'fullscreen.dart' show fullscreenScreenKey, screenCount;
+import 'player_extras.dart' show seekStepKey, seekStepOf, seekSteps;
 import 'player_screen.dart' show resumeChannelKey;
 import 'playlist_editor_screen.dart';
 import 'source_transfer_screens.dart';
@@ -208,6 +209,23 @@ class _PlaybackSettings extends ConsumerWidget {
               ref.read(userDataRevisionProvider.notifier).bump();
             },
           ),
+        ListTile(
+          title: const Text('Saut dans un film ou un épisode'),
+          subtitle: const Text(
+            'Flèches gauche et droite, boutons du lecteur et double appui.',
+          ),
+          trailing: DropdownButton<int>(
+            value: seekStepOf(store).inSeconds,
+            items: [
+              for (final s in seekSteps)
+                DropdownMenuItem(value: s, child: Text('$s s')),
+            ],
+            onChanged: (v) {
+              store.setSetting(seekStepKey, v == 10 ? null : '$v');
+              ref.read(userDataRevisionProvider.notifier).bump();
+            },
+          ),
+        ),
         if (formFactor == FormFactor.desktop)
           FutureBuilder<int>(
             future: screenCount(),

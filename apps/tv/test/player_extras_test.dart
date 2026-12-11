@@ -1,5 +1,9 @@
+import 'package:btf_catalog/btf_catalog.dart';
+import 'package:btf_tv/src/data/providers.dart';
+import 'package:btf_tv/src/player/playback.dart';
 import 'package:btf_tv/src/ui/player_extras.dart';
 import 'package:btf_tv/src/ui/tracks_dialog.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -78,5 +82,32 @@ void main() {
     expect(find.text('Épisode suivant dans 7 s'), findsOneWidget);
     await tester.tap(find.text('Annuler'));
     expect(cancelled, isTrue);
+  });
+
+  test('the subtitles keep their height and colour', () {
+    final store = CatalogStore.inMemory();
+    addTearDown(store.close);
+    ProviderContainer open() => ProviderContainer(
+      overrides: [catalogStoreProvider.overrideWithValue(store)],
+    );
+    final first = open();
+    expect(first.read(subtitleLookProvider).lift, SubtitleLook.lifts.first);
+    first
+        .read(subtitleLookProvider.notifier)
+        .set(lift: SubtitleLook.lifts.last, color: SubtitleLook.colors.last);
+    first.dispose();
+    final look = open().read(subtitleLookProvider);
+    expect(look.lift, SubtitleLook.lifts.last);
+    expect(look.color, SubtitleLook.colors.last);
+  });
+
+  test('a jump step out of the list falls back to 10 s', () {
+    final store = CatalogStore.inMemory();
+    addTearDown(store.close);
+    expect(seekStepOf(store), const Duration(seconds: 10));
+    store.setSetting(seekStepKey, '30');
+    expect(seekStepOf(store), const Duration(seconds: 30));
+    store.setSetting(seekStepKey, '7');
+    expect(seekStepOf(store), const Duration(seconds: 10));
   });
 }
