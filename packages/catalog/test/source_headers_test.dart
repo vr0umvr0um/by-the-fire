@@ -46,4 +46,15 @@ void main() {
     store.setSourceHeaders(id, userAgent: ' ', referer: null);
     expect(store.sourceHeaders(id), {'User-Agent': defaultUserAgent});
   });
+
+  test('live channels in HLS rather than MPEG-TS, per source', () {
+    final store = CatalogStore.inMemory();
+    addTearDown(store.close);
+    final id = store.addSource(kind: SourceKind.xtream, name: 'X', url: 'x');
+    expect(store.sourceLiveHls(id), isFalse);
+    store.setSourceLiveHls(id, true);
+    expect(store.sourceLiveHls(id), isTrue);
+    store.setSourceLiveHls(id, false);
+    expect(store.sourceLiveHls(id), isFalse);
+  });
 }

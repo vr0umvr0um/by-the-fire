@@ -18,6 +18,13 @@ extension SourceHeaders on CatalogStore {
     setSetting('source.referer.$sourceId', clean(referer));
   }
 
+  /// Xtream: live channels asked for in HLS (`.m3u8`) rather than MPEG-TS,
+  /// for providers whose TS streams stall.
+  bool sourceLiveHls(int sourceId) => setting('source.hls.$sourceId') == 'true';
+
+  void setSourceLiveHls(int sourceId, bool hls) =>
+      setSetting('source.hls.$sourceId', hls ? 'true' : null);
+
   /// Only the headers set by hand: a player keeps its own User-Agent
   /// otherwise.
   Map<String, String> customSourceHeaders(int sourceId) => {

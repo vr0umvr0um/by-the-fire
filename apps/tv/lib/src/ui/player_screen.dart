@@ -272,7 +272,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     return credentials?.streamUrl(
       ContentKind.live,
       item.externalId,
-      container: item.container,
+      container: _store.sourceLiveHls(item.sourceId) ? 'm3u8' : item.container,
     );
   }
 

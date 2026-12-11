@@ -38,6 +38,7 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
   final _userAgent = TextEditingController();
   final _referer = TextEditingController();
   bool _guideFull = false;
+  bool _liveHls = false;
   bool _busy = false;
 
   /// Moves the guide of the source (null: the playlist's `tvg-shift`).
@@ -60,6 +61,7 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
     _kind = source.kind;
     _name.text = source.name;
     final store = ref.read(catalogStoreProvider);
+    _liveHls = store.sourceLiveHls(source.id);
     _userAgent.text = store.sourceUserAgent(source.id) ?? '';
     _referer.text = store.sourceReferer(source.id) ?? '';
     if (store.hasOwnGuideShift(source.id)) {
@@ -141,6 +143,7 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
               guideFull: _guideFull,
               userAgent: _userAgent.text,
               referer: _referer.text,
+              liveHls: _liveHls,
             ),
             editing: _editing,
           );
@@ -268,6 +271,17 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
               ),
               Text('Avancé', style: Theme.of(context).textTheme.titleMedium),
               const SizedBox(height: 12),
+              if (_kind == SourceKind.xtream)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: _liveHls,
+                  onChanged: (v) => setState(() => _liveHls = v),
+                  title: const Text('Chaînes en HLS (m3u8)'),
+                  subtitle: const Text(
+                    'Si les chaînes ne démarrent pas ou coupent souvent en '
+                    'MPEG-TS, le format habituel.',
+                  ),
+                ),
               _field(
                 _userAgent,
                 'User-Agent (facultatif)',
