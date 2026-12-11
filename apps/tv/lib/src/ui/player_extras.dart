@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'dart:io';
 
 import 'package:btf_catalog/btf_catalog.dart';
 import 'package:btf_ui/btf_ui.dart';
@@ -201,24 +200,6 @@ String playbackErrorMessage(String? error, {required bool live}) {
     return 'Format vidéo non pris en charge par cet appareil. $retry';
   }
   return live ? 'Flux indisponible. $retry' : 'Lecture impossible. $retry';
-}
-
-/// Windows: the current image saved in Images\By The Fire, named after
-/// [title] and the time. The file's path; null when nothing was saved.
-Future<String?> saveScreenshot(Playback player, String title) async {
-  final bytes = await player.screenshot();
-  final home = Platform.environment['USERPROFILE'];
-  if (bytes == null || bytes.isEmpty || home == null) return null;
-  final dir = Directory('$home\\Pictures\\By The Fire');
-  await dir.create(recursive: true);
-  final name = title.replaceAll(RegExp(r'[\\/:*?"<>|]'), ' ').trim();
-  final t = DateTime.now();
-  final stamp =
-      '${t.year}-${twoDigits(t.month)}-${twoDigits(t.day)} '
-      '${twoDigits(t.hour)}h${twoDigits(t.minute)}m${twoDigits(t.second)}s';
-  final file = File('${dir.path}\\$name $stamp.jpg');
-  await file.writeAsBytes(bytes);
-  return file.path;
 }
 
 /// Back in a player: Escape or Backspace on a computer, Back on a remote.

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
@@ -9,10 +8,7 @@ import 'playback.dart';
 
 /// mpv (media_kit), on Windows.
 class MpvPlayback implements Playback {
-  MpvPlayback({required int bufferSize})
-    : _player = Player(
-        configuration: PlayerConfiguration(bufferSize: bufferSize),
-      ) {
+  MpvPlayback() : _player = Player() {
     _video = VideoController(_player);
     final native = _player.platform;
     if (native is NativePlayer) {
@@ -84,13 +80,6 @@ class MpvPlayback implements Playback {
   Future<void> setSubtitleTrack(SubtitleTrack track) =>
       _player.setSubtitleTrack(track);
 
-  Future<void> _set(String property, String value) async {
-    final native = _player.platform;
-    if (native is NativePlayer) {
-      await native.setProperty(property, value).catchError((_) {});
-    }
-  }
-
   Future<String?> _get(String property) async {
     final native = _player.platform;
     if (native is! NativePlayer) return null;
@@ -101,31 +90,6 @@ class MpvPlayback implements Playback {
       return null;
     }
   }
-
-  @override
-  bool get tunable => true;
-
-  @override
-  Duration subtitleDelay = Duration.zero;
-
-  @override
-  Duration audioDelay = Duration.zero;
-
-  @override
-  Future<void> setSubtitleDelay(Duration delay) {
-    subtitleDelay = delay;
-    return _set('sub-delay', '${delay.inMilliseconds / 1000}');
-  }
-
-  @override
-  Future<void> setAudioDelay(Duration delay) {
-    audioDelay = delay;
-    return _set('audio-delay', '${delay.inMilliseconds / 1000}');
-  }
-
-  @override
-  Future<void> setNormalize(bool on) =>
-      _set('af', on ? 'lavfi=[dynaudnorm]' : '');
 
   @override
   Future<StreamDetails> details() async {
@@ -141,9 +105,6 @@ class MpvPlayback implements Playback {
       audioBitrate: whole(await _get('audio-bitrate')),
     );
   }
-
-  @override
-  Future<Uint8List?> screenshot() => _player.screenshot();
 
   @override
   Widget view({SubtitleLook look = const SubtitleLook()}) => Video(
