@@ -1,5 +1,5 @@
 ; Inno Setup script for By The Fire TV (Windows installer).
-; Built by .github/workflows/release-tv.yml with:
+; Built by .github/workflows/release.yml with:
 ;   ISCC /DAppVersion=1.2.0 /DSourceDir=<flutter Release folder> /DOutputDir=<dist> tv.iss
 
 #ifndef AppVersion

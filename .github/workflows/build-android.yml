@@ -1,5 +1,5 @@
 # Reusable: build signed release APKs (arm64 + armv7) for one app and upload
-# them as a workflow artifact. Called by release-tv.yml and release-tracker.yml.
+# them as a workflow artifact. Called by release.yml.
 name: Build Android (reusable)
 
 on:
