@@ -1,0 +1,27 @@
+# Reusable: format, analysis and tests of the whole repository. Called by
+# ci.yml on every push, and by release.yml before anything is built.
+name: Check (reusable)
+
+on:
+  workflow_call:
+
+jobs:
+  check:
+    name: Format, analyze, test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: "3.50.1"
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: dart format --output=none --set-exit-if-changed apps packages
+      - run: flutter analyze apps/tv apps/tracker packages/ui packages/catalog packages/common
+      - name: Test
+        run: |
+          for dir in apps/tv apps/tracker packages/ui packages/common; do
+            (cd "$dir" && flutter test)
+          done
+          (cd packages/catalog && dart test --reporter expanded)
