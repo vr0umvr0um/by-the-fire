@@ -6,6 +6,7 @@ import '../epg/epg_store.dart';
 import '../model.dart';
 import '../parsing/title_parser.dart';
 import '../store/catalog_store.dart';
+import '../store/source_headers.dart';
 import '../util/lenient.dart';
 import 'import_report.dart';
 import 'import_writer.dart';
@@ -126,7 +127,7 @@ class M3uImporter {
     if (uri != null && (uri.scheme == 'http' || uri.scheme == 'https')) {
       final http = _http ?? HttpClient();
       final request = await http.getUrl(uri);
-      request.headers.set(HttpHeaders.userAgentHeader, 'ByTheFire/0.1');
+      store.sourceHeaders(sourceId).forEach(request.headers.set);
       final response = await request.close();
       if (response.statusCode != 200) {
         await response.drain<void>();

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import '../store/catalog_store.dart';
+import '../store/source_headers.dart';
 import 'epg_store.dart';
 import 'xmltv.dart';
 
@@ -134,7 +135,7 @@ class XmltvImporter {
     final uri = Uri.tryParse(location);
     if (uri != null && (uri.scheme == 'http' || uri.scheme == 'https')) {
       final request = await http.getUrl(uri).timeout(_timeout);
-      request.headers.set(HttpHeaders.userAgentHeader, 'ByTheFire/0.1');
+      store.sourceHeaders(sourceId).forEach(request.headers.set);
       final response = await request.close().timeout(_timeout);
       if (response.statusCode != 200) {
         await response.drain<void>();
@@ -148,7 +149,11 @@ class XmltvImporter {
 
 /// The guide URL announced in the header of an M3U playlist
 /// (`url-tvg` or `x-tvg-url`), read from its first line only.
-Future<String?> m3uGuideUrl(String location, {HttpClient? httpClient}) async {
+Future<String?> m3uGuideUrl(
+  String location, {
+  HttpClient? httpClient,
+  Map<String, String> headers = const {'User-Agent': defaultUserAgent},
+}) async {
   final uri = Uri.tryParse(location);
   final remote = uri != null && (uri.scheme == 'http' || uri.scheme == 'https');
   final http = httpClient ?? HttpClient();
@@ -156,7 +161,7 @@ Future<String?> m3uGuideUrl(String location, {HttpClient? httpClient}) async {
     Stream<List<int>> bytes;
     if (remote) {
       final request = await http.getUrl(uri);
-      request.headers.set(HttpHeaders.userAgentHeader, 'ByTheFire/0.1');
+      headers.forEach(request.headers.set);
       final response = await request.close();
       if (response.statusCode != 200) return null;
       bytes = response;

@@ -19,6 +19,8 @@ class SourceDraft {
     this.m3u = '',
     this.guideUrl,
     this.guideFull = false,
+    this.userAgent,
+    this.referer,
   });
 
   factory SourceDraft.fromJson(Map<String, Object?> j) => SourceDraft(
@@ -31,6 +33,8 @@ class SourceDraft {
     m3u: (j['m3u'] as String?) ?? '',
     guideUrl: j['guide'] as String?,
     guideFull: j['guideFull'] == true,
+    userAgent: j['ua'] as String?,
+    referer: j['referer'] as String?,
   );
 
   final SourceKind kind;
@@ -48,6 +52,10 @@ class SourceDraft {
   final String? guideUrl;
   final bool guideFull;
 
+  /// For providers that only answer a given player.
+  final String? userAgent;
+  final String? referer;
+
   Map<String, Object?> toJson() => {
     'kind': kind.name,
     'name': name,
@@ -60,6 +68,8 @@ class SourceDraft {
       'm3u': m3u,
     'guide': ?guideUrl,
     'guideFull': guideFull,
+    'ua': ?userAgent,
+    'referer': ?referer,
   };
 
   @override

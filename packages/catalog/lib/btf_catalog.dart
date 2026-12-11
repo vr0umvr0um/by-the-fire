@@ -17,6 +17,7 @@ export 'src/parsing/normalize.dart';
 export 'src/parsing/title_parser.dart';
 export 'src/store/catalog_browse.dart';
 export 'src/store/catalog_edits.dart';
+export 'src/store/source_headers.dart';
 export 'src/store/catalog_export.dart';
 export 'src/store/catalog_search.dart';
 export 'src/store/catalog_store.dart';

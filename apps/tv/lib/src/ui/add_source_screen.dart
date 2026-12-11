@@ -35,6 +35,8 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
   bool _showPassword = false;
   final _m3u = TextEditingController();
   final _guideUrl = TextEditingController();
+  final _userAgent = TextEditingController();
+  final _referer = TextEditingController();
   bool _guideFull = false;
   bool _busy = false;
 
@@ -58,6 +60,8 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
     _kind = source.kind;
     _name.text = source.name;
     final store = ref.read(catalogStoreProvider);
+    _userAgent.text = store.sourceUserAgent(source.id) ?? '';
+    _referer.text = store.sourceReferer(source.id) ?? '';
     if (store.hasOwnGuideShift(source.id)) {
       _shiftHours = store.guideShift(source.id).inHours;
     }
@@ -83,7 +87,16 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
 
   @override
   void dispose() {
-    for (final c in [_name, _server, _username, _password, _m3u, _guideUrl]) {
+    for (final c in [
+      _name,
+      _server,
+      _username,
+      _password,
+      _m3u,
+      _guideUrl,
+      _userAgent,
+      _referer,
+    ]) {
       c.dispose();
     }
     super.dispose();
@@ -126,6 +139,8 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
               m3u: _m3u.text,
               guideUrl: _guideUrl.text,
               guideFull: _guideFull,
+              userAgent: _userAgent.text,
+              referer: _referer.text,
             ),
             editing: _editing,
           );
@@ -249,6 +264,19 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
                 hint: _kind == SourceKind.xtream
                     ? 'https://…/guide.xml.gz'
                     : 'Sinon, celle indiquée dans la liste M3U',
+                keyboard: TextInputType.url,
+              ),
+              Text('Avancé', style: Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: 12),
+              _field(
+                _userAgent,
+                'User-Agent (facultatif)',
+                hint:
+                    'Si le fournisseur n’accepte qu’un lecteur, ex. VLC/3.0.20',
+              ),
+              _field(
+                _referer,
+                'Referer (facultatif)',
                 keyboard: TextInputType.url,
               ),
               // Kept per source: shown once the source exists.

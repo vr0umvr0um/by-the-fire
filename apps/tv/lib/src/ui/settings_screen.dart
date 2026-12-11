@@ -469,7 +469,12 @@ class _SourceCard extends ConsumerWidget {
       result.value = ['Identifiants introuvables sur cet appareil.'];
       return;
     }
-    final client = XtreamClient(credentials, retries: 0);
+    final client = xtreamClientOf(
+      ref.read(catalogStoreProvider),
+      source.id,
+      credentials,
+      retries: 0,
+    );
     final watch = Stopwatch()..start();
     try {
       final a = keepAccount(

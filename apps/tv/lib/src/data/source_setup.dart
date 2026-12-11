@@ -134,7 +134,16 @@ class SourceSetup {
             'Identifiant et mot de passe requis.',
           );
         }
-        final client = XtreamClient(credentials, retries: 1);
+        final headers = httpHeaders(
+          _clean(draft.userAgent),
+          _clean(draft.referer),
+        );
+        final client = XtreamClient(
+          credentials,
+          retries: 1,
+          userAgent: headers['User-Agent']!,
+          referer: headers['Referer'],
+        );
         try {
           await client.accountInfo();
         } on XtreamException catch (e) {
@@ -178,6 +187,11 @@ class SourceSetup {
         full: draft.kind == SourceKind.xtream && draft.guideFull,
       );
       await _vault(() => secrets.saveGuide(id, guide));
+      store.setSourceHeaders(
+        id,
+        userAgent: draft.userAgent,
+        referer: draft.referer,
+      );
     } on SourceSetupException {
       // Never a source without its logins: the form stays, to try again.
       if (added case final id?) store.removeSource(id);
@@ -193,6 +207,9 @@ class SourceSetup {
     ref.read(importControllerProvider.notifier).refresh(id);
     return id;
   }
+
+  static String? _clean(String? v) =>
+      v == null || v.trim().isEmpty ? null : v.trim();
 
   /// Writes in the device's vault, twice if need be: on Windows a damaged
   /// vault file is thrown away by the first try, and the second works.
@@ -214,6 +231,9 @@ class SourceSetup {
   /// A source of this device as the phone sends it.
   Future<SourceDraft?> draftOf(CatalogSource source) async {
     final secrets = ref.read(sourceSecretsProvider);
+    final store = ref.read(catalogStoreProvider);
+    final userAgent = store.sourceUserAgent(source.id);
+    final referer = store.sourceReferer(source.id);
     final guide = await secrets.guide(source.id);
     if (source.kind == SourceKind.xtream) {
       final c = await secrets.xtream(source.id);
@@ -227,6 +247,8 @@ class SourceSetup {
         password: c.password,
         guideUrl: guide.url,
         guideFull: guide.full,
+        userAgent: userAgent,
+        referer: referer,
       );
     }
     final location = await secrets.m3uLocation(source.id);
@@ -237,6 +259,8 @@ class SourceSetup {
       uid: source.uid,
       m3u: location,
       guideUrl: guide.url,
+      userAgent: userAgent,
+      referer: referer,
     );
   }
 }
