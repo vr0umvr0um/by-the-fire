@@ -168,7 +168,11 @@ class SyncController extends Notifier<SyncStatus> {
       onRefused: _google.forget,
     );
     try {
-      final report = await SyncEngine(store, drive).run();
+      final report = await SyncEngine(
+        store,
+        drive,
+        path: ref.read(dbPathProvider),
+      ).run();
       state = state.copyWith(
         running: false,
         last: DateTime.now(),

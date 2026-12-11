@@ -261,7 +261,7 @@ void main() {
       return id;
     }
 
-    Future<SyncReport> sync(CatalogStore store, {DateTime? at}) {
+    Future<SyncReport> sync(CatalogStore store, {DateTime? at, String? path}) {
       final auth = GoogleAuth(
         const GoogleClient(id: 'id', secret: 'secret'),
         accountsBase: google.base,
@@ -271,12 +271,41 @@ void main() {
         onRefused: auth.forget,
         base: google.base,
       );
-      return SyncEngine(store, drive).run(now: at);
+      return SyncEngine(store, drive, path: path).run(now: at);
     }
 
     CatalogItem channel(CatalogStore s, int source, String title) => s
         .items(source, ContentKind.live, includeHidden: true)
         .firstWhere((i) => i.title == title);
+
+    test('a database file is merged off the UI isolate', () async {
+      final path = '${dir.path}/a.db';
+      final a = CatalogStore.open(path)..let(stores.add);
+      final tv = await addSource(a);
+      a.setFavorite(
+        tv,
+        ContentKind.live,
+        channel(a, tv, 'France 2').externalId,
+        true,
+      );
+      expect((await sync(a, path: path)).uploaded, isTrue);
+      final b = device();
+      await sync(b);
+      final tvB = await addSource(b, uid: b.pendingSources().single.uid);
+      expect((await sync(b)).applied, greaterThan(0));
+      expect(
+        b.isFavorite(
+          tvB,
+          ContentKind.live,
+          channel(b, tvB, 'France 2').externalId,
+        ),
+        isTrue,
+      );
+      // Back on A: nothing new, and the base saved by the isolate holds.
+      final again = await sync(a, path: path);
+      expect(again.applied, 0);
+      expect(again.uploaded, isFalse);
+    });
 
     test('share edits, favorites, progress, journal and groups', () async {
       final a = device();
