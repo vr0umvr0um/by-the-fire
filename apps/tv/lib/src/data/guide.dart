@@ -61,12 +61,14 @@ class EpgService {
   // Every row of a long channel list asks at each rebuild: kept until the
   // clock ticks or the guide changes.
   final _nowNext = <(int, String), NowNext>{};
+  final _shifts = <int, Duration>{};
   (int, DateTime)? _nowNextAt;
 
   NowNext nowNext(CatalogItem item, DateTime now) {
     final at = (_ref.read(guideRevisionProvider), now);
     if (_nowNextAt != at) {
       _nowNext.clear();
+      _shifts.clear();
       _nowNextAt = at;
     }
     return _nowNext[(item.sourceId, item.epgKey)] ??= _readNowNext(item, now);
@@ -74,9 +76,10 @@ class EpgService {
 
   NowNext _readNowNext(CatalogItem item, DateTime now) {
     final store = _ref.read(catalogStoreProvider);
-    final fromGuide = store.nowNextOf(item, now);
+    final shift = _shifts[item.sourceId] ??= store.guideShift(item.sourceId);
+    final fromGuide = store.nowNextOf(item, now, shift: shift);
     if (fromGuide.current != null || fromGuide.next != null) return fromGuide;
-    final list = _short(item, now.add(const Duration(hours: 1)));
+    final list = _short(item, now.add(const Duration(hours: 1)), shift: shift);
     final upcoming = list.where((p) => p.stop.isAfter(now)).toList();
     if (upcoming.isEmpty) return (current: null, next: null);
     final first = upcoming.first;
@@ -97,7 +100,11 @@ class EpgService {
 
   /// Short guide of an Xtream channel; asks for it again when it ends
   /// before [until] (not more than every 10 minutes).
-  List<EpgProgramme> _short(CatalogItem item, DateTime until) {
+  List<EpgProgramme> _short(
+    CatalogItem item,
+    DateTime until, {
+    Duration? shift,
+  }) {
     final source = _ref
         .read(sourcesProvider)
         .where((s) => s.id == item.sourceId)
@@ -115,7 +122,7 @@ class EpgService {
       _queue.add(item);
       _next();
     }
-    final shift = _ref.read(catalogStoreProvider).guideShift(item.sourceId);
+    shift ??= _ref.read(catalogStoreProvider).guideShift(item.sourceId);
     return [
       for (final p in cached?.$2 ?? const <EpgProgramme>[]) p.shifted(shift),
     ];

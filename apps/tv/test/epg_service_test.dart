@@ -48,6 +48,14 @@ void main() {
       expect(title(now), 'Film');
       store.saveProgrammes(source, 'tf1', [show('Série')]);
       expect(title(now.add(const Duration(seconds: 30))), 'Série');
+
+      store.setGuideShift(source, const Duration(hours: 1));
+      container.read(guideRevisionProvider.notifier).bump();
+      final later = now.add(const Duration(hours: 1));
+      expect(
+        epg.nowNext(item, later).current?.start,
+        DateTime(2026, 12, 11, 21),
+      );
     },
   );
 }
