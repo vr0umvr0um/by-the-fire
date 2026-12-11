@@ -91,7 +91,7 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
   @override
   CatalogStore get store => _store;
 
-  late final _player = Playback(bufferSize: 64 * 1024 * 1024);
+  late final _player = Playback();
   DisplayRate? _rate;
   PlayerWindow? _window;
 
@@ -207,7 +207,6 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
           if (_index + 1 < widget.queue.length) _startCountdown();
         }),
       );
-    if (_store.setting(normalizeKey) == 'true') _player.setNormalize(true);
     holdMediaKeys(_onMediaKey);
     _open(_index, resume: widget.resume);
   }
@@ -221,25 +220,6 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
       case 'stop':
         Navigator.of(context).maybePop();
     }
-  }
-
-  Future<void> _screenshot() async {
-    if (ref.read(formFactorProvider) != FormFactor.desktop) return;
-    final e = _entry;
-    final path = await saveScreenshot(
-      _player,
-      [e.title, ?e.subtitle].join(' '),
-    );
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          path == null
-              ? 'Capture impossible avec ce lecteur'
-              : 'Capture enregistrée dans Images › By The Fire',
-        ),
-      ),
-    );
   }
 
   @override
@@ -561,8 +541,6 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
     } else if (key == LogicalKeyboardKey.keyF ||
         key == LogicalKeyboardKey.f11) {
       toggleFullscreen();
-    } else if (key == LogicalKeyboardKey.keyC) {
-      _screenshot();
     } else if (key == LogicalKeyboardKey.escape && (isFullscreen || isSmall)) {
       toggleFullscreen();
     } else if (playerBackKeys.contains(key)) {

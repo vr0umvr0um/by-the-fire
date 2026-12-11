@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
@@ -17,9 +16,8 @@ export 'package:media_kit/media_kit.dart'
 ///   lies behind the app, which leaves the player screen see-through.
 /// - On Windows, mpv.
 abstract class Playback {
-  /// The player for this device. [bufferSize] concerns mpv only.
-  factory Playback({required int bufferSize}) =>
-      Platform.isAndroid ? ExoPlayback() : MpvPlayback(bufferSize: bufferSize);
+  /// The player for this device.
+  factory Playback() => Platform.isAndroid ? ExoPlayback() : MpvPlayback();
 
   PlayerState get state;
   PlayerStream get stream;
@@ -48,20 +46,8 @@ abstract class Playback {
   Future<void> setAudioTrack(AudioTrack track);
   Future<void> setSubtitleTrack(SubtitleTrack track);
 
-  /// mpv only: subtitle and sound shifts, even loudness. The Android player
-  /// has none of them.
-  bool get tunable;
-  Duration get subtitleDelay;
-  Duration get audioDelay;
-  Future<void> setSubtitleDelay(Duration delay);
-  Future<void> setAudioDelay(Duration delay);
-  Future<void> setNormalize(bool on);
-
   /// What plays: codecs, picture, bit rates; empty until known.
   Future<StreamDetails> details();
-
-  /// The current image as a JPEG; null when the player cannot give it.
-  Future<Uint8List?> screenshot();
 
   /// The picture and its subtitles, filling the space given.
   Widget view({SubtitleLook look = const SubtitleLook()});

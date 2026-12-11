@@ -116,7 +116,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
   static const _maxRetries = 5;
 
-  late final _player = Playback(bufferSize: 32 * 1024 * 1024);
+  late final _player = Playback();
   DisplayRate? _rate;
   PlayerWindow? _window;
 
@@ -172,9 +172,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       },
     );
     _store = ref.read(catalogStoreProvider);
-    if (_store.setting(normalizeKey) == 'true') {
-      _player.setNormalize(true);
-    }
     _subscriptions
       ..add(
         _player.stream.error.listen((error) {
@@ -434,9 +431,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     } else if (key == LogicalKeyboardKey.keyF ||
         key == LogicalKeyboardKey.f11) {
       toggleFullscreen();
-    } else if (key == LogicalKeyboardKey.keyC &&
-        ref.read(formFactorProvider) == FormFactor.desktop) {
-      _screenshot();
     } else if (key == LogicalKeyboardKey.escape && (isFullscreen || isSmall)) {
       toggleFullscreen();
     } else if (playerBackKeys.contains(key)) {
@@ -505,20 +499,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     } else {
       _showOverlay();
     }
-  }
-
-  Future<void> _screenshot() async {
-    final path = await saveScreenshot(_player, _item?.title ?? 'Direct');
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          path == null
-              ? 'Capture impossible avec ce lecteur'
-              : 'Capture enregistrée dans Images › By The Fire',
-        ),
-      ),
-    );
   }
 
   Future<void> _showTracks() async {

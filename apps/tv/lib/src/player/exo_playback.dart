@@ -233,24 +233,6 @@ class ExoPlayback implements Playback {
       _send('subtitleTrack', {'track': track.id});
 
   @override
-  bool get tunable => false;
-
-  @override
-  Duration get subtitleDelay => Duration.zero;
-
-  @override
-  Duration get audioDelay => Duration.zero;
-
-  @override
-  Future<void> setSubtitleDelay(Duration delay) async {}
-
-  @override
-  Future<void> setAudioDelay(Duration delay) async {}
-
-  @override
-  Future<void> setNormalize(bool on) async {}
-
-  @override
   Future<StreamDetails> details() async {
     await _created;
     Map<Object?, Object?>? d;
@@ -275,9 +257,6 @@ class ExoPlayback implements Playback {
       audioBitrate: whole(d?['audioBitrate']),
     );
   }
-
-  @override
-  Future<Uint8List?> screenshot() async => null;
 
   @override
   Widget view({SubtitleLook look = const SubtitleLook()}) =>

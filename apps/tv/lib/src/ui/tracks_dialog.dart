@@ -122,7 +122,6 @@ class TracksDialog extends StatelessWidget {
                     },
                   ),
                 const _LookOptions(),
-                if (player.tunable) _TuneOptions(player),
                 if (speed) ...[
                   const _Header('Vitesse'),
                   StreamBuilder<double>(
@@ -175,9 +174,6 @@ class TracksDialog extends StatelessWidget {
     );
   }
 }
-
-/// Setting: 'true' evens the loudness out between channels and films (mpv).
-const normalizeKey = 'tv.audio.normalize';
 
 /// The subtitles' look, kept in the settings.
 final subtitleLookProvider =
@@ -244,72 +240,6 @@ class _LookOptions extends ConsumerWidget {
           label: 'Fond sombre derrière le texte',
           on: look.band,
           onTap: () => setting.set(band: !look.band),
-        ),
-      ],
-    );
-  }
-}
-
-/// mpv: shifts of the subtitles and sound, for this playback; even
-/// loudness, kept.
-class _TuneOptions extends ConsumerStatefulWidget {
-  const _TuneOptions(this.player);
-
-  final Playback player;
-
-  @override
-  ConsumerState<_TuneOptions> createState() => _TuneOptionsState();
-}
-
-class _TuneOptionsState extends ConsumerState<_TuneOptions> {
-  static const _step = Duration(milliseconds: 100);
-
-  static String _seconds(Duration d) {
-    final s = (d.inMilliseconds / 1000).toStringAsFixed(1).replaceAll('.', ',');
-    return d > Duration.zero ? '+$s s' : '$s s';
-  }
-
-  Widget _shift(
-    String label,
-    Duration value,
-    Future<void> Function(Duration) set,
-  ) => Row(
-    children: [
-      Expanded(child: Text('$label : ${_seconds(value)}')),
-      for (final (text, delta) in [('−', -_step), ('+', _step)])
-        FocusTile(
-          onTap: () async {
-            await set(value + delta);
-            if (mounted) setState(() {});
-          },
-          child: Text(
-            text,
-            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 18),
-          ),
-        ),
-    ],
-  );
-
-  @override
-  Widget build(BuildContext context) {
-    final player = widget.player;
-    final store = ref.watch(catalogStoreProvider);
-    final even = store.setting(normalizeKey) == 'true';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const _Header('Décalage'),
-        _shift('Sous-titres', player.subtitleDelay, player.setSubtitleDelay),
-        _shift('Son', player.audioDelay, player.setAudioDelay),
-        const _Header('Volume'),
-        _Toggle(
-          label: 'Égaliser le volume',
-          on: even,
-          onTap: () {
-            store.setSetting(normalizeKey, even ? null : 'true');
-            player.setNormalize(!even);
-            setState(() {});
-          },
         ),
       ],
     );
