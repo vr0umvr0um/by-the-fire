@@ -101,7 +101,10 @@ class EpgService {
       _queue.add(item);
       _next();
     }
-    return cached?.$2 ?? const [];
+    final shift = _ref.read(catalogStoreProvider).guideShift(item.sourceId);
+    return [
+      for (final p in cached?.$2 ?? const <EpgProgramme>[]) p.shifted(shift),
+    ];
   }
 
   void _next() {

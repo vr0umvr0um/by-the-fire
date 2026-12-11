@@ -26,6 +26,17 @@ class EpgProgramme {
 
   bool isOnAir(DateTime now) => !now.isBefore(start) && now.isBefore(stop);
 
+  /// The same programme, [by] later.
+  EpgProgramme shifted(Duration by) => by == Duration.zero
+      ? this
+      : EpgProgramme(
+          start: start.add(by),
+          stop: stop.add(by),
+          title: title,
+          description: description,
+          category: category,
+        );
+
   /// Share already shown, from 0 to 1.
   double progress(DateTime now) {
     final total = stop.difference(start).inSeconds;

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../m3u/m3u_parser.dart';
+import '../epg/epg_store.dart';
 import '../model.dart';
 import '../parsing/title_parser.dart';
 import '../store/catalog_store.dart';
@@ -45,12 +46,20 @@ class M3uImporter {
     };
     final groups = {for (final k in kinds) k: <String>{}};
     var count = 0;
+    final shifts = <int, int>{};
     final signature = parser.signature;
     try {
       await for (final e in parseM3u(await _open())) {
         final group = e.group;
         if (group != null) groups[e.kind]!.add(group);
         if (e.kind == ContentKind.live && isSeparatorName(e.name)) continue;
+        if (e.kind == ContentKind.live) {
+          final hours = double.tryParse(e.attributes['tvg-shift'] ?? '');
+          if (hours != null && hours.abs() <= 24) {
+            final minutes = (hours * 60).round();
+            shifts[minutes] = (shifts[minutes] ?? 0) + 1;
+          }
+        }
         final hash = fnv1a64(
           utf8.encode(
             [signature, e.name, group, e.logo, e.tvgId].join('\u0001'),
@@ -87,6 +96,15 @@ class M3uImporter {
         );
         report.kinds.add(writers[k]!.commit());
       }
+      // One offset for the whole guide: the one most channels give.
+      final common = shifts.entries.fold<MapEntry<int, int>?>(
+        null,
+        (best, e) => best == null || e.value > best.value ? e : best,
+      );
+      store.setPlaylistGuideShift(
+        sourceId,
+        common == null ? null : Duration(minutes: common.key),
+      );
       db.execute('COMMIT');
     } catch (_) {
       for (final w in writers.values) {

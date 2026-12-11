@@ -3,6 +3,7 @@ import 'package:btf_ui/btf_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../data/guide.dart';
 import '../data/providers.dart';
 import '../data/source_setup.dart';
 import '../data/source_transfer.dart';
@@ -36,6 +37,9 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
   final _guideUrl = TextEditingController();
   bool _guideFull = false;
   bool _busy = false;
+
+  /// Moves the guide of the source (null: the playlist's `tvg-shift`).
+  int? _shiftHours;
   String? _error;
 
   CatalogSource? get _editing => widget.source;
@@ -53,6 +57,10 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
     if (source == null) return;
     _kind = source.kind;
     _name.text = source.name;
+    final store = ref.read(catalogStoreProvider);
+    if (store.hasOwnGuideShift(source.id)) {
+      _shiftHours = store.guideShift(source.id).inHours;
+    }
     final secrets = ref.read(sourceSecretsProvider);
     secrets.guide(source.id).then((g) {
       if (!mounted) return;
@@ -79,6 +87,15 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
       c.dispose();
     }
     super.dispose();
+  }
+
+  /// « Selon la liste », with the offset the playlist gives if any.
+  String _listShiftLabel(int sourceId) {
+    final hours = ref.read(catalogStoreProvider).playlistGuideShift(sourceId);
+    if (hours == null || hours == Duration.zero) return 'Selon la liste';
+    final h = hours.inMinutes / 60;
+    final text = h == h.roundToDouble() ? '${h.round()}' : '$h';
+    return 'Selon la liste (${h > 0 ? '+' : ''}$text h)';
   }
 
   /// A pasted Xtream M3U link fills the three Xtream fields.
@@ -112,6 +129,15 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
             ),
             editing: _editing,
           );
+      if (_editing case final source?) {
+        ref
+            .read(catalogStoreProvider)
+            .setGuideShift(
+              source.id,
+              _shiftHours == null ? null : Duration(hours: _shiftHours!),
+            );
+        ref.read(guideRevisionProvider.notifier).bump();
+      }
       if (mounted) Navigator.of(context).pop();
     } on SourceSetupException catch (e) {
       setState(() => _error = e.message);
@@ -225,6 +251,30 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
                     : 'Sinon, celle indiquée dans la liste M3U',
                 keyboard: TextInputType.url,
               ),
+              // Kept per source: shown once the source exists.
+              if (_editing case final source?)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Décalage du guide'),
+                  subtitle: const Text(
+                    'Si les programmes sont en avance ou en retard sur les '
+                    'chaînes.',
+                  ),
+                  trailing: DropdownButton<int?>(
+                    value: _shiftHours,
+                    items: [
+                      DropdownMenuItem(child: Text(_listShiftLabel(source.id))),
+                      for (var h = -12; h <= 12; h++)
+                        DropdownMenuItem(
+                          value: h,
+                          child: Text(
+                            h == 0 ? 'Aucun' : '${h > 0 ? '+' : ''}$h h',
+                          ),
+                        ),
+                    ],
+                    onChanged: (v) => setState(() => _shiftHours = v),
+                  ),
+                ),
               if (_error != null)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 16),
