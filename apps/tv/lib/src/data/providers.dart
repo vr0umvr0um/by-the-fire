@@ -342,6 +342,17 @@ final workIdsProvider = FutureProvider.autoDispose
       );
     });
 
+/// The visible categories of a source and their counts, for the channel,
+/// film and series menus: kept while only favorites, progress or recent
+/// channels change, read again when the catalog does (an edit of a
+/// category bumps it too).
+final categoriesProvider = Provider.autoDispose
+    .family<List<CategoryEntry>, (int, ContentKind)>((ref, key) {
+      ref.watch(catalogRevisionProvider);
+      final (sourceId, kind) = key;
+      return ref.watch(catalogStoreProvider).categories(sourceId, kind);
+    });
+
 /// Channels, films, series and episodes of a source, for its card in the
 /// settings: off the UI isolate, again only when the catalog changes.
 final sourceCountsProvider = FutureProvider.autoDispose
