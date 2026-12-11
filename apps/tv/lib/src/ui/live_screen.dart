@@ -24,8 +24,7 @@ class LiveScreen extends ConsumerWidget {
     ref.watch(recentChannelsRevisionProvider);
     if (source == null) return const SizedBox.shrink();
     final store = ref.watch(catalogStoreProvider);
-    final total = store.itemCount(source.id, ContentKind.live);
-    if (total == 0) {
+    if (!store.hasItems(source.id, ContentKind.live)) {
       final status = ref.watch(importControllerProvider)[source.id];
       return Center(
         child: Text(
@@ -35,6 +34,9 @@ class LiveScreen extends ConsumerWidget {
         ),
       );
     }
+    final categories = store.categories(source.id, ContentKind.live);
+    // « Toutes les chaînes » goes through these categories.
+    final total = categories.fold(0, (n, c) => n + c.itemCount);
     final favorites = store.favoriteChannels(source.id).length;
     final recent = store.recentChannels(source.id).length;
     return CategoryBrowser(
@@ -62,7 +64,7 @@ class LiveScreen extends ConsumerWidget {
               icon: Icons.folder_special,
             ),
         BrowseCategory(allKey, 'Toutes les chaînes', count: total),
-        for (final c in store.categories(source.id, ContentKind.live))
+        for (final c in categories)
           BrowseCategory(c.externalId, c.name, count: c.itemCount),
       ],
       builder: (context, c) =>

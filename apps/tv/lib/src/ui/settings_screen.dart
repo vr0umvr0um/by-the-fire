@@ -50,10 +50,7 @@ class SettingsScreen extends ConsumerWidget {
             source: s,
             active: s.id == active?.id,
             status: imports[s.id],
-            counts: {
-              for (final k in ContentKind.values)
-                k: store.count(sourceId: s.id, kind: k),
-            },
+            counts: ref.watch(sourceCountsProvider(s.id)).value ?? const {},
             lastRefresh: store.lastRefresh(s.id, ContentKind.live),
           ),
         for (final p in pending) _PendingSourceCard(pending: p),
