@@ -29,14 +29,16 @@ extension CatalogEpg on CatalogStore {
   ({EpgProgramme? current, EpgProgramme? next}) nowNext(
     int sourceId,
     String channel,
-    DateTime now,
-  ) {
+    DateTime now, {
+    Duration? shift,
+  }) {
     final rows = programmes(
       sourceId,
       channel,
       now,
       now.add(const Duration(days: 2)),
       limit: 2,
+      shift: shift,
     );
     if (rows.isEmpty) return (current: null, next: null);
     final first = rows.first;
@@ -76,15 +78,16 @@ extension CatalogEpg on CatalogStore {
       setSetting('epg.tvgshift.$sourceId', shift?.inMinutes.toString());
 
   /// Programmes of a guide channel between [from] and [to], in order,
-  /// moved by [guideShift].
+  /// moved by [shift] (by default [guideShift]).
   List<EpgProgramme> programmes(
     int sourceId,
     String channel,
     DateTime from,
     DateTime to, {
     int limit = 200,
+    Duration? shift,
   }) {
-    final shift = guideShift(sourceId);
+    shift ??= guideShift(sourceId);
     return [
       for (final r in db.select(
         'SELECT start, stop, title, description, category FROM epg_programmes '
@@ -252,6 +255,7 @@ extension CatalogEpg on CatalogStore {
   /// The channel's programmes on air now and next (see [nowNext]).
   ({EpgProgramme? current, EpgProgramme? next}) nowNextOf(
     CatalogItem item,
-    DateTime now,
-  ) => nowNext(item.sourceId, item.epgKey, now);
+    DateTime now, {
+    Duration? shift,
+  }) => nowNext(item.sourceId, item.epgKey, now, shift: shift);
 }
