@@ -342,6 +342,25 @@ final workIdsProvider = FutureProvider.autoDispose
       );
     });
 
+/// Channels, films, series and episodes of a source, for its card in the
+/// settings: off the UI isolate, again only when the catalog changes.
+final sourceCountsProvider = FutureProvider.autoDispose
+    .family<Map<ContentKind, int>, int>((ref, sourceId) async {
+      ref.watch(catalogRevisionProvider);
+      final path = ref.watch(dbPathProvider);
+      if (path == null) {
+        return ref.read(catalogStoreProvider).countsByKind(sourceId);
+      }
+      return Isolate.run(() {
+        final store = CatalogStore.open(path);
+        try {
+          return store.countsByKind(sourceId);
+        } finally {
+          store.close();
+        }
+      });
+    });
+
 /// « Nouveautés »: the works the provider added last, off the UI isolate.
 final newWorkIdsProvider = FutureProvider.autoDispose
     .family<List<int>, (int, ContentKind)>((ref, key) async {

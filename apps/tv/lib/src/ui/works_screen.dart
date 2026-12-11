@@ -31,7 +31,7 @@ class WorksScreen extends ConsumerWidget {
     if (source == null) return const SizedBox.shrink();
     final kind = series ? seriesKindOf(source) : ContentKind.movie;
     final store = ref.watch(catalogStoreProvider);
-    if (store.count(sourceId: source.id, kind: kind) == 0) {
+    if (!store.hasItems(source.id, kind, includeHidden: true)) {
       final running =
           ref.watch(importControllerProvider)[source.id]?.running ?? false;
       return Center(

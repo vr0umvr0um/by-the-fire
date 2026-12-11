@@ -385,6 +385,16 @@ extension CatalogBrowse on CatalogStore {
 
   /// Number of entries of a kind, in one category or in all of them.
   /// Hidden entries count only with [includeHidden].
+  /// Whether [sourceId] has at least one entry of [kind]: stops at the
+  /// first, where [itemCount] goes through them all.
+  bool hasItems(int sourceId, ContentKind kind, {bool includeHidden = false}) =>
+      db.select(
+        'SELECT 1 FROM items i $editJoins '
+        'WHERE i.source_id = ? AND i.kind = ?'
+        '${includeHidden ? '' : ' AND $visibleItem'} LIMIT 1',
+        [sourceId, kind.name],
+      ).isNotEmpty;
+
   int itemCount(
     int sourceId,
     ContentKind kind, {

@@ -25,7 +25,7 @@ class CatalogStore {
   /// categories come first until the user orders the list by hand.
   List<String> preferredLanguages = const [];
 
-  static const schemaVersion = 21;
+  static const schemaVersion = 22;
 
   static const _busyTimeoutMs = 10000;
 
@@ -89,6 +89,7 @@ class CatalogStore {
       if (version < 19) _createV19();
       if (version < 20) _createV20();
       if (version < 21) _createV21();
+      if (version < 22) _createV22();
       db.execute('PRAGMA user_version = $schemaVersion');
       db.execute('COMMIT');
     } catch (_) {
@@ -406,6 +407,15 @@ class CatalogStore {
     db.execute('ALTER TABLE tmdb_facts ADD COLUMN actors TEXT');
   }
 
+  /// The copies of a channel by their guide id, asked for each row of the
+  /// channel list.
+  void _createV22() {
+    db.execute(
+      'CREATE INDEX IF NOT EXISTS items_epg ON items '
+      "(source_id, lower(epg_id)) WHERE kind = 'live'",
+    );
+  }
+
   /// The poster of a work, read with its facts: imported works (Trakt,
   /// WeTrakr) and movies only in the journal had none. The facts kept
   /// so far are read again, once, to get it.
@@ -601,6 +611,19 @@ class CatalogStore {
         'SELECT COUNT(*) FROM items'
         '${where.isEmpty ? '' : ' WHERE ${where.join(' AND ')}'}';
     return db.select(sql, args).first.columnAt(0) as int;
+  }
+
+  /// The number of entries of each kind of [sourceId], in one pass.
+  Map<ContentKind, int> countsByKind(int sourceId) {
+    final counts = {for (final k in ContentKind.values) k: 0};
+    for (final r in db.select(
+      'SELECT kind, COUNT(*) AS n FROM items WHERE source_id = ? GROUP BY kind',
+      [sourceId],
+    )) {
+      final kind = ContentKind.values.asNameMap()[r['kind']];
+      if (kind != null) counts[kind] = r['n'] as int;
+    }
+    return counts;
   }
 
   void close() => db.close();
