@@ -39,6 +39,36 @@ void main() {
     expect(EpgGenre.of(null), EpgGenre.other);
   });
 
+  test('tvg-shift of the playlist, unless set by hand', () async {
+    final store = CatalogStore.inMemory();
+    addTearDown(store.close);
+    final id = store.addSource(kind: SourceKind.m3u, name: 'T', url: 'x');
+    final dir = await Directory.systemTemp.createTemp('btf');
+    addTearDown(() => dir.delete(recursive: true));
+    final list = File('${dir.path}/list.m3u');
+    Future<void> importWith(List<String> shifts) async {
+      await list.writeAsString(
+        [
+          '#EXTM3U',
+          for (final (i, s) in shifts.indexed)
+            '#EXTINF:-1 tvg-id="c$i" tvg-shift="$s",C$i\nhttp://x/live/$i.ts',
+        ].join('\n'),
+      );
+      await M3uImporter(store: store, sourceId: id, location: list.path).run();
+    }
+
+    expect(store.guideShift(id), Duration.zero);
+    await importWith(['+2', '2', '-1']);
+    expect(store.guideShift(id), const Duration(hours: 2));
+    await importWith(['1.5']);
+    expect(store.guideShift(id), const Duration(minutes: 90));
+    store.setGuideShift(id, Duration.zero);
+    await importWith(['3']);
+    expect(store.guideShift(id), Duration.zero);
+    store.setGuideShift(id, null);
+    expect(store.guideShift(id), const Duration(hours: 3));
+  });
+
   group('full guide', () {
     late CatalogStore store;
     late int sourceId;
@@ -161,6 +191,29 @@ void main() {
         now.add(const Duration(days: 1)),
       );
       expect(all.map((p) => p.title), ['Autre chose']);
+    });
+
+    test('a time offset moves the guide of the source', () async {
+      await writeGuide([
+        programme('TF1.fr', -2, 0, 'Avant'),
+        programme('TF1.fr', 0, 1, 'Journal'),
+      ]);
+      await import();
+      expect(store.nowNextOf(channel('TF1'), now).current!.title, 'Journal');
+
+      store.setGuideShift(sourceId, const Duration(hours: 1));
+      final shifted = store.nowNextOf(channel('TF1'), now);
+      expect(shifted.current!.title, 'Avant');
+      expect(shifted.current!.start, hour.subtract(const Duration(hours: 1)));
+      expect(shifted.next!.title, 'Journal');
+      expect(
+        store.hasGuideUntil(
+          sourceId,
+          'tf1.fr',
+          hour.add(const Duration(minutes: 90)),
+        ),
+        isTrue,
+      );
     });
   });
 

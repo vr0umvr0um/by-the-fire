@@ -1,5 +1,6 @@
 import '../store/catalog_browse.dart';
 import '../store/catalog_store.dart';
+import '../tracking/watch_journal.dart';
 import 'xmltv.dart';
 
 /// A channel of the guide, to link a channel to it by hand.
@@ -45,34 +46,67 @@ extension CatalogEpg on CatalogStore {
     return (current: null, next: first);
   }
 
-  /// Programmes of a guide channel between [from] and [to], in order.
+  /// How far the guide of a source is moved, for a provider whose times
+  /// are off: set by hand, else the playlist's `tvg-shift`, else zero.
+  Duration guideShift(int sourceId) => Duration(
+    minutes:
+        int.tryParse(
+          setting('epg.shift.$sourceId') ??
+              setting('epg.tvgshift.$sourceId') ??
+              '',
+        ) ??
+        0,
+  );
+
+  /// Null: the playlist's `tvg-shift` again.
+  void setGuideShift(int sourceId, Duration? shift) =>
+      setSetting('epg.shift.$sourceId', shift?.inMinutes.toString());
+
+  /// Whether the offset was set by hand.
+  bool hasOwnGuideShift(int sourceId) => setting('epg.shift.$sourceId') != null;
+
+  /// The `tvg-shift` the playlist gives (null: none).
+  Duration? playlistGuideShift(int sourceId) =>
+      switch (int.tryParse(setting('epg.tvgshift.$sourceId') ?? '')) {
+        final minutes? => Duration(minutes: minutes),
+        null => null,
+      };
+
+  void setPlaylistGuideShift(int sourceId, Duration? shift) =>
+      setSetting('epg.tvgshift.$sourceId', shift?.inMinutes.toString());
+
+  /// Programmes of a guide channel between [from] and [to], in order,
+  /// moved by [guideShift].
   List<EpgProgramme> programmes(
     int sourceId,
     String channel,
     DateTime from,
     DateTime to, {
     int limit = 200,
-  }) => [
-    for (final r in db.select(
-      'SELECT start, stop, title, description, category FROM epg_programmes '
-      'WHERE source_id = ? AND channel = ? AND stop > ? AND start < ? '
-      'ORDER BY start LIMIT ?',
-      [
-        sourceId,
-        channel,
-        from.millisecondsSinceEpoch,
-        to.millisecondsSinceEpoch,
-        limit,
-      ],
-    ))
-      EpgProgramme(
-        start: DateTime.fromMillisecondsSinceEpoch(r['start'] as int),
-        stop: DateTime.fromMillisecondsSinceEpoch(r['stop'] as int),
-        title: r['title'] as String,
-        description: r['description'] as String?,
-        category: r['category'] as String?,
-      ),
-  ];
+  }) {
+    final shift = guideShift(sourceId);
+    return [
+      for (final r in db.select(
+        'SELECT start, stop, title, description, category FROM epg_programmes '
+        'WHERE source_id = ? AND channel = ? AND stop > ? AND start < ? '
+        'ORDER BY start LIMIT ?',
+        [
+          sourceId,
+          channel,
+          from.subtract(shift).millisecondsSinceEpoch,
+          to.subtract(shift).millisecondsSinceEpoch,
+          limit,
+        ],
+      ))
+        EpgProgramme(
+          start: DateTime.fromMillisecondsSinceEpoch(r['start'] as int),
+          stop: DateTime.fromMillisecondsSinceEpoch(r['stop'] as int),
+          title: r['title'] as String,
+          description: r['description'] as String?,
+          category: r['category'] as String?,
+        ).shifted(shift),
+    ];
+  }
 
   /// Whether the guide of the source says what kind each programme is.
   bool hasEpgCategories(int sourceId) => db.select(
@@ -85,7 +119,11 @@ extension CatalogEpg on CatalogStore {
   bool hasGuideUntil(int sourceId, String channel, DateTime until) => db.select(
     'SELECT 1 FROM epg_programmes WHERE source_id = ? AND channel = ? '
     'AND stop >= ? LIMIT 1',
-    [sourceId, channel, until.millisecondsSinceEpoch],
+    [
+      sourceId,
+      channel,
+      until.subtract(guideShift(sourceId)).millisecondsSinceEpoch,
+    ],
   ).isNotEmpty;
 
   /// Saves the programmes of one channel (short guide of an Xtream
