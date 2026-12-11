@@ -8,7 +8,13 @@ import '../data/watch.dart';
 import 'category_browser.dart';
 import 'edit_actions.dart';
 import 'focus_tile.dart';
+import 'vod_player_screen.dart';
 import 'work_screen.dart';
+
+/// The films of [ids] one after the other, in this order.
+List<VodEntry> movieQueue(CatalogStore store, List<int> ids) => [
+  for (final v in store.itemsByIds(ids)) movieEntry(v),
+];
 
 /// Films or Séries tab: categories, then a grid of posters, one per work.
 class WorksScreen extends ConsumerWidget {
@@ -142,6 +148,28 @@ class _WorkList extends ConsumerWidget {
                 final r => 'Note TMDB ${r.round()} et plus',
               }),
             ),
+            // A category of films, not « Tous les films »: thousands at once.
+            if (kind == ContentKind.movie && category.categoryId != null)
+              if (ids case AsyncData(:final value) when value.isNotEmpty)
+                FocusTile(
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => VodPlayerScreen(
+                        queue: movieQueue(store, value),
+                        index: 0,
+                        resume: false,
+                      ),
+                    ),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.playlist_play, size: 18),
+                      SizedBox(width: 8),
+                      Text('Tout lire'),
+                    ],
+                  ),
+                ),
           ],
         ),
       ),
