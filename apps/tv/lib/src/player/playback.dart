@@ -62,16 +62,77 @@ const subtitleOutline = [
   Shadow(offset: Offset(-1.5, -1.5), blurRadius: 2),
 ];
 
-/// Subtitles [scale] times their usual size, on a dark band or outlined.
+/// Subtitles [scale] times their usual size, on a dark band or outlined,
+/// [lift] of the picture's height above its bottom, in [color].
 class SubtitleLook {
-  const SubtitleLook({this.scale = 1, this.band = false});
+  const SubtitleLook({
+    this.scale = 1,
+    this.band = false,
+    this.lift = 0.06,
+    this.color = 0xffffffff,
+  });
 
   final double scale;
   final bool band;
+  final double lift;
+  final int color;
 
   static const scales = [0.8, 1.0, 1.25, 1.5];
+  static const lifts = [0.06, 0.15, 0.25];
+
+  /// White, yellow, light blue.
+  static const colors = [0xffffffff, 0xffffe94d, 0xff8fd8ff];
   static const scaleKey = 'tv.subtitles.scale';
   static const bandKey = 'tv.subtitles.band';
+  static const liftKey = 'tv.subtitles.lift';
+  static const colorKey = 'tv.subtitles.color';
+}
+
+/// The subtitles of [playback] over its picture, drawn the same way by
+/// both players.
+class SubtitleText extends StatelessWidget {
+  const SubtitleText(this.playback, this.look, {super.key});
+
+  final Playback playback;
+  final SubtitleLook look;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => StreamBuilder<List<String>>(
+      stream: playback.stream.subtitle,
+      initialData: playback.state.subtitle,
+      builder: (context, snapshot) {
+        final text = (snapshot.data ?? const [])
+            .where((l) => l.trim().isNotEmpty)
+            .join('\n');
+        if (text.isEmpty) return const SizedBox.expand();
+        final size =
+            (constraints.maxHeight * 0.05).clamp(16.0, 48.0) * look.scale;
+        return Align(
+          alignment: Alignment.bottomCenter,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              32,
+              0,
+              32,
+              constraints.maxHeight * look.lift,
+            ),
+            child: Text(
+              text,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: size,
+                color: Color(look.color),
+                height: 1.25,
+                backgroundColor: look.band ? const Color(0xaa000000) : null,
+                shadows: look.band ? null : subtitleOutline,
+              ),
+            ),
+          ),
+        );
+      },
+    ),
+  );
 }
 
 /// The stream as the player reads it.

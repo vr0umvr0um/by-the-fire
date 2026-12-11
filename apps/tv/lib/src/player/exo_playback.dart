@@ -260,7 +260,7 @@ class ExoPlayback implements Playback {
 
   @override
   Widget view({SubtitleLook look = const SubtitleLook()}) =>
-      _ExoSubtitles(this, look);
+      SubtitleText(this, look);
 
   @override
   Future<void> dispose() async {
@@ -288,51 +288,4 @@ class ExoPlayback implements Playback {
       await c.close();
     }
   }
-}
-
-/// The subtitles of [ExoPlayback], at the bottom of the picture, white with
-/// a dark outline or band.
-class _ExoSubtitles extends StatelessWidget {
-  const _ExoSubtitles(this.playback, this.look);
-
-  final ExoPlayback playback;
-  final SubtitleLook look;
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) => StreamBuilder<List<String>>(
-      stream: playback.stream.subtitle,
-      initialData: playback.state.subtitle,
-      builder: (context, snapshot) {
-        final text = (snapshot.data ?? const [])
-            .where((l) => l.trim().isNotEmpty)
-            .join('\n');
-        if (text.isEmpty) return const SizedBox.expand();
-        final size =
-            (constraints.maxHeight * 0.05).clamp(16.0, 48.0) * look.scale;
-        return Align(
-          alignment: Alignment.bottomCenter,
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              32,
-              0,
-              32,
-              constraints.maxHeight * 0.06,
-            ),
-            child: Text(
-              text,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: size,
-                color: Colors.white,
-                height: 1.25,
-                backgroundColor: look.band ? const Color(0xaa000000) : null,
-                shadows: look.band ? null : subtitleOutline,
-              ),
-            ),
-          ),
-        );
-      },
-    ),
-  );
 }
