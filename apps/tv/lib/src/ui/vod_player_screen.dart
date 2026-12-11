@@ -345,7 +345,11 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
     final start = resume && saved != null && saved.resumable
         ? saved.position - const Duration(seconds: 5)
         : null;
-    await _player.open(url.toString(), start: start);
+    await _player.open(
+      url.toString(),
+      start: start,
+      headers: _store.customSourceHeaders(entry.sourceId),
+    );
   }
 
   /// The downloaded file when there is one: played without network.

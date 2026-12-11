@@ -182,7 +182,11 @@ class ExoPlayback implements Playback {
   }
 
   @override
-  Future<void> open(String url, {Duration? start}) {
+  Future<void> open(
+    String url, {
+    Duration? start,
+    Map<String, String> headers = const {},
+  }) {
     _state = _state.copyWith(
       position: start ?? Duration.zero,
       duration: Duration.zero,
@@ -191,7 +195,11 @@ class ExoPlayback implements Playback {
       tracks: const Tracks(audio: [], subtitle: []),
       track: const Track(),
     );
-    return _send('open', {'url': url, 'start': start?.inMilliseconds ?? 0});
+    return _send('open', {
+      'url': url,
+      'start': start?.inMilliseconds ?? 0,
+      'headers': headers,
+    });
   }
 
   @override

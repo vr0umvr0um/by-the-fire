@@ -257,7 +257,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       return;
     }
     _url = url;
-    await _player.open(url.toString());
+    await _player.open(
+      url.toString(),
+      headers: _store.customSourceHeaders(item.sourceId),
+    );
     // Once a stream has played for a while, a later cut starts a fresh
     // series of reconnection attempts.
     _healthyTimer?.cancel();

@@ -53,8 +53,11 @@ class MpvPlayback implements Playback {
   }
 
   @override
-  Future<void> open(String url, {Duration? start}) =>
-      _player.open(Media(url, start: start));
+  Future<void> open(
+    String url, {
+    Duration? start,
+    Map<String, String> headers = const {},
+  }) => _player.open(Media(url, start: start, httpHeaders: headers));
 
   @override
   Future<void> play() => _player.play();

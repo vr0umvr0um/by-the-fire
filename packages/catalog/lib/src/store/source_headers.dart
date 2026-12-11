@@ -18,7 +18,14 @@ extension SourceHeaders on CatalogStore {
     setSetting('source.referer.$sourceId', clean(referer));
   }
 
-  /// The headers of every request of the source: catalog, guide, video.
+  /// Only the headers set by hand: a player keeps its own User-Agent
+  /// otherwise.
+  Map<String, String> customSourceHeaders(int sourceId) => {
+    'User-Agent': ?sourceUserAgent(sourceId),
+    'Referer': ?sourceReferer(sourceId),
+  };
+
+  /// The headers of the catalog and guide requests of the source.
   Map<String, String> sourceHeaders(int sourceId) =>
       httpHeaders(sourceUserAgent(sourceId), sourceReferer(sourceId));
 }
