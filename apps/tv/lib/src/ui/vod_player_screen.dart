@@ -13,6 +13,7 @@ import '../platform/display_rate.dart';
 import '../platform/form_factor.dart';
 import '../platform/player_window.dart';
 import '../player/playback.dart';
+import 'focus_tile.dart';
 import 'fullscreen.dart';
 import 'player_extras.dart';
 import 'player_gestures.dart';
@@ -455,11 +456,28 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
   Future<void> _showTracks() async {
     _overlayTimer?.cancel();
     final e = _entry;
+    var goTo = false;
     await showDialog<void>(
       context: context,
-      builder: (_) => TracksDialog(
+      builder: (dialog) => TracksDialog(
         player: _player,
         speed: true,
+        extra: [
+          FocusTile(
+            autofocus: true,
+            onTap: () {
+              goTo = true;
+              Navigator.of(dialog).pop();
+            },
+            child: const Row(
+              children: [
+                Icon(Icons.schedule, size: 18),
+                SizedBox(width: 12),
+                Text('Aller à un instant…'),
+              ],
+            ),
+          ),
+        ],
         sleepAt: sleepTimer.at,
         onSleep: setSleep,
         onAudio: (l) => _store.tryWrite(
@@ -470,6 +488,10 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
         ),
       ),
     );
+    if (goTo && mounted) {
+      final at = await askPlayTime(context);
+      if (at != null && mounted) _seekBy(at - _position);
+    }
     if (mounted) _showOverlay();
   }
 

@@ -19,4 +19,15 @@ void main() {
     );
     expect(find.text('By The Fire'), findsOneWidget);
   });
+
+  test('a typed time reads as hours, minutes and seconds', () {
+    expect(parsePlayTime('1:23:00'), const Duration(hours: 1, minutes: 23));
+    expect(parsePlayTime(' 83:05 '), const Duration(minutes: 83, seconds: 5));
+    expect(parsePlayTime('45'), const Duration(minutes: 45));
+    expect(parsePlayTime('1h05'), const Duration(hours: 1, minutes: 5));
+    for (final bad in ['', 'abc', '1:2:3:4', '1:75', '-5']) {
+      expect(parsePlayTime(bad), isNull, reason: bad);
+    }
+    expect(formatPlayTime(parsePlayTime('1:02:03')!), '1:02:03');
+  });
 }

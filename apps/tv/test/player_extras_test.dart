@@ -110,4 +110,30 @@ void main() {
     store.setSetting(seekStepKey, '7');
     expect(seekStepOf(store), const Duration(seconds: 10));
   });
+
+  testWidgets('« Aller à » gives the time typed, or says it does not read', (
+    tester,
+  ) async {
+    Duration? at;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () async => at = await askPlayTime(context),
+            child: const Text('ouvrir'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('ouvrir'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '1:2x');
+    await tester.tap(find.text('Aller'));
+    await tester.pump();
+    expect(find.textContaining('Exemples'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '1:23:00');
+    await tester.tap(find.text('Aller'));
+    await tester.pumpAndSettle();
+    expect(at, const Duration(hours: 1, minutes: 23));
+  });
 }
