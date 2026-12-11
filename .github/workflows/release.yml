@@ -1,10 +1,12 @@
-# Release By The Fire Tracker when a tag like tracker-v1.2.0 is pushed.
+# Release an app when its tag is pushed: tv-v1.2.0 (By The Fire TV) or
+# tracker-v1.2.0 (By The Fire Tracker). The tag must be on main, and the
+# checks pass before anything is built.
 # Publishes: Android APKs (arm64, armv7), Windows installer and portable zip.
-name: Release Tracker
+name: Release
 
 on:
   push:
-    tags: ["tracker-v*"]
+    tags: ["tv-v*", "tracker-v*"]
 
 permissions:
   contents: write
@@ -13,31 +15,58 @@ jobs:
   meta:
     runs-on: ubuntu-latest
     outputs:
+      app: ${{ steps.v.outputs.app }}
+      prefix: ${{ steps.v.outputs.prefix }}
+      title: ${{ steps.v.outputs.title }}
       version: ${{ steps.v.outputs.version }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - id: v
         run: |
-          version="${GITHUB_REF_NAME#tracker-v}"
+          app="${GITHUB_REF_NAME%%-v*}"
+          version="${GITHUB_REF_NAME#"$app"-v}"
+          case "$app" in
+            tv) prefix=ByTheFireTV; title="By The Fire TV" ;;
+            tracker) prefix=ByTheFireTracker; title="By The Fire Tracker" ;;
+            *) echo "::error::Unknown app in tag $GITHUB_REF_NAME"; exit 1 ;;
+          esac
           if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
-            echo "::error::Tag $GITHUB_REF_NAME is not tracker-vX.Y.Z"
+            echo "::error::Tag $GITHUB_REF_NAME is not $app-vX.Y.Z"
             exit 1
           fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+          # Only what main holds is released: not a branch, not a fork.
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::Tag $GITHUB_REF_NAME is not on main"
+            exit 1
+          fi
+          {
+            echo "app=$app"
+            echo "prefix=$prefix"
+            echo "title=$title"
+            echo "version=$version"
+          } >> "$GITHUB_OUTPUT"
+
+  check:
+    uses: ./.github/workflows/check.yml
 
   android:
-    needs: meta
+    needs: [meta, check]
     uses: ./.github/workflows/build-android.yml
     with:
-      app: tracker
-      file_prefix: ByTheFireTracker
+      app: ${{ needs.meta.outputs.app }}
+      file_prefix: ${{ needs.meta.outputs.prefix }}
       version: ${{ needs.meta.outputs.version }}
     secrets: inherit
 
   windows:
-    needs: meta
+    needs: [meta, check]
     runs-on: windows-latest
     env:
       VERSION: ${{ needs.meta.outputs.version }}
+      APP: ${{ needs.meta.outputs.app }}
+      PREFIX: ${{ needs.meta.outputs.prefix }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
@@ -47,7 +76,7 @@ jobs:
           cache: true
       - run: flutter pub get
       - name: Build
-        working-directory: apps/tracker
+        working-directory: apps/${{ needs.meta.outputs.app }}
         env:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
@@ -57,7 +86,7 @@ jobs:
       - name: Bundle the Visual C++ runtime
         shell: pwsh
         run: |
-          $release = "apps/tracker/build/windows/x64/runner/Release"
+          $release = "apps/$env:APP/build/windows/x64/runner/Release"
           foreach ($dll in "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll") {
             Copy-Item "C:\Windows\System32\$dll" $release
           }
@@ -66,7 +95,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
-          Compress-Archive -Path "apps/tracker/build/windows/x64/runner/Release/*" -DestinationPath "dist/ByTheFireTracker-$env:VERSION-windows-portable.zip"
+          Compress-Archive -Path "apps/$env:APP/build/windows/x64/runner/Release/*" -DestinationPath "dist/$env:PREFIX-$env:VERSION-windows-portable.zip"
 
       - name: Installer
         shell: pwsh
@@ -76,18 +105,21 @@ jobs:
             choco install innosetup -y --no-progress | Out-Null
             $iscc = Get-ChildItem "C:\Program Files*\Inno Setup*\ISCC.exe" | Select-Object -First 1
           }
-          & $iscc.FullName "/DAppVersion=$env:VERSION" "/DSourceDir=$PWD\apps\tracker\build\windows\x64\runner\Release" "/DOutputDir=$PWD\dist" installer\windows\tracker.iss
+          & $iscc.FullName "/DAppVersion=$env:VERSION" "/DSourceDir=$PWD\apps\$env:APP\build\windows\x64\runner\Release" "/DOutputDir=$PWD\dist" "installer\windows\$env:APP.iss"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-ChildItem dist
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: windows-tracker
+          name: windows-${{ needs.meta.outputs.app }}
           path: dist/*
           if-no-files-found: error
 
   release:
     needs: [meta, android, windows]
+    env:
+      APP: ${{ needs.meta.outputs.app }}
+      TITLE: ${{ needs.meta.outputs.title }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -105,17 +137,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.meta.outputs.version }}
         run: |
-          previous=$(git tag --list 'tracker-v*' --sort=-v:refname | grep -vx "$GITHUB_REF_NAME" | head -n 1 || true)
-          # The messages of the commits of this version, in French.
+          previous=$(git tag --list "$APP-v*" --sort=-v:refname | grep -vx "$GITHUB_REF_NAME" | head -n 1 || true)
+          # The notes the app shows before updating: the messages of the
+          # commits of this version (the app and the catalog), in French.
           range="$GITHUB_REF_NAME"
           [ -n "$previous" ] && range="$previous..$GITHUB_REF_NAME"
           # Without the version commits (« By The Fire TV 0.11.0 »: only the
           # number changes); one blank line at most.
           git log --reverse -E --invert-grep --grep='^By The Fire (TV|Tracker) [0-9]' \
-            --format='### %s%n%n%b' "$range" -- apps/tracker packages \
+            --format='### %s%n%n%b' "$range" -- "apps/$APP" packages \
             | cat -s > notes.md
           [ -s notes.md ] || echo "Corrections et améliorations." > notes.md
-          args=(--title "By The Fire Tracker $VERSION" --notes-file notes.md --verify-tag)
+          args=(--title "$TITLE $VERSION" --notes-file notes.md --verify-tag)
           [[ "$VERSION" == *-* ]] && args+=(--prerelease)
           gh release create "$GITHUB_REF_NAME" "${args[@]}" dist/*
 
@@ -132,6 +165,6 @@ jobs:
             exit 1
           fi
           args=(--repo vr0umvr0um/by-the-fire-releases --target main
-                --title "By The Fire Tracker $VERSION" --notes-file notes.md)
+                --title "$TITLE $VERSION" --notes-file notes.md)
           [[ "$VERSION" == *-* ]] && args+=(--prerelease)
           gh release create "$GITHUB_REF_NAME" "${args[@]}" dist/*

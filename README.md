@@ -33,10 +33,10 @@ packages/ui/      thème et composants partagés
 packages/catalog/ catalogue IPTV : import Xtream et M3U, langues, base SQLite, recherche
 installer/        script de l'installateur Windows (Inno Setup)
 .github/workflows/
-  ci.yml               contrôle à chaque push et pull request
-  release-tv.yml       release de By The Fire TV (tag tv-vX.Y.Z)
-  release-tracker.yml  release de By The Fire Tracker (tag tracker-vX.Y.Z)
-  build-android.yml    construction Android partagée par les deux releases
+  ci.yml               contrôle et constructions à chaque push et pull request
+  check.yml            format, analyse et tests, partagés par la CI et la release
+  release.yml          release d'une app (tag tv-vX.Y.Z ou tracker-vX.Y.Z), depuis main
+  build-android.yml    construction Android signée, utilisée par la release
 ```
 
 Le dépôt est un *pub workspace* : un seul `flutter pub get` à la racine suffit.
