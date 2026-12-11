@@ -223,6 +223,60 @@ String playbackErrorMessage(String? error, {required bool live}) {
   return live ? 'Flux indisponible. $retry' : 'Lecture impossible. $retry';
 }
 
+/// Asks for a time to go to in a film or an episode (« 1:23:00 »). Null
+/// when left.
+Future<Duration?> askPlayTime(BuildContext context) =>
+    showDialog<Duration>(context: context, builder: (_) => const _PlayTime());
+
+class _PlayTime extends StatefulWidget {
+  const _PlayTime();
+
+  @override
+  State<_PlayTime> createState() => _PlayTimeState();
+}
+
+class _PlayTimeState extends State<_PlayTime> {
+  final _text = TextEditingController();
+  bool _wrong = false;
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  void _go() {
+    final at = parsePlayTime(_text.text);
+    if (at == null) {
+      setState(() => _wrong = true);
+    } else {
+      Navigator.of(context).pop(at);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Aller à'),
+    content: TextField(
+      controller: _text,
+      autofocus: true,
+      keyboardType: TextInputType.datetime,
+      decoration: InputDecoration(
+        hintText: '1:23:00',
+        errorText: _wrong ? 'Exemples : 1:23:00, 45:10, 1h05, 45' : null,
+      ),
+      onSubmitted: (_) => _go(),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Annuler'),
+      ),
+      FilledButton(onPressed: _go, child: const Text('Aller')),
+    ],
+  );
+}
+
 /// Back in a player: Escape or Backspace on a computer, Back on a remote.
 final playerBackKeys = {
   LogicalKeyboardKey.escape,

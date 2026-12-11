@@ -1,6 +1,26 @@
 /// `7` → `07`.
 String twoDigits(int n) => n.toString().padLeft(2, '0');
 
+/// A time typed to go to: `1:23:00`, `83:05`, `1h05`, or minutes alone
+/// (`45`). Null when it does not read.
+Duration? parsePlayTime(String text) {
+  final t = text.trim().toLowerCase();
+  // `1h05`, `1h`: hours and minutes.
+  if (RegExp(r'^\d+h(\d{1,2})?$').firstMatch(t) case final m?) {
+    final hours = int.parse(t.substring(0, t.indexOf('h')));
+    final minutes = int.tryParse(m[1] ?? '') ?? 0;
+    return minutes < 60 ? Duration(hours: hours, minutes: minutes) : null;
+  }
+  if (!RegExp(r'^\d+(:\d+){0,2}$').hasMatch(t)) return null;
+  final parts = [for (final p in t.split(':')) int.parse(p)];
+  if (parts.length == 1) return Duration(minutes: parts[0]);
+  // The last parts are minutes and seconds: under 60.
+  if (parts.skip(1).any((p) => p >= 60)) return null;
+  return parts.length == 2
+      ? Duration(minutes: parts[0], seconds: parts[1])
+      : Duration(hours: parts[0], minutes: parts[1], seconds: parts[2]);
+}
+
 /// `18:05`, local time.
 String formatClock(DateTime t) {
   final l = t.toLocal();
