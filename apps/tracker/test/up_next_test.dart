@@ -169,4 +169,29 @@ void main() {
     expect(filmLine(out.first, now), 'Sorti en 2020');
     expect(filmLine(out.last, now), 'Sorti en 2010');
   });
+
+  test('« Précédemment » after three weeks away, with a summary', () {
+    final show = TmdbShow.fromJson({
+      'id': 9,
+      'name': 'Trois',
+      'seasons': [
+        {'season_number': 1},
+      ],
+      'season/1': {
+        'season_number': 1,
+        'episodes': [
+          {'episode_number': 1, 'overview': 'Le début.'},
+          {'episode_number': 2, 'overview': ''},
+          {'episode_number': 3},
+        ],
+      },
+    });
+    final [e1, e2, e3] = show.episodes;
+    final away = now.subtract(const Duration(days: 22));
+    final lately = now.subtract(const Duration(days: 3));
+    expect(previouslyOn(show, e2, away, now)?.number, 1);
+    expect(previouslyOn(show, e2, lately, now), isNull);
+    expect(previouslyOn(show, e3, away, now), isNull); // No summary.
+    expect(previouslyOn(show, e1, away, now), isNull); // Nothing before.
+  });
 }

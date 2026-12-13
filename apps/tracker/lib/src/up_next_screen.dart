@@ -1161,6 +1161,27 @@ void _openFilm(BuildContext context, LibraryEntry e) =>
       ),
     );
 
+/// The episode before [next], to be reminded of after three weeks without
+/// the series ([lastWatched]); null sooner, or without its summary.
+ShowEpisode? previouslyOn(
+  TmdbShow show,
+  ShowEpisode next,
+  DateTime? lastWatched,
+  DateTime now,
+) {
+  if (lastWatched == null ||
+      now.difference(lastWatched) < const Duration(days: 21)) {
+    return null;
+  }
+  final episodes = show.episodes;
+  final i = episodes.indexWhere(
+    (e) => e.season == next.season && e.number == next.number,
+  );
+  if (i < 1) return null;
+  final before = episodes[i - 1];
+  return before.overview?.isNotEmpty ?? false ? before : null;
+}
+
 /// The series watched last, in large: one tap to go on.
 class _ResumeCard extends ConsumerWidget {
   const _ResumeCard(this.item, {this.onLongPress});
@@ -1228,6 +1249,24 @@ class _ResumeCard extends ConsumerWidget {
                           ),
                           if (show != null)
                             ..._episodeDetails(show, next, DateTime.now()),
+                          if (show != null)
+                            if (previouslyOn(
+                                  show,
+                                  next,
+                                  item.lastWatched,
+                                  DateTime.now(),
+                                )
+                                case final before?)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: Text(
+                                  'Précédemment, ${before.code} : '
+                                  '${before.overview}',
+                                  maxLines: 4,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 13),
+                                ),
+                              ),
                           if (p.toWatch > 1)
                             Text(
                               'Encore ${p.toWatch} épisodes'
