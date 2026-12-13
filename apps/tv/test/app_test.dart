@@ -185,6 +185,21 @@ void main() {
     expect(find.text('Chaîne 1'), findsNothing);
   });
 
+  testWidgets('a fast scroll shows the letter of the channels', (tester) async {
+    final store = (await tester.runAsync(() => _storeWithChannels(250)))!;
+    addTearDown(store.close);
+    await tester.pumpWidget(_app(store, FormFactor.desktop));
+    await tester.pump();
+    await _openLive(tester);
+    expect(find.text('C'), findsNothing);
+    await tester.fling(find.text('Chaîne 1'), const Offset(0, -3000), 8000);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('C'), findsOneWidget);
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('C'), findsNothing);
+  });
+
   testWidgets('« Lire sur la TV » from the phone is offered on « Suivie »', (
     tester,
   ) async {
