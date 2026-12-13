@@ -17,6 +17,9 @@ List<VodEntry> movieQueue(CatalogStore store, List<int> ids) => [
 ];
 
 /// Films or Séries tab: categories, then a grid of posters, one per work.
+/// Poster size: 'small', 'large', or unset for the usual one.
+const posterSizeKey = 'tv.posterSize';
+
 class WorksScreen extends ConsumerWidget {
   const WorksScreen({super.key, required this.series});
 
@@ -408,11 +411,20 @@ class PosterGrid extends ConsumerWidget {
     this.controller,
   });
 
-  /// Width of a poster: smaller on a phone.
-  static double tileWidth(BuildContext context) =>
-      ProviderScope.containerOf(context).read(formFactorProvider).isMobile
-      ? 120.0
-      : 170.0;
+  /// Width of a poster: smaller on a phone, times the size chosen in the
+  /// settings.
+  static double tileWidth(BuildContext context) {
+    final container = ProviderScope.containerOf(context);
+    final base = container.read(formFactorProvider).isMobile ? 120.0 : 170.0;
+    final scale = switch (container
+        .read(catalogStoreProvider)
+        .setting(posterSizeKey)) {
+      'small' => 0.8,
+      'large' => 1.25,
+      _ => 1.0,
+    };
+    return base * scale;
+  }
 
   final ScrollController? controller;
   final int count;
@@ -427,7 +439,7 @@ class PosterGrid extends ConsumerWidget {
     final mobile = ref.watch(formFactorProvider).isMobile;
     ref.watch(userDataRevisionProvider);
     final store = ref.watch(catalogStoreProvider);
-    final width = mobile ? 120.0 : 170.0;
+    final width = tileWidth(context);
     return GridView.builder(
       controller: controller,
       padding: const EdgeInsets.all(12),
