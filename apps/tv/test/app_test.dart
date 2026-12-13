@@ -238,6 +238,41 @@ void main() {
     expect(find.text('Chaînes récentes'), findsNothing);
   });
 
+  testWidgets('« Suivie »: favourites first, the focus follows its channel', (
+    tester,
+  ) async {
+    final store = (await tester.runAsync(() => _storeWithChannels(3)))!;
+    addTearDown(store.close);
+    final id = store.sources().single.id;
+    final items = store.items(id, ContentKind.live);
+    store.setFavorite(id, ContentKind.live, items[2].externalId, true);
+    store.recordChannel(id, items[0].externalId);
+    store.recordChannel(id, items[1].externalId);
+    await tester.pumpWidget(_app(store, FormFactor.tv));
+    await tester.pump();
+    expect(
+      tester.getTopLeft(find.text('Favoris')).dy,
+      lessThan(tester.getTopLeft(find.text('Chaînes récentes')).dy),
+    );
+
+    Finder inRecent(String title) => find.descendant(
+      of: find.ancestor(
+        of: find.text('Chaînes récentes'),
+        matching: find.byType(CardRow),
+      ),
+      matching: find.text(title),
+    );
+    Focus.of(tester.element(inRecent('Chaîne 1'))).requestFocus();
+    await tester.pump();
+    // Played again: first of the recent channels, the focus goes with it.
+    store.recordChannel(id, items[0].externalId);
+    ProviderScope.containerOf(tester.element(find.byType(HomeRows)))
+        .read(userDataRevisionProvider.notifier)
+        .bump();
+    await tester.pump();
+    expect(Focus.of(tester.element(inRecent('Chaîne 1'))).hasFocus, isTrue);
+  });
+
   testWidgets('a source of another device can be added here', (tester) async {
     final store = (await tester.runAsync(() => _storeWithChannels(2)))!;
     addTearDown(store.close);
