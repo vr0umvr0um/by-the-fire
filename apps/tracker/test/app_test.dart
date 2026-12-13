@@ -871,6 +871,32 @@ void main() {
     expect(known, {show.id: 2});
   });
 
+  test('a series followed that is cancelled or ends is told once', () {
+    TmdbShow withStatus(String status) =>
+        TmdbShow.fromJson({'id': 7, 'name': 'Sept', 'status': status});
+    final entry = LibraryEntry(
+      kind: TmdbKind.tv,
+      tmdbId: 7,
+      status: LibraryStatus.following,
+      title: 'Sept',
+      addedAt: DateTime(2026),
+    );
+    // Never seen: only kept, even ended.
+    var (fresh, known) = endedSeries(const {}, [(entry, withStatus('Ended'))]);
+    expect(fresh, isEmpty);
+    expect(known, {7: true});
+    (fresh, known) = endedSeries(
+      {7: false},
+      [(entry, withStatus('Returning Series'))],
+    );
+    expect(fresh, isEmpty);
+    (fresh, known) = endedSeries({7: false}, [(entry, withStatus('Canceled'))]);
+    expect(fresh.single.$2, isTrue);
+    expect(known, {7: true});
+    (fresh, _) = endedSeries(known, [(entry, withStatus('Canceled'))]);
+    expect(fresh, isEmpty);
+  });
+
   test('reminders: at 9 h on the air day, ahead, not watched', () {
     final show = _airing();
     final entry = LibraryEntry(
