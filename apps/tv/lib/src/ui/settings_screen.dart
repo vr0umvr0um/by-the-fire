@@ -21,7 +21,7 @@ import 'keyboard_help.dart';
 import '../platform/display_rate.dart';
 import 'fullscreen.dart' show fullscreenScreenKey, screenCount;
 import 'player_extras.dart' show seekStepKey, seekStepOf, seekSteps;
-import 'player_screen.dart' show resumeChannelKey;
+import 'player_screen.dart' show invertZapKey, resumeChannelKey;
 import 'playlist_editor_screen.dart';
 import 'source_transfer_screens.dart';
 import 'tmdb_settings.dart';
@@ -188,6 +188,17 @@ class _PlaybackSettings extends ConsumerWidget {
           value: store.setting(resumeChannelKey) == 'true',
           onChanged: (on) {
             store.setSetting(resumeChannelKey, on ? 'true' : null);
+            ref.read(userDataRevisionProvider.notifier).bump();
+          },
+        ),
+        SwitchListTile(
+          title: const Text('Inverser Haut et Bas pour zapper'),
+          subtitle: const Text(
+            'Haut passe à la chaîne suivante, Bas à la précédente.',
+          ),
+          value: store.setting(invertZapKey) == 'true',
+          onChanged: (on) {
+            store.setSetting(invertZapKey, on ? 'true' : null);
             ref.read(userDataRevisionProvider.notifier).bump();
           },
         ),
