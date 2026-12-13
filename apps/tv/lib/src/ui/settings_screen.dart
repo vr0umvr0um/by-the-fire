@@ -179,7 +179,6 @@ class _PendingSourceCard extends StatelessWidget {
 /// Screens change without a transition, for a slow TV box.
 const reduceMotionKey = 'tv.reduceMotion';
 
-/// Display, player, guide and playlists: each under its title.
 class _PlaybackSettings extends ConsumerWidget {
   const _PlaybackSettings();
 

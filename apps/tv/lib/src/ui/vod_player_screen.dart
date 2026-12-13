@@ -389,8 +389,7 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
     if (refresh) Future.microtask(_userData.bump);
   }
 
-  /// An episode played 30 s: its series goes to « Je regarde » in the
-  /// tracker, which the synchronisation takes there.
+  /// After 30 s of an episode, its series goes to « Je regarde ».
   void _followIfStarted() {
     final target = _entry.watch;
     if (_followed ||
