@@ -1,4 +1,5 @@
 import 'package:btf_tv/src/ui/player_gestures.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -44,6 +45,29 @@ void main() {
     expect(find.textContaining('Volume'), findsOneWidget);
     await tester.pump(const Duration(seconds: 1)); // The pill goes.
     expect(find.textContaining('Volume'), findsNothing);
+  });
+
+  testWidgets('the mouse wheel changes the volume by 5 %, within 0-100', (
+    tester,
+  ) async {
+    volume = 97;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: WheelVolume(
+          volume: () => volume,
+          setVolume: (v) => volume = v,
+          child: const ColoredBox(color: Colors.black),
+        ),
+      ),
+    );
+    final at = tester.getCenter(find.byType(WheelVolume));
+    final mouse = TestPointer(1, PointerDeviceKind.mouse);
+    await tester.sendEventToBinding(mouse.hover(at));
+    await tester.sendEventToBinding(mouse.scroll(const Offset(0, -40)));
+    expect(volume, 100);
+    await tester.sendEventToBinding(mouse.scroll(const Offset(0, 40)));
+    await tester.sendEventToBinding(mouse.scroll(const Offset(0, 40)));
+    expect(volume, 90);
   });
 
   testWidgets('sliding up on the left is the brightness', (tester) async {

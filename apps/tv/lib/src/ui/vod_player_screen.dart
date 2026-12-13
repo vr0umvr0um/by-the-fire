@@ -728,7 +728,11 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
           onDoubleTap: _togglePlay,
           child: child,
         )
-      : child;
+      : WheelVolume(
+          volume: () => _player.state.volume,
+          setVolume: _player.setVolume,
+          child: child,
+        );
 }
 
 class _VodOverlay extends StatelessWidget {

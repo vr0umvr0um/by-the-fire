@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:btf_ui/btf_ui.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -27,6 +28,31 @@ class ScreenBrightness {
       // Not Android: nothing to do.
     }
   }
+}
+
+/// The mouse wheel over a player (Windows): 5 % of volume a notch.
+class WheelVolume extends StatelessWidget {
+  const WheelVolume({
+    super.key,
+    required this.volume,
+    required this.setVolume,
+    required this.child,
+  });
+
+  /// Volume of the player, 0 to 100.
+  final double Function() volume;
+  final void Function(double volume) setVolume;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    onPointerSignal: (event) {
+      if (event is! PointerScrollEvent || event.scrollDelta.dy == 0) return;
+      final step = event.scrollDelta.dy < 0 ? 5 : -5;
+      setVolume((volume() + step).clamp(0, 100).toDouble());
+    },
+    child: child,
+  );
 }
 
 /// Touch gestures of a player on a phone or a tablet:
