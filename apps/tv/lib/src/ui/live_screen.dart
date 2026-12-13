@@ -146,57 +146,74 @@ class _ChannelListState extends ConsumerState<ChannelList> {
         categoryKey != favoritesKey &&
         categoryKey != allKey &&
         categoryKey != recentKey;
-    final guide = ref.watch(liveGuideModeProvider);
+    final view = ref.watch(liveViewProvider);
+    void showActions(CatalogItem item) => showChannelActions(
+      context,
+      ref,
+      item,
+      groupId: group,
+      movable: movable,
+    );
     return HeaderAbove(
-      header: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-        child: Row(
-          children: [
-            Expanded(
-              child: TextField(
-                key: ValueKey(categoryKey),
-                decoration: const InputDecoration(
-                  isDense: true,
-                  prefixIcon: Icon(Icons.search),
-                  hintText: 'Chercher une chaîne',
-                ),
-                onChanged: (v) => setState(() => _query = v),
-              ),
-            ),
-            const SizedBox(width: 12),
-            SegmentedButton<bool>(
-              showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(
-                  value: false,
-                  icon: Icon(Icons.list),
-                  label: Text('Liste'),
-                ),
-                ButtonSegment(
-                  value: true,
-                  icon: Icon(Icons.calendar_view_week),
-                  label: Text('Guide'),
-                ),
-              ],
-              selected: {guide},
-              onSelectionChanged: (v) =>
-                  ref.read(liveGuideModeProvider.notifier).set(v.first),
-            ),
-          ],
-        ),
+      header: LayoutBuilder(
+        builder: (context, constraints) =>
+            _header(view, wide: constraints.maxWidth >= 680),
       ),
-      body: guide
-          ? GuideGrid(
-              playlist: playlist,
-              onLongPress: (item) => showChannelActions(
-                context,
-                ref,
-                item,
-                groupId: group,
-                movable: movable,
+      body: switch (view) {
+        LiveView.list => _list(context, playlist, group, movable),
+        LiveView.guide => GuideGrid(
+          playlist: playlist,
+          onLongPress: showActions,
+        ),
+        LiveView.nowNext => NowNextList(
+          playlist: playlist,
+          onLongPress: showActions,
+        ),
+      },
+    );
+  }
+
+  /// The search field and the three views; when [wide] is false, « Liste »
+  /// and « Guide » are their names alone, « En ce moment » its icon alone
+  /// (its columns say what it is).
+  Widget _header(LiveView view, {required bool wide}) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: Row(
+        children: [
+          Expanded(
+            child: TextField(
+              key: ValueKey(categoryKey),
+              decoration: const InputDecoration(
+                isDense: true,
+                prefixIcon: Icon(Icons.search),
+                hintText: 'Chercher une chaîne',
               ),
-            )
-          : _list(context, playlist, group, movable),
+              onChanged: (v) => setState(() => _query = v),
+            ),
+          ),
+          const SizedBox(width: 12),
+          SegmentedButton<LiveView>(
+            showSelectedIcon: false,
+            segments: [
+              for (final (v, icon, label) in [
+                (LiveView.list, Icons.list, 'Liste'),
+                (LiveView.guide, Icons.calendar_view_week, 'Guide'),
+                (LiveView.nowNext, Icons.view_column_outlined, 'En ce moment'),
+              ])
+                if (wide)
+                  ButtonSegment(value: v, icon: Icon(icon), label: Text(label))
+                else if (v == LiveView.nowNext)
+                  ButtonSegment(value: v, icon: Icon(icon), tooltip: label)
+                else
+                  ButtonSegment(value: v, label: Text(label)),
+            ],
+            selected: {view},
+            onSelectionChanged: (v) =>
+                ref.read(liveViewProvider.notifier).set(v.first),
+          ),
+        ],
+      ),
     );
   }
 
@@ -295,6 +312,116 @@ class ChannelRow extends ConsumerWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Two columns: the programme on air on each channel, and the next one.
+class NowNextList extends ConsumerWidget {
+  const NowNextList({super.key, required this.playlist, this.onLongPress});
+
+  final LivePlaylist playlist;
+  final void Function(CatalogItem item)? onLongPress;
+
+  static const _rowHeight = 64.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final now = watchGuideTime(ref, context);
+    final channelWidth = MediaQuery.sizeOf(context).width < 600 ? 132.0 : 240.0;
+    const heading = TextStyle(color: BtfColors.blush, fontSize: 12);
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+          child: Row(
+            children: [
+              SizedBox(width: channelWidth),
+              const Expanded(child: Text('Maintenant', style: heading)),
+              const Expanded(child: Text('Ensuite', style: heading)),
+            ],
+          ),
+        ),
+        Expanded(
+          child: ListView.builder(
+            padding: const EdgeInsets.all(8),
+            itemExtent: _rowHeight,
+            itemCount: playlist.length,
+            itemBuilder: (context, i) {
+              final item = playlist[i];
+              if (item == null) return const SizedBox.shrink();
+              final (:current, :next) = ref
+                  .read(epgServiceProvider)
+                  .nowNext(item, now);
+              return FocusTile(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 4,
+                ),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => PlayerScreen(playlist: playlist, index: i),
+                  ),
+                ),
+                onLongPress: onLongPress == null
+                    ? null
+                    : () => onLongPress!(item),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: channelWidth,
+                      child: Row(
+                        children: [
+                          ChannelLogo(url: item.logo, size: 36),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              item.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 13),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Expanded(child: _programme(current, now)),
+                    Expanded(child: _programme(next, now)),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// The start time and title, and how far a programme on air is.
+  Widget _programme(EpgProgramme? p, DateTime now) {
+    if (p == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(right: 12),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${formatClock(p.start)} · ${p.title}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 13),
+          ),
+          if (p.isOnAir(now)) ...[
+            const SizedBox(height: 4),
+            LinearProgressIndicator(
+              value: p.progress(now),
+              minHeight: 2,
+              backgroundColor: BtfColors.dusk,
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
