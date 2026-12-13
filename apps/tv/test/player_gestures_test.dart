@@ -44,8 +44,10 @@ void main() {
     await tester.pump();
     expect(volume, greaterThan(60));
     expect(find.textContaining('Volume'), findsOneWidget);
+    expect(find.byType(VolumeBar), findsOneWidget);
     await tester.pump(const Duration(seconds: 1)); // The pill goes.
     expect(find.textContaining('Volume'), findsNothing);
+    expect(find.byType(VolumeBar), findsNothing);
   });
 
   testWidgets('the mouse wheel changes the volume by 5 %, within 0-100', (
@@ -69,6 +71,11 @@ void main() {
     await tester.sendEventToBinding(mouse.scroll(const Offset(0, 40)));
     await tester.sendEventToBinding(mouse.scroll(const Offset(0, 40)));
     expect(volume, 90);
+    await tester.pump();
+    expect(find.byType(VolumeBar), findsOneWidget);
+    expect(find.text('90 %'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(VolumeBar), findsNothing);
   });
 
   testWidgets('the lock keeps the orientation held, until let go', (

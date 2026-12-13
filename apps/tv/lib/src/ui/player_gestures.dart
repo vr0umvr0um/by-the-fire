@@ -72,8 +72,65 @@ class _OrientationLockState extends State<OrientationLock> {
   );
 }
 
-/// The mouse wheel over a player (Windows): 5 % of volume a notch.
-class WheelVolume extends StatelessWidget {
+/// The volume, 0 to 100, as a vertical bar on the right of the player.
+class VolumeBar extends StatelessWidget {
+  const VolumeBar({super.key, required this.volume});
+
+  final double volume;
+
+  @override
+  Widget build(BuildContext context) {
+    final level = (volume / 100).clamp(0.0, 1.0);
+    return Align(
+      alignment: const Alignment(0.92, 0),
+      child: IgnorePointer(
+        child: Container(
+          width: 52,
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          decoration: BoxDecoration(
+            color: BtfColors.night.withValues(alpha: 0.85),
+            borderRadius: BorderRadius.circular(26),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                level == 0 ? Icons.volume_off : Icons.volume_up,
+                color: BtfColors.rose,
+                size: 20,
+              ),
+              const SizedBox(height: 8),
+              Container(
+                width: 6,
+                height: 140,
+                alignment: Alignment.bottomCenter,
+                decoration: BoxDecoration(
+                  color: BtfColors.dusk,
+                  borderRadius: BorderRadius.circular(3),
+                ),
+                child: FractionallySizedBox(
+                  heightFactor: level,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: BtfColors.rose,
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text('${volume.round()} %', style: const TextStyle(fontSize: 12)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The mouse wheel over a player (Windows): 5 % of volume a notch, shown
+/// on a [VolumeBar] for a moment.
+class WheelVolume extends StatefulWidget {
   const WheelVolume({
     super.key,
     required this.volume,
@@ -87,13 +144,39 @@ class WheelVolume extends StatelessWidget {
   final Widget child;
 
   @override
+  State<WheelVolume> createState() => _WheelVolumeState();
+}
+
+class _WheelVolumeState extends State<WheelVolume> {
+  double? _shown;
+  Timer? _hide;
+
+  @override
+  void dispose() {
+    _hide?.cancel();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) => Listener(
     onPointerSignal: (event) {
       if (event is! PointerScrollEvent || event.scrollDelta.dy == 0) return;
       final step = event.scrollDelta.dy < 0 ? 5 : -5;
-      setVolume((volume() + step).clamp(0, 100).toDouble());
+      final volume = (widget.volume() + step).clamp(0, 100).toDouble();
+      widget.setVolume(volume);
+      _hide?.cancel();
+      _hide = Timer(const Duration(milliseconds: 900), () {
+        if (mounted) setState(() => _shown = null);
+      });
+      setState(() => _shown = volume);
     },
-    child: child,
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        widget.child,
+        if (_shown case final volume?) VolumeBar(volume: volume),
+      ],
+    ),
   );
 }
 
@@ -149,6 +232,9 @@ class _PlayerGesturesState extends State<PlayerGestures> {
   ({IconData icon, String text})? _pill;
   Timer? _pillTimer;
 
+  /// The volume shown on a [VolumeBar] beside the pill, while it changes.
+  double? _barVolume;
+
   @override
   void dispose() {
     _pillTimer?.cancel();
@@ -157,12 +243,20 @@ class _PlayerGesturesState extends State<PlayerGestures> {
     super.dispose();
   }
 
-  void _show(IconData icon, String text, {bool stay = false}) {
+  void _show(IconData icon, String text, {bool stay = false, double? volume}) {
     _pillTimer?.cancel();
-    setState(() => _pill = (icon: icon, text: text));
+    setState(() {
+      _pill = (icon: icon, text: text);
+      _barVolume = volume;
+    });
     if (!stay) {
       _pillTimer = Timer(const Duration(milliseconds: 900), () {
-        if (mounted) setState(() => _pill = null);
+        if (mounted) {
+          setState(() {
+            _pill = null;
+            _barVolume = null;
+          });
+        }
       });
     }
   }
@@ -201,6 +295,7 @@ class _PlayerGesturesState extends State<PlayerGestures> {
         _value == 0 ? Icons.volume_off : Icons.volume_up,
         'Volume $percent %',
         stay: true,
+        volume: _value * 100,
       );
     } else {
       _brightnessChanged = true;
@@ -217,7 +312,7 @@ class _PlayerGesturesState extends State<PlayerGestures> {
       if (v.abs() > 300) widget.onZap?.call(v < 0 ? 1 : -1);
       return;
     }
-    if (_pill != null) _show(_pill!.icon, _pill!.text);
+    if (_pill != null) _show(_pill!.icon, _pill!.text, volume: _barVolume);
   }
 
   void _horizontalUpdate(DragUpdateDetails d, double width) {
@@ -294,6 +389,7 @@ class _PlayerGesturesState extends State<PlayerGestures> {
             fit: StackFit.expand,
             children: [
               widget.child,
+              if (_barVolume case final volume?) VolumeBar(volume: volume),
               if (pill != null)
                 Align(
                   alignment: const Alignment(0, -0.6),
