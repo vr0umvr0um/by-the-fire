@@ -67,7 +67,7 @@ enum WorkSort {
 extension CatalogWorks on CatalogStore {
   /// One item id per work (its first version), in the menu's order or by
   /// [sort]; with [minRating], only the works rated that much (TMDB, else
-  /// the provider). On a huge list this takes a fraction of a second: call
+  /// the provider); with [decade] (1990), only the works of those ten years. On a huge list this takes a fraction of a second: call
   /// it off the UI isolate.
   List<int> workIds(
     int sourceId,
@@ -75,7 +75,12 @@ extension CatalogWorks on CatalogStore {
     String? categoryId,
     WorkSort sort = WorkSort.menu,
     double? minRating,
+    int? decade,
   }) {
+    final having = [
+      if (minRating != null) 'r >= ?',
+      if (decade != null) 'y >= ? AND y < ?',
+    ];
     final rows = db.select(
       // Titles TMDB recognised as the same work (e.g. "Le Parrain" and
       // "The Godfather") make one tile.
@@ -97,7 +102,7 @@ extension CatalogWorks on CatalogStore {
       'WHERE i.source_id = ? AND i.kind = ? AND $visibleItem'
       '${categoryId == null ? '' : ' AND i.category_external_id = ?'} '
       'GROUP BY COALESCE(m.tmdb_id, i.group_key) '
-      '${minRating == null ? '' : 'HAVING r >= ? '}'
+      '${having.isEmpty ? '' : 'HAVING ${having.join(' AND ')} '}'
       'ORDER BY ${switch (sort) {
         WorkSort.menu => 'p',
         WorkSort.added => 'a IS NULL, a DESC, p',
@@ -105,7 +110,13 @@ extension CatalogWorks on CatalogStore {
         WorkSort.year => 'y IS NULL, y DESC, p',
         WorkSort.title => 'p',
       }}',
-      [sourceId, kind.name, ?categoryId, ?minRating],
+      [
+        sourceId,
+        kind.name,
+        ?categoryId,
+        ?minRating,
+        if (decade != null) ...[decade, decade + 10],
+      ],
     );
     if (sort != WorkSort.title) return [for (final r in rows) r['id'] as int];
     // Sorted here: SQLite puts « Été » after « Z ».
