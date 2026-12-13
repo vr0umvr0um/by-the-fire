@@ -142,6 +142,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
   bool _overlay = true;
 
+  /// The bar in two steps: the channel and its programme, then with OK the
+  /// summary and what comes next.
+  bool _full = false;
+
   /// Read again each time the bar shows: the stream may be known by then.
   Future<StreamDetails>? _details;
   Timer? _overlayTimer;
@@ -312,6 +316,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _overlayTimer?.cancel();
     setState(() {
       _overlay = true;
+      _full = false;
       _details = _player.details();
     });
     if (!keep) {
@@ -324,7 +329,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   }
 
   void _toggleOverlay() {
-    if (_overlay) {
+    if (_overlay && !_full) {
+      _showOverlay();
+      setState(() => _full = true);
+    } else if (_overlay) {
       _overlayTimer?.cancel();
       setState(() => _overlay = false);
     } else {
@@ -607,6 +615,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                               remoteHint: !mobile,
                               item: _item,
                               details: _details,
+                              full: _full,
                               number: _index + 1,
                               total: widget.playlist.length,
                               showButtons: mobile,
@@ -723,6 +732,7 @@ class _InfoOverlay extends StatelessWidget {
     this.remoteHint = false,
     required this.item,
     this.details,
+    this.full = true,
     required this.number,
     required this.total,
     required this.showButtons,
@@ -743,6 +753,9 @@ class _InfoOverlay extends StatelessWidget {
 
   /// For the badges (4K, 5.1, 50 i/s).
   final Future<StreamDetails>? details;
+
+  /// With the programme's summary and the next one.
+  final bool full;
   final int number;
   final int total;
   final bool showButtons;
@@ -802,12 +815,13 @@ class _InfoOverlay extends StatelessWidget {
                   ],
                 ),
               ),
-              _NowNext(item: item),
+              _NowNext(item: item, full: full),
             ],
             if (remoteHint)
-              const Text(
+              Text(
+                '${full ? '' : 'OK : plus d’infos · '}'
                 '← → : boutons · Retour : quitter les boutons',
-                style: TextStyle(color: BtfColors.blush, fontSize: 12),
+                style: const TextStyle(color: BtfColors.blush, fontSize: 12),
               ),
           ],
         ),
@@ -926,9 +940,10 @@ class _Clock extends ConsumerWidget {
 
 /// What is on the channel now (with its progress) and next.
 class _NowNext extends ConsumerWidget {
-  const _NowNext({required this.item});
+  const _NowNext({required this.item, required this.full});
 
   final CatalogItem item;
+  final bool full;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -959,7 +974,7 @@ class _NowNext extends ConsumerWidget {
                 backgroundColor: Colors.white24,
               ),
             ),
-            if (current.description case final d?) ...[
+            if (current.description case final d? when full) ...[
               const SizedBox(height: 4),
               Text(
                 d,
@@ -969,7 +984,7 @@ class _NowNext extends ConsumerWidget {
               ),
             ],
           ],
-          if (next != null) ...[
+          if (next != null && full) ...[
             const SizedBox(height: 6),
             Text(
               'À suivre · ${formatClock(next.start)}  ${next.title}',
