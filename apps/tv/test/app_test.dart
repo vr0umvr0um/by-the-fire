@@ -1222,6 +1222,30 @@ void main() {
       expect(find.text('Inception (2010)'), findsOneWidget);
     });
 
+    testWidgets('on the TV, a title is typed with the A-Z keys', (
+      tester,
+    ) async {
+      final store = (await tester.runAsync(
+        () => _storeWithChannels(3, extra: movies),
+      ))!;
+      addTearDown(store.close);
+      await tester.pumpWidget(_app(store, FormFactor.tv));
+      await tester.pump();
+      await tester.tap(find.text('Recherche'));
+      await tester.pumpAndSettle();
+      for (final key in ['I', 'N', 'C', 'X']) {
+        await tester.tap(find.text(key));
+        await tester.pump();
+      }
+      await tester.tap(find.byTooltip('Effacer une lettre'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        'inc',
+      );
+      expect(find.text('Inception (2010)'), findsOneWidget);
+    });
+
     testWidgets('on the TV, a title can be dictated', (tester) async {
       final store = (await tester.runAsync(
         () => _storeWithChannels(3, extra: movies),
