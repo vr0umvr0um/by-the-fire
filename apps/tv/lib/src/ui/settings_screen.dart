@@ -20,7 +20,14 @@ import 'home_rows.dart';
 import 'keyboard_help.dart';
 import '../platform/display_rate.dart';
 import 'fullscreen.dart' show fullscreenScreenKey, screenCount;
-import 'player_extras.dart' show seekStepKey, seekStepOf, seekSteps;
+import 'player_extras.dart'
+    show
+        overlayDelayKey,
+        overlayDelayOf,
+        overlayDelays,
+        seekStepKey,
+        seekStepOf,
+        seekSteps;
 import 'player_screen.dart' show invertZapKey, resumeChannelKey;
 import 'playlist_editor_screen.dart';
 import 'source_transfer_screens.dart';
@@ -230,6 +237,21 @@ class _PlaybackSettings extends ConsumerWidget {
             ],
             onChanged: (v) {
               store.setSetting(seekStepKey, v == 10 ? null : '$v');
+              ref.read(userDataRevisionProvider.notifier).bump();
+            },
+          ),
+        ),
+        ListTile(
+          title: const Text('Bandeau du lecteur affiché'),
+          subtitle: const Text('Après la dernière touche appuyée.'),
+          trailing: DropdownButton<int>(
+            value: overlayDelayOf(store).inSeconds,
+            items: [
+              for (final s in overlayDelays)
+                DropdownMenuItem(value: s, child: Text('$s s')),
+            ],
+            onChanged: (v) {
+              store.setSetting(overlayDelayKey, v == 4 ? null : '$v');
               ref.read(userDataRevisionProvider.notifier).bump();
             },
           ),
