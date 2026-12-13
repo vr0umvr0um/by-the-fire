@@ -252,6 +252,25 @@ class _PlaybackSettings extends ConsumerWidget {
             },
           ),
         ),
+        ListTile(
+          title: const Text('Mise à jour des playlists'),
+          subtitle: const Text(
+            'Chaque jour à l’heure choisie (si l’app est ouverte, sinon à son '
+            'lancement suivant). Auto : toutes les 12 h.',
+          ),
+          trailing: DropdownButton<int?>(
+            value: int.tryParse(store.setting(refreshHourKey) ?? ''),
+            items: [
+              const DropdownMenuItem(child: Text('Auto')),
+              for (var h = 0; h < 24; h++)
+                DropdownMenuItem(value: h, child: Text('$h h')),
+            ],
+            onChanged: (v) {
+              store.setSetting(refreshHourKey, v?.toString());
+              ref.read(userDataRevisionProvider.notifier).bump();
+            },
+          ),
+        ),
         if (formFactor == FormFactor.desktop)
           FutureBuilder<int>(
             future: screenCount(),
