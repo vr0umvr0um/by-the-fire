@@ -111,22 +111,40 @@ class HomeTab extends ConsumerStatefulWidget {
 }
 
 class _HomeTabState extends ConsumerState<HomeTab> {
-  String? _backdrop;
+  /// The film or series focused last; a channel leaves it in place.
+  CatalogItem? _focused;
 
   @override
   Widget build(BuildContext context) {
-    final backdrop = ref.watch(formFactorProvider).isMobile ? null : _backdrop;
-    final list = ListView(
+    final mobile = ref.watch(formFactorProvider).isMobile;
+    final focused = mobile ? null : _focused;
+    final backdrop = focused?.tmdb?.backdropUrl;
+    final rows = ListView(
       children: [
         HomeHeader(onSearch: widget.onSearch),
         HomeRows(
-          onBackdrop: (url) {
-            if (url != _backdrop) setState(() => _backdrop = url);
+          onFocus: (item) {
+            if (item != null && item.id != _focused?.id) {
+              setState(() => _focused = item);
+            }
           },
         ),
         const SizedBox(height: 24),
       ],
     );
+    // The card stays at the top; the rows scroll under it.
+    final list = focused == null
+        ? rows
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                height: MediaQuery.sizeOf(context).height * 0.34,
+                child: _FocusedCard(item: focused),
+              ),
+              Expanded(child: rows),
+            ],
+          );
     if (backdrop == null) return list;
     return Stack(
       fit: StackFit.expand,
@@ -140,6 +158,58 @@ class _HomeTabState extends ConsumerState<HomeTab> {
         ColoredBox(color: BtfColors.night.withValues(alpha: 0.88)),
         list,
       ],
+    );
+  }
+}
+
+/// The work focused in the rows, in large: title, year, rating, versions,
+/// summary.
+class _FocusedCard extends StatelessWidget {
+  const _FocusedCard({required this.item});
+
+  final CatalogItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final tmdb = item.tmdb;
+    final facts = [
+      if ((tmdb?.year ?? item.year) case final year?) '$year',
+      if ((tmdb?.rating ?? item.rating) case final r? when r > 0)
+        r.toStringAsFixed(1).replaceAll('.', ','),
+      if (item.audio.isNotEmpty) item.audio.map(languageLabel).join(', '),
+      if (item.quality.isNotEmpty) item.quality.join(' · '),
+    ];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.end,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            tmdb?.title ?? item.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.headlineSmall,
+          ),
+          if (facts.isNotEmpty)
+            Text(
+              facts.join(' · '),
+              style: const TextStyle(color: BtfColors.blush),
+            ),
+          if (tmdb?.overview case final overview? when overview.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 720),
+                child: Text(
+                  overview,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
@@ -289,10 +359,11 @@ class HomeHeader extends ConsumerWidget {
 
 /// The rows chosen in the Réglages, those with something to show.
 class HomeRows extends ConsumerWidget {
-  const HomeRows({super.key, required this.onBackdrop});
+  const HomeRows({super.key, required this.onFocus});
 
-  /// The image of the work focused, for the background.
-  final ValueChanged<String?> onBackdrop;
+  /// The film or series focused (null for a channel), for the card above
+  /// the rows and the background.
+  final ValueChanged<CatalogItem?> onFocus;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -326,7 +397,7 @@ class HomeRows extends ConsumerWidget {
       title: item.tmdb?.title ?? item.title,
       line: line,
       progress: progress,
-      onFocused: () => onBackdrop(item.tmdb?.backdropUrl),
+      onFocused: () => onFocus(item),
       onTap: () => open(item),
     );
 
@@ -361,7 +432,7 @@ class HomeRows extends ConsumerWidget {
             ? null
             : now.difference(current.start).inSeconds /
                   current.stop.difference(current.start).inSeconds,
-        onFocused: () => onBackdrop(null),
+        onFocused: () => onFocus(null),
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute<void>(
             builder: (_) =>
@@ -392,7 +463,7 @@ class HomeRows extends ConsumerWidget {
                 item: item,
                 progress: p,
                 autofocus: first && !mobile,
-                onFocused: () => onBackdrop(item.tmdb?.backdropUrl),
+                onFocused: () => onFocus(item),
                 onTap: () => open(item),
               ),
             );
@@ -441,7 +512,7 @@ class HomeRows extends ConsumerWidget {
                 imageRatio: 1,
                 title: r.title,
                 line: '${r.channel} · ${_when(r.start, now)}',
-                onFocused: () => onBackdrop(null),
+                onFocused: () => onFocus(null),
                 onTap: () {
                   final item = store.item(r.itemId);
                   if (item == null) return;
@@ -494,7 +565,7 @@ class HomeRows extends ConsumerWidget {
                 imageRatio: 1,
                 title: e.title,
                 line: e.subtitle,
-                onFocused: () => onBackdrop(null),
+                onFocused: () => onFocus(null),
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
                     builder: (_) => VodPlayerScreen(queue: [e], index: 0),
