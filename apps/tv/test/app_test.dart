@@ -1149,6 +1149,28 @@ void main() {
       expect(find.text('Dicter'), findsNothing);
     });
 
+    testWidgets('search results are grouped by kind', (tester) async {
+      final store = (await tester.runAsync(
+        () => _storeWithChannels(
+          1,
+          extra: [
+            ...movies,
+            '#EXTINF:-1 group-title="FR| INFO",Inception Live',
+            'http://example.com/live/9.ts',
+          ],
+        ),
+      ))!;
+      addTearDown(store.close);
+      await tester.pumpWidget(_app(store, FormFactor.desktop));
+      await tester.pump();
+      await tester.tap(find.text('Recherche'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'incep');
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Films · 1'), findsOneWidget);
+      expect(find.text('Chaînes · 1'), findsOneWidget);
+    });
+
     testWidgets('the words of a result opened come back as a recent search', (
       tester,
     ) async {

@@ -55,6 +55,52 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     super.dispose();
   }
 
+  /// With « Tout », the results by kind: the kind of the best one first.
+  Widget _resultList() {
+    final rows = <Object>[];
+    if (_kind == null) {
+      final groups = <String, List<SearchResult>>{};
+      for (final r in _results) {
+        final label = switch (r.kind) {
+          ContentKind.live => 'Chaînes',
+          ContentKind.movie => 'Films',
+          ContentKind.series || ContentKind.episode => 'Séries',
+        };
+        (groups[label] ??= []).add(r);
+      }
+      for (final MapEntry(:key, :value) in groups.entries) {
+        rows
+          ..add('$key · ${value.length}')
+          ..addAll(value);
+      }
+    } else {
+      rows.addAll(_results);
+    }
+    return ListView.builder(
+      padding: const EdgeInsets.all(8),
+      itemCount: rows.length,
+      itemBuilder: (context, i) => switch (rows[i]) {
+        final SearchResult r => _ResultTile(
+          result: r,
+          onTap: () => _open(r),
+          onLongPress: r.kind == ContentKind.live && r.versions.length > 1
+              ? () => _chooseCopy(r)
+              : null,
+        ),
+        final header => Padding(
+          padding: const EdgeInsets.fromLTRB(8, 12, 8, 4),
+          child: Text(
+            '$header',
+            style: const TextStyle(
+              color: BtfColors.blush,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      },
+    );
+  }
+
   void _search() {
     final text = _query.text.trim();
     final kinds = switch (_kind) {
@@ -307,19 +353,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                     style: const TextStyle(color: BtfColors.blush),
                   ),
                 )
-              : ListView.builder(
-                  padding: const EdgeInsets.all(8),
-                  itemCount: _results.length,
-                  itemBuilder: (context, i) => _ResultTile(
-                    result: _results[i],
-                    onTap: () => _open(_results[i]),
-                    onLongPress:
-                        _results[i].kind == ContentKind.live &&
-                            _results[i].versions.length > 1
-                        ? () => _chooseCopy(_results[i])
-                        : null,
-                  ),
-                ),
+              : _resultList(),
         ),
       ],
     );
