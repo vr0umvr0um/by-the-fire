@@ -20,6 +20,7 @@ import 'works_screen.dart' show Poster;
 /// The rows of « Suivie », above the list. Their order, and those hidden,
 /// are chosen in the Réglages.
 enum HomeRow {
+  favorites('Favoris'),
   resume('Reprendre'),
   continueWatching('Continuer'),
   nextEpisodes('Épisodes suivants'),
@@ -270,7 +271,10 @@ class HomeRows extends ConsumerWidget {
         .firstOrNull;
     void open(CatalogItem item) => Navigator.of(context)
         .push(MaterialPageRoute<void>(builder: (_) => WorkScreen(item: item)));
+    // Keyed by what they show: when a row changes (a channel played moves
+    // first), the focus stays on its card.
     Widget work(CatalogItem item, {String? line, double? progress}) => CardTile(
+      key: ValueKey(item.id),
       width: width,
       image: Poster(url: item.poster, title: item.title),
       title: item.tmdb?.title ?? item.title,
@@ -296,6 +300,7 @@ class HomeRows extends ConsumerWidget {
       final c = list[i];
       final current = epg.nowNext(c, now).current;
       return CardTile(
+        key: ValueKey(c.id),
         width: width * 1.4,
         image: ColoredBox(
           color: BtfColors.dusk,
@@ -324,12 +329,16 @@ class HomeRows extends ConsumerWidget {
     var first = true;
     void add(HomeRow row, List<Widget> cards) {
       if (cards.isEmpty) return;
-      rows.add(CardRow(title: row.label, cards: cards));
+      rows.add(CardRow(key: ValueKey(row), title: row.label, cards: cards));
     }
 
     for (final (row, shown) in homeRows(store)) {
       if (!shown) continue;
       switch (row) {
+        case HomeRow.favorites:
+          add(row, [
+            for (var i = 0; i < favorites.length; i++) channel(favorites, i),
+          ]);
         case HomeRow.resume:
           if (started.firstOrNull case (final p, final item)) {
             rows.add(
