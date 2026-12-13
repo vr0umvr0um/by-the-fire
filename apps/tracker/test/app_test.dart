@@ -772,19 +772,48 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Notifications de sortie'), findsOneWidget);
     expect(
-      tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+      tester
+          .widget<SwitchListTile>(
+            find.widgetWithText(SwitchListTile, 'Notifications de sortie'),
+          )
+          .value,
       isTrue,
     );
     await tester.tap(find.text('Notifications de sortie'));
     await tester.pumpAndSettle();
     expect(store.setting(notifySetting), '0');
     expect(
-      tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+      tester
+          .widget<SwitchListTile>(
+            find.widgetWithText(SwitchListTile, 'Notifications de sortie'),
+          )
+          .value,
       isFalse,
     );
     await tester.tap(find.text('Notifications de sortie'));
     await tester.pumpAndSettle();
     expect(store.setting(notifySetting), isNull);
+  });
+
+  testWidgets('specials can be counted, from the settings', (tester) async {
+    await start(tester);
+    await tester.tap(find.byTooltip('Réglages'));
+    await tester.pumpAndSettle();
+    expect(store.withSpecials, isFalse);
+    await tester.tap(find.text('Compter les épisodes spéciaux'));
+    await tester.pumpAndSettle();
+    expect(store.withSpecials, isTrue);
+    expect(
+      tester
+          .widget<SwitchListTile>(
+            find.widgetWithText(
+              SwitchListTile,
+              'Compter les épisodes spéciaux',
+            ),
+          )
+          .value,
+      isTrue,
+    );
   });
 
   test('people followed: their next films on the release day', () {

@@ -56,6 +56,37 @@ void main() {
     addedAt: added ?? DateTime(2026, 12, 1),
   );
 
+  test('specials count when chosen, placed by their air date', () {
+    store.cacheShow(TmdbShow.fromJson(_showJson()), language: 'fr');
+    List<String> codes() => [
+      for (final e in store.cachedShow(1396)!.show.episodes) e.code,
+    ];
+    expect(codes(), ['S01E01', 'S01E02', 'S01E03', 'S02E01', 'S02E02']);
+    expect(store.showProgress(store.cachedShow(1396)!.show).total, 5);
+
+    store.withSpecials = true;
+    expect(codes(), [
+      'S01E01',
+      'S01E02',
+      'S01E03',
+      'S00E01',
+      'S02E01',
+      'S02E02',
+    ]);
+    final show = store.cachedShow(1396)!.show;
+    expect(store.showProgress(show).total, 6);
+    for (final n in [1, 2, 3]) {
+      store.logWatch(WatchTarget.episode(1396, 1, n), device: 'TV');
+    }
+    expect(store.showProgress(show).next?.code, 'S00E01');
+
+    store.withSpecials = false;
+    expect(
+      store.showProgress(store.cachedShow(1396)!.show).next?.code,
+      'S02E01',
+    );
+  });
+
   test('the library keeps works, by kind and status, newest first', () {
     store.putInLibrary(entry(TmdbKind.tv, 1, added: DateTime(2026, 1, 1)));
     store.putInLibrary(

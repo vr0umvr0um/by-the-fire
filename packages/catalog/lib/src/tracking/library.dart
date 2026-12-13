@@ -206,6 +206,18 @@ extension TrackerLibrary on CatalogStore {
     ]..sort((a, b) => b.at.compareTo(a.at));
   }
 
+  static const specialsKey = 'tracker.specials';
+
+  /// Specials (season 0) count in the progression: next episode, episodes
+  /// left, statistics. A setting of this device.
+  bool get withSpecials => setting(specialsKey) == 'true';
+
+  set withSpecials(bool on) {
+    setSetting(specialsKey, on ? 'true' : null);
+    // Decoded again, with or without them.
+    _decodedShows[this]?.clear();
+  }
+
   /// The series' description kept from TMDB, and when it was read. Decoded
   /// once: the home screen asks for every series of the list.
   ({TmdbShow show, DateTime fetchedAt})? cachedShow(int tmdbId) {
@@ -219,6 +231,7 @@ extension TrackerLibrary on CatalogStore {
     return decoded[tmdbId] = (
       show: TmdbShow.fromJson(
         (jsonDecode(rows.first['json'] as String) as Map).cast(),
+        withSpecials: withSpecials,
       ),
       fetchedAt: DateTime.fromMillisecondsSinceEpoch(
         rows.first['fetched_at'] as int,

@@ -126,10 +126,14 @@ class TmdbShow {
     this.overview,
     this.status,
     this.originalLanguage,
+    this.withSpecials = false,
   });
 
   /// From `/tv/{id}` with its seasons appended (`season/1`…).
-  factory TmdbShow.fromJson(Map<String, Object?> j) {
+  factory TmdbShow.fromJson(
+    Map<String, Object?> j, {
+    bool withSpecials = false,
+  }) {
     final first = asString(j['first_air_date']);
     final seasons = <ShowSeason>[];
     for (final s in (j['seasons'] as List? ?? const [])) {
@@ -157,8 +161,12 @@ class TmdbShow {
       status: asString(j['status']),
       originalLanguage: asString(j['original_language']),
       seasons: seasons,
+      withSpecials: withSpecials,
     );
   }
+
+  /// Specials (season 0) count in the progression, as the user chose.
+  final bool withSpecials;
 
   final int id;
   final String title;
@@ -176,12 +184,39 @@ class TmdbShow {
   /// No more episodes will come.
   bool get ended => status == 'Ended' || status == 'Canceled';
 
-  /// The episodes that count in the progression, in order (specials left
-  /// out).
-  List<ShowEpisode> get episodes => [
-    for (final s in seasons)
-      if (!s.isSpecials) ...s.episodes,
-  ];
+  /// The episodes that count in the progression, in order. Specials are
+  /// left out, unless [withSpecials]: then each comes before the first
+  /// episode aired after it, those without a date at the end.
+  List<ShowEpisode> get episodes {
+    final regular = [
+      for (final s in seasons)
+        if (!s.isSpecials) ...s.episodes,
+    ];
+    if (!withSpecials) return regular;
+    final specials = [
+      for (final s in seasons)
+        if (s.isSpecials) ...s.episodes,
+    ];
+    final undated = [
+      for (final e in specials)
+        if (e.airDate == null) e,
+    ];
+    final dated = [
+      for (final e in specials)
+        if (e.airDate != null) e,
+    ]..sort((a, b) => a.airDate!.compareTo(b.airDate!));
+    final out = <ShowEpisode>[];
+    var i = 0;
+    for (final e in regular) {
+      while (i < dated.length &&
+          e.airDate != null &&
+          dated[i].airDate!.isBefore(e.airDate!)) {
+        out.add(dated[i++]);
+      }
+      out.add(e);
+    }
+    return [...out, ...dated.skip(i), ...undated];
+  }
 
   Map<String, Object?> toJson() => {
     'id': id,
