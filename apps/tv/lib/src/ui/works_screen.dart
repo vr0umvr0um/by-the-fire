@@ -155,6 +155,13 @@ class _WorkList extends ConsumerWidget {
                 final d => 'Années ${d >= 2000 ? d : d % 100}',
               }),
             ),
+            FocusTile(
+              onTap: setOrder.nextLanguage,
+              child: Text(switch (order.language) {
+                null => 'Toutes les langues',
+                final l => languageLabel(l),
+              }),
+            ),
             // A category of films, not « Tous les films »: thousands at once.
             if (kind == ContentKind.movie && category.categoryId != null)
               if (ids case AsyncData(:final value) when value.isNotEmpty)

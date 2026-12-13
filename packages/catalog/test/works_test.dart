@@ -98,6 +98,18 @@ void main() {
     ]);
   });
 
+  test('works with a version in one language', () {
+    expect(titles(store.workIds(sourceId, ContentKind.movie, language: 'fr')), [
+      'Inception',
+      'Dune',
+    ]);
+    expect(titles(store.workIds(sourceId, ContentKind.movie, language: 'en')), [
+      'Inception',
+      'Dune',
+      'Alien',
+    ]);
+  });
+
   test('works sorted from A to Z, accents aside', () {
     store.db.execute("UPDATE items SET title = 'Été' WHERE title = 'Dune'");
     expect(
