@@ -10,6 +10,7 @@ import '../data/providers.dart';
 import '../platform/android_apps.dart';
 import 'focus_tile.dart';
 import 'live_screen.dart';
+import 'person_screen.dart';
 import 'player_screen.dart';
 import 'work_screen.dart';
 import 'works_screen.dart';
@@ -31,6 +32,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   Timer? _debounce;
   List<SearchResult> _results = const [];
   ContentKind? _kind;
+
+  /// The words of the last search, not of each key typed.
+  String _searched = '';
 
   /// Opening the tab puts the cursor in the field: one can type at once.
   /// (autofocus alone does nothing while the menu keeps the focus.)
@@ -55,8 +59,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     super.dispose();
   }
 
-  /// With « Tout », the results by kind: the kind of the best one first.
-  Widget _resultList() {
+  /// With « Tout », the results by kind: the kind of the best one first,
+  /// then the people of TMDB.
+  Widget _resultList(List<TmdbPerson> people) {
     final rows = <Object>[];
     if (_kind == null) {
       final groups = <String, List<SearchResult>>{};
@@ -76,6 +81,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     } else {
       rows.addAll(_results);
     }
+    if (people.isNotEmpty) {
+      rows
+        ..add('Personnes · ${people.length}')
+        ..addAll(people);
+    }
     return ListView.builder(
       padding: const EdgeInsets.all(8),
       itemCount: rows.length,
@@ -86,6 +96,17 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           onLongPress: r.kind == ContentKind.live && r.versions.length > 1
               ? () => _chooseCopy(r)
               : null,
+        ),
+        final TmdbPerson p => _PersonTile(
+          person: p,
+          onTap: () {
+            _remember(_query.text.trim());
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => PersonScreen(id: p.id, name: p.name),
+              ),
+            );
+          },
         ),
         final header => Padding(
           padding: const EdgeInsets.fromLTRB(8, 12, 8, 4),
@@ -103,6 +124,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   void _search() {
     final text = _query.text.trim();
+    _searched = text;
     final kinds = switch (_kind) {
       null => null,
       ContentKind.series => {ContentKind.series, ContentKind.episode},
@@ -257,6 +279,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final people = _kind == null && _searched.length >= 3
+        ? (ref.watch(peopleSearchProvider(_searched)).value ?? const [])
+              .take(5)
+              .toList()
+        : const <TmdbPerson>[];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -338,7 +365,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         Expanded(
           child: _results.isEmpty && _query.text.trim().isEmpty
               ? _recentSearches()
-              : _results.isEmpty
+              : _results.isEmpty && people.isEmpty
               ? Center(
                   child: Text(
                     _query.text.trim().isEmpty
@@ -353,7 +380,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                     style: const TextStyle(color: BtfColors.blush),
                   ),
                 )
-              : _resultList(),
+              : _resultList(people),
         ),
       ],
     );
@@ -403,6 +430,64 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           ],
         ),
       ],
+    );
+  }
+}
+
+/// An actor or a director: opens what the playlist has of them.
+class _PersonTile extends StatelessWidget {
+  const _PersonTile({required this.person, required this.onTap});
+
+  final TmdbPerson person;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    const icon = Icon(Icons.person, color: BtfColors.blush);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: FocusTile(
+        onTap: onTap,
+        child: Row(
+          children: [
+            ClipOval(
+              child: SizedBox.square(
+                dimension: 48,
+                child: person.photo == null
+                    ? const ColoredBox(color: BtfColors.dusk, child: icon)
+                    : Image.network(
+                        'https://image.tmdb.org/t/p/w185${person.photo}',
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => icon,
+                      ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    person.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (person.knownFor.isNotEmpty)
+                    Text(
+                      person.knownFor.take(3).join(', '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: BtfColors.blush,
+                        fontSize: 12,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
