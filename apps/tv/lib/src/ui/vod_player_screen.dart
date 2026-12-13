@@ -440,7 +440,7 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
     _overlayTimer?.cancel();
     if (mounted) setState(() => _overlay = true);
     if (!keep && _player.state.playing) {
-      _overlayTimer = Timer(const Duration(seconds: 4), () {
+      _overlayTimer = Timer(overlayDelayOf(_store), () {
         if (!mounted || !_player.state.playing) return;
         setState(() => _overlay = false);
         if (!_rootFocus.hasPrimaryFocus) _rootFocus.requestFocus();

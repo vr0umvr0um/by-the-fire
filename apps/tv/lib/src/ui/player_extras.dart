@@ -23,6 +23,18 @@ Duration seekStepOf(CatalogStore store) => Duration(
   },
 );
 
+/// Setting: how long the player's bar stays without a key pressed, in
+/// seconds.
+const overlayDelayKey = 'tv.player.overlay';
+const overlayDelays = [2, 4, 8, 15];
+
+Duration overlayDelayOf(CatalogStore store) => Duration(
+  seconds: switch (int.tryParse(store.setting(overlayDelayKey) ?? '')) {
+    final s? when overlayDelays.contains(s) => s,
+    _ => 4,
+  },
+);
+
 /// The icon of a jump of [step]: « 10 » in a round arrow, or a double
 /// arrow past 30 s.
 IconData seekIcon(Duration step, {required bool forward}) =>

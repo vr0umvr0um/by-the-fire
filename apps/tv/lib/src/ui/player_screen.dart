@@ -309,7 +309,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _overlayTimer?.cancel();
     setState(() => _overlay = true);
     if (!keep) {
-      _overlayTimer = Timer(const Duration(seconds: 4), () {
+      _overlayTimer = Timer(overlayDelayOf(_store), () {
         if (!mounted) return;
         setState(() => _overlay = false);
         if (!_rootFocus.hasPrimaryFocus) _rootFocus.requestFocus();

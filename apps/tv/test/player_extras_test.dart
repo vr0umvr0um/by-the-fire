@@ -8,6 +8,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  test('the bar stays 4 s, or as set; an odd value falls back', () {
+    final store = CatalogStore.inMemory();
+    addTearDown(store.close);
+    expect(overlayDelayOf(store), const Duration(seconds: 4));
+    store.setSetting(overlayDelayKey, '15');
+    expect(overlayDelayOf(store), const Duration(seconds: 15));
+    store.setSetting(overlayDelayKey, '7');
+    expect(overlayDelayOf(store), const Duration(seconds: 4));
+  });
+
   testWidgets('the sleep timer warns a minute before, then stops', (
     tester,
   ) async {
