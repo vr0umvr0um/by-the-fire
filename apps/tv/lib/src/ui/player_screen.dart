@@ -842,16 +842,19 @@ class _InfoOverlay extends StatelessWidget {
     ];
     return Column(
       children: [
-        if (showButtons)
-          Align(
-            alignment: Alignment.topLeft,
-            child: SafeArea(
-              child: IconButton(
-                icon: const Icon(Icons.arrow_back),
-                onPressed: onClose,
-              ),
-            ),
+        SafeArea(
+          child: Row(
+            children: [
+              if (showButtons)
+                IconButton(
+                  icon: const Icon(Icons.arrow_back),
+                  onPressed: onClose,
+                ),
+              const Spacer(),
+              const _Clock(),
+            ],
           ),
+        ),
         const Spacer(),
         Container(
           width: double.infinity,
@@ -881,6 +884,20 @@ class _InfoOverlay extends StatelessWidget {
       ],
     );
   }
+}
+
+/// The time, at the top right of the bar.
+class _Clock extends ConsumerWidget {
+  const _Clock();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 12, 24, 0),
+    child: Text(
+      formatClock(ref.watch(clockProvider)),
+      style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+    ),
+  );
 }
 
 /// What is on the channel now (with its progress) and next.
