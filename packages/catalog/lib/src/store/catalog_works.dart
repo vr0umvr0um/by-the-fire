@@ -67,7 +67,8 @@ enum WorkSort {
 extension CatalogWorks on CatalogStore {
   /// One item id per work (its first version), in the menu's order or by
   /// [sort]; with [minRating], only the works rated that much (TMDB, else
-  /// the provider); with [decade] (1990), only the works of those ten years. On a huge list this takes a fraction of a second: call
+  /// the provider); with [decade] (1990), only the works of those ten years;
+  /// with [language], only those with a version in it. On a huge list this takes a fraction of a second: call
   /// it off the UI isolate.
   List<int> workIds(
     int sourceId,
@@ -76,10 +77,13 @@ extension CatalogWorks on CatalogStore {
     WorkSort sort = WorkSort.menu,
     double? minRating,
     int? decade,
+    String? language,
   }) {
     final having = [
       if (minRating != null) 'r >= ?',
       if (decade != null) 'y >= ? AND y < ?',
+      // One version at least in this language.
+      if (language != null) "MAX(instr(',' || i.audio || ',', ?)) > 0",
     ];
     final rows = db.select(
       // Titles TMDB recognised as the same work (e.g. "Le Parrain" and
@@ -116,6 +120,7 @@ extension CatalogWorks on CatalogStore {
         ?categoryId,
         ?minRating,
         if (decade != null) ...[decade, decade + 10],
+        if (language != null) ',$language,',
       ],
     );
     if (sort != WorkSort.title) return [for (final r in rows) r['id'] as int];

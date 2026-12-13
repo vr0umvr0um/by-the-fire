@@ -276,7 +276,12 @@ String kindLabel(ContentKind kind) => switch (kind) {
 
 /// How the lists of films and series are ordered and filtered, for the
 /// time the app is open.
-typedef WorkOrderState = ({WorkSort sort, double? minRating, int? decade});
+typedef WorkOrderState = ({
+  WorkSort sort,
+  double? minRating,
+  int? decade,
+  String? language,
+});
 
 final workOrderProvider = NotifierProvider<WorkOrder, WorkOrderState>(
   WorkOrder.new,
@@ -288,24 +293,41 @@ class WorkOrder extends Notifier<WorkOrderState> {
 
   @override
   WorkOrderState build() =>
-      (sort: WorkSort.menu, minRating: null, decade: null);
+      (sort: WorkSort.menu, minRating: null, decade: null, language: null);
+
+  static T _next<T>(List<T> values, T current) =>
+      values[(values.indexOf(current) + 1) % values.length];
 
   void nextSort() => state = (
-    sort: WorkSort.values[(state.sort.index + 1) % WorkSort.values.length],
+    sort: _next(WorkSort.values, state.sort),
     minRating: state.minRating,
     decade: state.decade,
+    language: state.language,
   );
 
   void nextRating() => state = (
     sort: state.sort,
-    minRating: ratings[(ratings.indexOf(state.minRating) + 1) % ratings.length],
+    minRating: _next(ratings, state.minRating),
     decade: state.decade,
+    language: state.language,
   );
 
   void nextDecade() => state = (
     sort: state.sort,
     minRating: state.minRating,
-    decade: decades[(decades.indexOf(state.decade) + 1) % decades.length],
+    decade: _next(decades, state.decade),
+    language: state.language,
+  );
+
+  /// All, then the user's languages.
+  void nextLanguage() => state = (
+    sort: state.sort,
+    minRating: state.minRating,
+    decade: state.decade,
+    language: _next([
+      null,
+      ...ref.read(preferredLanguagesProvider),
+    ], state.language),
   );
 }
 
@@ -325,7 +347,9 @@ final workIdsProvider = FutureProvider.autoDispose
         ..onResume(() => release?.cancel())
         ..onDispose(() => release?.cancel());
       final (sourceId, kind, categoryId) = key;
-      final (:sort, :minRating, :decade) = ref.watch(workOrderProvider);
+      final (:sort, :minRating, :decade, :language) = ref.watch(
+        workOrderProvider,
+      );
       final path = ref.watch(dbPathProvider);
       if (path == null) {
         return ref
@@ -337,6 +361,7 @@ final workIdsProvider = FutureProvider.autoDispose
               sort: sort,
               minRating: minRating,
               decade: decade,
+              language: language,
             );
       }
       // The isolate opens its own store: it needs the languages too, to put
@@ -351,6 +376,7 @@ final workIdsProvider = FutureProvider.autoDispose
         sort,
         minRating,
         decade,
+        language,
       );
     });
 
@@ -414,6 +440,7 @@ Future<List<int>> _workIdsInIsolate(
   WorkSort sort,
   double? minRating,
   int? decade,
+  String? language,
 ) => Isolate.run(() {
   final store = CatalogStore.open(path)..preferredLanguages = languages;
   try {
@@ -424,6 +451,7 @@ Future<List<int>> _workIdsInIsolate(
       sort: sort,
       minRating: minRating,
       decade: decade,
+      language: language,
     );
   } finally {
     store.close();
