@@ -86,7 +86,10 @@ class TmdbMatcher {
         FROM items i LEFT JOIN tmdb_matches m ON m.group_key = i.group_key
         WHERE i.kind IN ('movie', 'series', 'episode')
           AND (m.group_key IS NULL
-            OR (m.tmdb_id IS NULL AND m.manual = 0 AND m.checked_at < ?))
+            OR (m.tmdb_id IS NULL AND m.manual = 0 AND m.checked_at < ?)
+            -- Found before the genres were kept: looked up once more.
+            OR (m.tmdb_id IS NOT NULL AND m.manual = 0
+              AND m.genre_ids IS NULL))
         GROUP BY i.group_key ORDER BY p
         ${limit == null ? '' : 'LIMIT $limit'}
         ''',
@@ -327,19 +330,30 @@ class TmdbMatcher {
       final insert = db.prepare('''
         INSERT INTO tmdb_matches (group_key, tmdb_id, title,
           original_title, year, poster, backdrop, overview, rating, checked_at,
-          original_language, english_title)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          original_language, english_title, genre_ids)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT (group_key) DO UPDATE SET tmdb_id = excluded.tmdb_id,
           title = excluded.title, original_title = excluded.original_title,
           year = excluded.year, poster = excluded.poster,
           backdrop = excluded.backdrop, overview = excluded.overview,
           rating = excluded.rating, checked_at = excluded.checked_at,
           original_language = excluded.original_language,
-          english_title = excluded.english_title
+          english_title = excluded.english_title,
+          genre_ids = excluded.genre_ids
         -- A correction made by hand is never overwritten.
         WHERE manual = 0
       ''');
       for (final (q, c) in results) {
+        if (c == null) {
+          // A work found before, looked up again for its genres: kept as
+          // it was, with no genre.
+          db.execute(
+            "UPDATE tmdb_matches SET genre_ids = ',' WHERE group_key = ? "
+            'AND tmdb_id IS NOT NULL',
+            [q.groupKey],
+          );
+          if (db.updatedRows > 0) continue;
+        }
         insert.execute([
           q.groupKey,
           c?.id,
@@ -353,6 +367,7 @@ class TmdbMatcher {
           now,
           c?.originalLanguage,
           c?.englishTitle,
+          c == null ? null : genreIdsColumn(c.genreIds),
         ]);
       }
       insert.close();

@@ -452,6 +452,25 @@ void main() {
     expect(chihiro.originalTitle, 'Spirited Away');
   });
 
+  test('older matches are looked up once more for their genres', () async {
+    await matcher().run();
+    final found = store.db
+        .select('SELECT COUNT(*) FROM tmdb_matches WHERE tmdb_id IS NOT NULL')
+        .first
+        .columnAt(0);
+    store.db.execute('UPDATE tmdb_matches SET genre_ids = NULL');
+    expect(matcher().pending(), hasLength(found));
+    await matcher().run();
+    expect(matcher().pending(), isEmpty);
+    expect(
+      store.db
+          .select('SELECT COUNT(*) FROM tmdb_matches WHERE tmdb_id IS NOT NULL')
+          .first
+          .columnAt(0),
+      found,
+    );
+  });
+
   test('a second run only asks for what is new', () async {
     await matcher().run();
     final before = tmdb.requests;

@@ -416,8 +416,8 @@ extension CatalogEdits on CatalogStore {
         db.execute(
           'INSERT OR REPLACE INTO tmdb_matches (group_key, tmdb_id, title, '
           'original_title, year, poster, backdrop, overview, rating, '
-          'checked_at, original_language, english_title, manual) '
-          'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)',
+          'checked_at, original_language, english_title, genre_ids, manual) '
+          'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)',
           [
             k,
             match?.id,
@@ -431,6 +431,7 @@ extension CatalogEdits on CatalogStore {
             now,
             match?.originalLanguage,
             match?.englishTitle,
+            if (match == null) null else genreIdsColumn(match.genreIds),
           ],
         );
       }

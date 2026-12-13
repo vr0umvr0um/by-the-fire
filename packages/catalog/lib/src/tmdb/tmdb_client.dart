@@ -296,6 +296,10 @@ class TmdbSheet {
       : Uri.https('www.youtube.com', '/watch', {'v': trailer});
 }
 
+/// TMDB genres as kept in the catalog, `,28,12,`: each id between commas,
+/// for `instr()`.
+String genreIdsColumn(List<int> ids) => ',${ids.join(',')},';
+
 /// Original titles shown as they are; others are shown in English.
 bool isReadableLanguage(String? language) =>
     language == null || language == 'fr' || language == 'en';
