@@ -24,6 +24,22 @@ final personProvider = FutureProvider.autoDispose.family<TmdbPersonSheet?, int>(
   },
 );
 
+/// People of TMDB whose name matches; empty offline or without a TMDB key.
+final peopleSearchProvider = FutureProvider.autoDispose
+    .family<List<TmdbPerson>, String>((ref, query) async {
+      final language = ref.watch(preferredLanguagesProvider).first;
+      final apiKey = await ref.read(tmdbControllerProvider.notifier).key();
+      if (apiKey == null) return const [];
+      final client = TmdbClient(apiKey, language: language, retries: 1);
+      try {
+        return await client.searchPeople(query);
+      } on Object {
+        return const [];
+      } finally {
+        client.close();
+      }
+    });
+
 /// The works of [sheet] the playlist has, the most popular first.
 List<CatalogItem> personWorks(
   CatalogStore store,

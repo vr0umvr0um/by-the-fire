@@ -4,6 +4,7 @@ import 'package:btf_catalog/btf_catalog.dart';
 import 'package:btf_tv/src/data/providers.dart';
 import 'package:btf_tv/src/platform/form_factor.dart';
 import 'package:btf_tv/src/ui/person_screen.dart';
+import 'package:btf_tv/src/ui/search_screen.dart';
 import 'package:btf_tv/src/ui/work_screen.dart';
 import 'package:btf_tv/src/ui/works_screen.dart' show PosterGrid;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -111,6 +112,37 @@ void main() {
     expect(find.text('Bryan Cranston'), findsOneWidget);
     expect(find.textContaining('2 dans ta playlist'), findsOneWidget);
     expect(find.byType(PosterGrid), findsOneWidget);
+  });
+
+  testWidgets('the search finds an actor and opens their page', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          formFactorProvider.overrideWithValue(FormFactor.desktop),
+          catalogStoreProvider.overrideWithValue(store),
+          personProvider.overrideWith((ref, id) async => cranston),
+          peopleSearchProvider.overrideWith(
+            (ref, query) async => [
+              const TmdbPerson(
+                id: 17419,
+                name: 'Bryan Cranston',
+                knownFor: ['Breaking Bad', 'Malcolm'],
+              ),
+            ],
+          ),
+        ],
+        child: const MaterialApp(home: Scaffold(body: SearchScreen())),
+      ),
+    );
+    await tester.pump();
+    await tester.enterText(find.byType(TextField), 'cranston');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump();
+    expect(find.text('Personnes · 1'), findsOneWidget);
+    expect(find.text('Breaking Bad, Malcolm'), findsOneWidget);
+    await tester.tap(find.text('Bryan Cranston'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PersonScreen), findsOneWidget);
   });
 
   testWidgets('the cast of a work opens the actor page', (tester) async {
