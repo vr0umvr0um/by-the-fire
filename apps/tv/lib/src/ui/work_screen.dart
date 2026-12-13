@@ -806,15 +806,32 @@ class _XtreamSeries extends ConsumerWidget {
         final seasons = d.seasons.keys.toList();
         final store = ref.watch(catalogStoreProvider);
         final saved = store.progressOfWork(current.sourceId, current.groupKey);
-        // Default season: the one of the last episode watched.
         final lastWatched = saved.values
             .where((p) => p.parentId == current.externalId)
             .fold<PlaybackProgress?>(
               null,
               (a, b) => a == null || b.updatedAt.isAfter(a.updatedAt) ? b : a,
             );
+        final episodes = [for (final s in seasons) ...d.seasons[s]!];
+        // Seen here or marked in the tracker (the journal).
+        final next = nextEpisode(
+          [for (final e in episodes) e.id],
+          [
+            for (final e in episodes)
+              isWatched(
+                journal,
+                episodeTarget(current, e.season, e.number),
+                saved[e.id],
+              ),
+          ],
+          lastWatched?.resumable ?? false ? lastWatched!.externalId : null,
+        );
+        // Default season: the one of the next episode, else of the last one
+        // played.
         final shown = season != null && d.seasons.containsKey(season)
             ? season!
+            : next != null
+            ? episodes[next.index].season
             : seasons.firstWhere(
                 (s) =>
                     d.seasons[s]!.any((e) => e.id == lastWatched?.externalId),
@@ -849,11 +866,6 @@ class _XtreamSeries extends ConsumerWidget {
             queue.firstWhere((q) => q.externalId == e.id);
         bool seen(VodEntry q) =>
             isWatched(journal, q.watch, saved[q.externalId]);
-        final next = nextEpisode(
-          [for (final q in queue) q.externalId],
-          [for (final q in queue) seen(q)],
-          lastWatched?.resumable ?? false ? lastWatched!.externalId : null,
-        );
         void play(int index, {bool resume = true}) =>
             Navigator.of(context).push(
               MaterialPageRoute<void>(
