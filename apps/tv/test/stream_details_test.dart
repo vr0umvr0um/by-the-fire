@@ -28,6 +28,14 @@ void main() {
     ]);
   });
 
+  test('a radio: sound known, no picture', () {
+    expect(const StreamDetails(audio: 'aac').audioOnly, isTrue);
+    expect(const StreamDetails(audio: 'aac', width: 0).audioOnly, isTrue);
+    expect(const StreamDetails().audioOnly, isFalse); // Not known yet.
+    expect(const StreamDetails(audio: 'aac', video: 'h264').audioOnly, isFalse);
+    expect(const StreamDetails(audio: 'aac', width: 1920).audioOnly, isFalse);
+  });
+
   test('badges: 4K, 5.1 or 7.1, a high frame rate', () {
     expect(
       const StreamDetails(

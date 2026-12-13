@@ -164,6 +164,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// The player's last error, to say why when it gives up.
   String? _lastError;
 
+  /// A radio: its logo and name instead of a black screen.
+  bool _audioOnly = false;
+  Timer? _radioTimer;
+
   @override
   void initState() {
     super.initState();
@@ -227,6 +231,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _retryTimer?.cancel();
     _healthyTimer?.cancel();
     _digitsTimer?.cancel();
+    _radioTimer?.cancel();
     sleepTimer.cancel();
     releaseMediaKeys(_onMediaKey);
     if (isFullscreen) setFullscreen(false);
@@ -256,6 +261,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       _index = index;
       _item = item;
       _status = retry ? _status : 'Chargement…';
+      _audioOnly = false;
     });
     _showOverlay();
     final url = await _urlOf(item);
@@ -273,6 +279,14 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // series of reconnection attempts.
     _healthyTimer?.cancel();
     _healthyTimer = Timer(const Duration(seconds: 20), () => _retries = 0);
+    // The stream is known after a few seconds: a radio has no picture.
+    _radioTimer?.cancel();
+    _radioTimer = Timer(const Duration(seconds: 4), () async {
+      final details = await _player.details();
+      if (mounted && _index == index && details.audioOnly) {
+        setState(() => _audioOnly = true);
+      }
+    });
   }
 
   Future<Uri?> _urlOf(CatalogItem item) async {
@@ -574,6 +588,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                   fit: StackFit.expand,
                   children: [
                     _player.view(look: ref.watch(subtitleLookProvider)),
+                    if (_audioOnly && _item != null) _RadioScreen(_item!),
                     if (_digits.isNotEmpty)
                       Positioned(
                         top: 32,
@@ -720,6 +735,37 @@ final _digitKeys = {
   LogicalKeyboardKey.numpad8: 8,
   LogicalKeyboardKey.numpad9: 9,
 };
+
+/// What a radio shows: its logo and name on the app's night background.
+class _RadioScreen extends StatelessWidget {
+  const _RadioScreen(this.item);
+
+  final CatalogItem item;
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: BtfColors.night,
+    child: Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ChannelLogo(url: item.logo, size: 160),
+          const SizedBox(height: 24),
+          Text(item.title, style: Theme.of(context).textTheme.headlineSmall),
+          const SizedBox(height: 8),
+          const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.graphic_eq, color: BtfColors.blush, size: 20),
+              SizedBox(width: 8),
+              Text('Son seul', style: TextStyle(color: BtfColors.blush)),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
+}
 
 class _InfoOverlay extends StatelessWidget {
   /// The first button of the bar, where Left and Right lead.
