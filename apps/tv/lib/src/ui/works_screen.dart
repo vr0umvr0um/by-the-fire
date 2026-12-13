@@ -200,11 +200,19 @@ class _WorkList extends ConsumerWidget {
                     ],
                   ),
                 ),
+            if (order.sort == WorkSort.title)
+              FocusTile(
+                onTap: () async {
+                  final letter = await _pickLetter(context);
+                  if (letter != null) _gridKey.currentState?.jumpTo(letter);
+                },
+                child: const Text('Aller à la lettre'),
+              ),
           ],
         ),
       ),
       body: switch (ids) {
-        AsyncData(:final value) => _PagedGrid(store, value),
+        AsyncData(:final value) => _PagedGrid(store, value, key: _gridKey),
         AsyncError(:final error) => Center(child: Text('Erreur : $error')),
         _ => SkeletonPosterGrid(
           width: ref.watch(formFactorProvider).isMobile ? 120.0 : 170.0,
@@ -272,9 +280,41 @@ Future<(int?, String)?> _pickGenre(
   ),
 );
 
+/// The grid of the list shown (one at a time), for « Aller à la lettre ».
+final _gridKey = GlobalKey<_PagedGridState>();
+
+/// « # » for the start, then A to Z; null when the dialog is closed.
+Future<String?> _pickLetter(BuildContext context) => showDialog<String>(
+  context: context,
+  builder: (context) => AlertDialog(
+    title: const Text('Aller à la lettre'),
+    content: SizedBox(
+      width: 420,
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: [
+          for (final (i, l) in [
+            '#',
+            for (var c = 0x41; c <= 0x5A; c++) String.fromCharCode(c),
+          ].indexed)
+            SizedBox(
+              width: 48,
+              child: FocusTile(
+                autofocus: i == 0,
+                onTap: () => Navigator.pop(context, l),
+                child: Center(child: Text(l)),
+              ),
+            ),
+        ],
+      ),
+    ),
+  ),
+);
+
 /// Grid over a list of work ids; posters are read 60 at a time.
 class _PagedGrid extends StatefulWidget {
-  const _PagedGrid(this.store, this.ids);
+  const _PagedGrid(this.store, this.ids, {super.key});
 
   final CatalogStore store;
   final List<int> ids;
@@ -303,9 +343,48 @@ class _PagedGridState extends State<_PagedGrid> {
     return j < page.length ? page[j] : null;
   }
 
+  final _scroll = ScrollController();
+
   @override
-  Widget build(BuildContext context) =>
-      PosterGrid(count: widget.ids.length, itemAt: _itemAt);
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// Scrolls to the first work from [letter] on (« # »: the start), in a
+  /// list sorted from A to Z. A binary search: a few pages read at most.
+  void jumpTo(String letter) {
+    var lo = 0;
+    var hi = widget.ids.length;
+    final key = letter == '#' ? '' : letter.toLowerCase();
+    while (lo < hi) {
+      final mid = (lo + hi) ~/ 2;
+      final title = foldDiacritics(_itemAt(mid)?.originalTitle ?? '');
+      if (title.compareTo(key) < 0) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    final size = context.size;
+    if (size == null || !_scroll.hasClients) return;
+    final width = PosterGrid.tileWidth(context);
+    // The columns as SliverGridDelegateWithMaxCrossAxisExtent counts them.
+    final columns = ((size.width - 24) / (width + 8)).ceil();
+    _scroll.jumpTo(
+      (lo ~/ columns * (width * 1.5 + 48 + 8)).clamp(
+        0,
+        _scroll.position.maxScrollExtent,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => PosterGrid(
+    count: widget.ids.length,
+    itemAt: _itemAt,
+    controller: _scroll,
+  );
 }
 
 /// Posters with the title in small type below.
@@ -315,8 +394,16 @@ class PosterGrid extends ConsumerWidget {
     required this.count,
     required this.itemAt,
     this.progressAt,
+    this.controller,
   });
 
+  /// Width of a poster: smaller on a phone.
+  static double tileWidth(BuildContext context) =>
+      ProviderScope.containerOf(context).read(formFactorProvider).isMobile
+      ? 120.0
+      : 170.0;
+
+  final ScrollController? controller;
   final int count;
   final CatalogItem? Function(int index) itemAt;
   final double? Function(int index)? progressAt;
@@ -331,6 +418,7 @@ class PosterGrid extends ConsumerWidget {
     final store = ref.watch(catalogStoreProvider);
     final width = mobile ? 120.0 : 170.0;
     return GridView.builder(
+      controller: controller,
       padding: const EdgeInsets.all(12),
       gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
         maxCrossAxisExtent: width,

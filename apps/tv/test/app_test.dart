@@ -692,6 +692,41 @@ void main() {
       'http://example.com/movie/3.mp4',
     ];
 
+    testWidgets('sorted from A to Z, a letter is reached at once', (
+      tester,
+    ) async {
+      final store = (await tester.runAsync(
+        () => _storeWithChannels(
+          1,
+          extra: [
+            for (var c = 0x41; c <= 0x5A; c++)
+              for (final n in ['un', 'deux', 'trois', 'quatre']) ...[
+                '#EXTINF:-1 group-title="FR| FILMS",'
+                    'FR| ${String.fromCharCode(c)} titre $n',
+                'http://example.com/movie/$c$n.mkv',
+              ],
+          ],
+        ),
+      ))!;
+      addTearDown(store.close);
+      await tester.pumpWidget(_app(store, FormFactor.desktop));
+      await tester.pump();
+      await tester.tap(find.text('Films'));
+      await tester.pumpAndSettle();
+      while (find.text('Tri : A-Z').evaluate().isEmpty) {
+        await tester.tap(find.textContaining('Tri : '));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('A titre deux'), findsWidgets);
+
+      await tester.tap(find.text('Aller à la lettre'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('M'));
+      await tester.pumpAndSettle();
+      expect(find.text('M titre deux'), findsWidgets);
+      expect(find.text('A titre deux'), findsNothing);
+    });
+
     testWidgets('one poster per work, versions on the detail page', (
       tester,
     ) async {
