@@ -736,7 +736,6 @@ final _digitKeys = {
   LogicalKeyboardKey.numpad9: 9,
 };
 
-/// What a radio shows: its logo and name on the app's night background.
 class _RadioScreen extends StatelessWidget {
   const _RadioScreen(this.item);
 
