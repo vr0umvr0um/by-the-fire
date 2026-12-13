@@ -101,6 +101,35 @@ void main() {
     expect(s.topSeries, [('Mini', 3)]);
   });
 
+  test('films seen by decade of release, those with a year', () {
+    for (final (id, year) in [
+      (603, 1999),
+      (238, 1972),
+      (11, 1977),
+      (5, null),
+    ]) {
+      store.putInLibrary(
+        LibraryEntry(
+          kind: TmdbKind.movie,
+          tmdbId: id,
+          status: LibraryStatus.watchlist,
+          title: 'Film $id',
+          year: year,
+          addedAt: DateTime(2026),
+        ),
+      );
+      watch(WatchTarget.movie(id), DateTime(2026, 12, 1));
+    }
+    // Seen twice: one film all the same.
+    watch(const WatchTarget.movie(603), DateTime(2026, 12, 2));
+    // Not in the library: no year.
+    watch(const WatchTarget.movie(77), DateTime(2026, 12, 2));
+    expect(store.trackerStats(now: DateTime(2026, 12, 5)).filmsByDecade, [
+      (1970, 2),
+      (1990, 1),
+    ]);
+  });
+
   test('« Mon année »: one year only, its best month, its films', () {
     store.cacheShow(_show(), language: 'fr');
     for (final n in [1, 2]) {

@@ -52,6 +52,10 @@ class TrackerStats {
   /// rating or null).
   final List<(String, int?)> films = [];
 
+  /// Films seen by decade of release (1990, count), oldest first; only
+  /// those of the library, whose year is known.
+  final List<(int, int)> filmsByDecade = [];
+
   /// Days with something watched.
   int activeDays = 0;
 
@@ -290,6 +294,20 @@ extension TrackerStatistics on CatalogStore {
       return r != 0 ? r : order[a.key]!.compareTo(order[b.key]!);
     });
     stats.films.addAll([for (final f in seen) (f.value, rated[f.key])]);
+    final years = {
+      for (final e in this.library(kind: TmdbKind.movie)) e.tmdbId: ?e.year,
+    };
+    final decades = <int, int>{};
+    for (final id in films.keys) {
+      if (years[id] case final y?) {
+        decades[y ~/ 10 * 10] = (decades[y ~/ 10 * 10] ?? 0) + 1;
+      }
+    }
+    stats.filmsByDecade.addAll(
+      (decades.entries.toList()..sort((a, b) => a.key.compareTo(b.key))).map(
+        (e) => (e.key, e.value),
+      ),
+    );
     stats.genres.addAll(
       (genres.entries.toList()..sort((a, b) => b.value.compareTo(a.value))).map(
         (e) => (e.key, e.value),
