@@ -72,6 +72,79 @@ class _OrientationLockState extends State<OrientationLock> {
   );
 }
 
+/// A phone's player in a pocket or a child's hands: once locked by a
+/// [TouchLockButton] below, touches do nothing but show « Déverrouiller »
+/// for a moment. Keys and the remote are not locked.
+class TouchLock extends StatefulWidget {
+  const TouchLock({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<TouchLock> createState() => _TouchLockState();
+}
+
+class _TouchLockState extends State<TouchLock> {
+  bool _locked = false;
+  bool _keyShown = false;
+  Timer? _hideKey;
+
+  @override
+  void dispose() {
+    _hideKey?.cancel();
+    super.dispose();
+  }
+
+  void _lock() => setState(() => _locked = true);
+
+  void _showKey() {
+    _hideKey?.cancel();
+    setState(() => _keyShown = true);
+    _hideKey = Timer(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _keyShown = false);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    children: [
+      widget.child,
+      if (_locked)
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _showKey,
+          child: _keyShown
+              ? Center(
+                  child: IconButton.filled(
+                    iconSize: 32,
+                    tooltip: 'Déverrouiller',
+                    icon: const Icon(Icons.lock_open),
+                    onPressed: () {
+                      _hideKey?.cancel();
+                      setState(() => _locked = _keyShown = false);
+                    },
+                  ),
+                )
+              : null,
+        ),
+    ],
+  );
+}
+
+/// Locks the [TouchLock] around it.
+class TouchLockButton extends StatelessWidget {
+  const TouchLockButton({super.key});
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: 'Verrouiller l’écran tactile',
+    icon: const Icon(Icons.lock_outline),
+    onPressed: () =>
+        context.findAncestorStateOfType<_TouchLockState>()?._lock(),
+  );
+}
+
 /// The volume, 0 to 100, as a vertical bar on the right of the player.
 class VolumeBar extends StatelessWidget {
   const VolumeBar({super.key, required this.volume});

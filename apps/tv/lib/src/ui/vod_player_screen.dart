@@ -605,110 +605,113 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
         // would win over the next button of the bar.
         skipTraversal: true,
         onKeyEvent: _onKey,
-        child: MouseRegion(
-          onHover: (_) => _showOverlay(),
-          // A double click fills the screen on a computer; a double tap
-          // pauses on a phone.
-          child: MouseDoubleClick(
-            onDoubleClick: desktop ? toggleFullscreen : null,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () =>
-                  _overlay ? setState(() => _overlay = false) : _showOverlay(),
-              // Phone and tablet: brightness, volume, time (PlayerGestures).
-              child: _touchGestures(
-                touch: mobile && !desktop,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    _player.view(look: ref.watch(subtitleLookProvider)),
-                    if (_status != null)
-                      Center(
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 20,
-                            vertical: 12,
+        child: TouchLock(
+          child: MouseRegion(
+            onHover: (_) => _showOverlay(),
+            // A double click fills the screen on a computer; a double tap
+            // pauses on a phone.
+            child: MouseDoubleClick(
+              onDoubleClick: desktop ? toggleFullscreen : null,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => _overlay
+                    ? setState(() => _overlay = false)
+                    : _showOverlay(),
+                // Phone and tablet: brightness, volume, time (PlayerGestures).
+                child: _touchGestures(
+                  touch: mobile && !desktop,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      _player.view(look: ref.watch(subtitleLookProvider)),
+                      if (_status != null)
+                        Center(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 20,
+                              vertical: 12,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.black54,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(_status!, textAlign: TextAlign.center),
                           ),
-                          decoration: BoxDecoration(
-                            color: Colors.black54,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(_status!, textAlign: TextAlign.center),
                         ),
-                      ),
-                    AnimatedOpacity(
-                      opacity: _overlay && !_inPip && !isSmall ? 1 : 0,
-                      duration: const Duration(milliseconds: 200),
-                      child: IgnorePointer(
-                        ignoring: !_overlay || _inPip || isSmall,
-                        // Hidden, its buttons cannot take the focus.
-                        child: ExcludeFocus(
-                          excluding: !_overlay || _inPip || isSmall,
-                          child: RemoteButtons(
-                            child: _VodOverlay(
-                              player: _player,
-                              entry: _entry,
-                              playFocus: _playFocus,
-                              remoteHint: !mobile,
-                              showButtons: true,
-                              next: hasNext
-                                  ? nextLabel(widget.queue[_index + 1])
-                                  : null,
-                              onClose: () => Navigator.of(context).maybePop(),
-                              onPlayPause: _togglePlay,
-                              onSeekBy: _seekBy,
-                              step: _step,
-                              onTracks: _showTracks,
-                              onNext: () => _open(_index + 1, resume: false),
-                              fullscreen: isFullscreen,
-                              onFullscreen: desktop ? toggleFullscreen : null,
-                              onSmall: desktop ? toggleSmall : null,
-                              orientationLock: mobile && !desktop,
+                      AnimatedOpacity(
+                        opacity: _overlay && !_inPip && !isSmall ? 1 : 0,
+                        duration: const Duration(milliseconds: 200),
+                        child: IgnorePointer(
+                          ignoring: !_overlay || _inPip || isSmall,
+                          // Hidden, its buttons cannot take the focus.
+                          child: ExcludeFocus(
+                            excluding: !_overlay || _inPip || isSmall,
+                            child: RemoteButtons(
+                              child: _VodOverlay(
+                                player: _player,
+                                entry: _entry,
+                                playFocus: _playFocus,
+                                remoteHint: !mobile,
+                                showButtons: true,
+                                next: hasNext
+                                    ? nextLabel(widget.queue[_index + 1])
+                                    : null,
+                                onClose: () => Navigator.of(context).maybePop(),
+                                onPlayPause: _togglePlay,
+                                onSeekBy: _seekBy,
+                                step: _step,
+                                onTracks: _showTracks,
+                                onNext: () => _open(_index + 1, resume: false),
+                                fullscreen: isFullscreen,
+                                onFullscreen: desktop ? toggleFullscreen : null,
+                                onSmall: desktop ? toggleSmall : null,
+                                orientationLock: mobile && !desktop,
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                    if (isSmall)
-                      SmallWindowControls(
-                        visible: _overlay,
-                        onExpand: toggleSmall,
-                        playing: _player.stream.playing,
-                        playingNow: _player.state.playing,
-                        onPlayPause: _togglePlay,
-                      ),
-                    if (_nextIn != null && !isSmall)
-                      PlayerBanner(
-                        text:
-                            '${nextLabel(widget.queue[_index + 1])} '
-                            'dans $_nextIn s',
-                        hint: mobile ? null : 'OK : lire · Retour : annuler',
-                        actions: [
-                          ('Lire maintenant', () => _open(_index + 1)),
-                          ('Annuler', _cancelCountdown),
-                        ],
-                      )
-                    else if (_credits && !isSmall)
-                      PlayerBanner(
-                        text: 'Générique de fin',
-                        hint: mobile
-                            ? null
-                            : 'OK : épisode suivant · Retour : rester',
-                        actions: [
-                          (
-                            'Passer le générique',
-                            () => _open(_index + 1, resume: false),
-                          ),
-                          ('Rester', _skipCreditsLater),
-                        ],
-                      )
-                    else if (sleepWarning)
-                      PlayerBanner(
-                        text: 'Mise en veille dans 1 min',
-                        hint: mobile ? null : 'OK : continuer à regarder',
-                        actions: [('Continuer', () => setSleep(null))],
-                      ),
-                  ],
+                      if (isSmall)
+                        SmallWindowControls(
+                          visible: _overlay,
+                          onExpand: toggleSmall,
+                          playing: _player.stream.playing,
+                          playingNow: _player.state.playing,
+                          onPlayPause: _togglePlay,
+                        ),
+                      if (_nextIn != null && !isSmall)
+                        PlayerBanner(
+                          text:
+                              '${nextLabel(widget.queue[_index + 1])} '
+                              'dans $_nextIn s',
+                          hint: mobile ? null : 'OK : lire · Retour : annuler',
+                          actions: [
+                            ('Lire maintenant', () => _open(_index + 1)),
+                            ('Annuler', _cancelCountdown),
+                          ],
+                        )
+                      else if (_credits && !isSmall)
+                        PlayerBanner(
+                          text: 'Générique de fin',
+                          hint: mobile
+                              ? null
+                              : 'OK : épisode suivant · Retour : rester',
+                          actions: [
+                            (
+                              'Passer le générique',
+                              () => _open(_index + 1, resume: false),
+                            ),
+                            ('Rester', _skipCreditsLater),
+                          ],
+                        )
+                      else if (sleepWarning)
+                        PlayerBanner(
+                          text: 'Mise en veille dans 1 min',
+                          hint: mobile ? null : 'OK : continuer à regarder',
+                          actions: [('Continuer', () => setSleep(null))],
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -935,7 +938,10 @@ class _VodOverlay extends StatelessWidget {
                       icon: const Icon(Icons.picture_in_picture_alt),
                       onPressed: onSmall,
                     ),
-                  if (orientationLock) const OrientationLock(),
+                  if (orientationLock) ...[
+                    const OrientationLock(),
+                    const TouchLockButton(),
+                  ],
                   if (onFullscreen != null)
                     IconButton(
                       tooltip: fullscreen
