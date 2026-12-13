@@ -162,6 +162,22 @@ class _WorkList extends ConsumerWidget {
                 final l => languageLabel(l),
               }),
             ),
+            FocusTile(
+              onTap: () async {
+                final picked = await _pickGenre(
+                  context,
+                  kind == ContentKind.movie ? movieGenres : seriesGenres,
+                );
+                if (picked != null) setOrder.setGenre(picked.$1);
+              },
+              child: Text(
+                [
+                      ...movieGenres,
+                      ...seriesGenres,
+                    ].where((g) => g.$1 == order.genre).firstOrNull?.$2 ??
+                    'Tous les genres',
+              ),
+            ),
             // A category of films, not « Tous les films »: thousands at once.
             if (kind == ContentKind.movie && category.categoryId != null)
               if (ids case AsyncData(:final value) when value.isNotEmpty)
@@ -197,6 +213,64 @@ class _WorkList extends ConsumerWidget {
     );
   }
 }
+
+/// TMDB genres of films and of series (ids fixed by TMDB), and « all ».
+const movieGenres = <(int?, String)>[
+  (null, 'Tous les genres'),
+  (28, 'Action'),
+  (12, 'Aventure'),
+  (16, 'Animation'),
+  (35, 'Comédie'),
+  (80, 'Crime'),
+  (99, 'Documentaire'),
+  (18, 'Drame'),
+  (10751, 'Familial'),
+  (14, 'Fantastique'),
+  (36, 'Histoire'),
+  (27, 'Horreur'),
+  (10402, 'Musique'),
+  (9648, 'Mystère'),
+  (10749, 'Romance'),
+  (878, 'Science-fiction'),
+  (53, 'Thriller'),
+  (10752, 'Guerre'),
+  (37, 'Western'),
+];
+const seriesGenres = <(int?, String)>[
+  (null, 'Tous les genres'),
+  (10759, 'Action et aventure'),
+  (16, 'Animation'),
+  (35, 'Comédie'),
+  (80, 'Crime'),
+  (99, 'Documentaire'),
+  (18, 'Drame'),
+  (10751, 'Familial'),
+  (10762, 'Enfants'),
+  (9648, 'Mystère'),
+  (10764, 'Téléréalité'),
+  (10765, 'Science-fiction et fantastique'),
+  (10768, 'Guerre et politique'),
+  (37, 'Western'),
+];
+
+/// The genre chosen, or null when the dialog is closed.
+Future<(int?, String)?> _pickGenre(
+  BuildContext context,
+  List<(int?, String)> genres,
+) => showDialog<(int?, String)>(
+  context: context,
+  builder: (context) => SimpleDialog(
+    title: const Text('Genre'),
+    children: [
+      for (final (i, g) in genres.indexed)
+        ListTile(
+          autofocus: i == 0,
+          title: Text(g.$2),
+          onTap: () => Navigator.pop(context, g),
+        ),
+    ],
+  ),
+);
 
 /// Grid over a list of work ids; posters are read 60 at a time.
 class _PagedGrid extends StatefulWidget {

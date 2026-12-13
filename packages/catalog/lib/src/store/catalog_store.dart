@@ -25,7 +25,7 @@ class CatalogStore {
   /// categories come first until the user orders the list by hand.
   List<String> preferredLanguages = const [];
 
-  static const schemaVersion = 23;
+  static const schemaVersion = 24;
 
   static const _busyTimeoutMs = 10000;
 
@@ -91,6 +91,7 @@ class CatalogStore {
       if (version < 21) _createV21();
       if (version < 22) _createV22();
       if (version < 23) _createV23();
+      if (version < 24) _createV24();
       db.execute('PRAGMA user_version = $schemaVersion');
       db.execute('COMMIT');
     } catch (_) {
@@ -415,6 +416,14 @@ class CatalogStore {
       'CREATE INDEX IF NOT EXISTS items_epg ON items '
       "(source_id, lower(epg_id)) WHERE kind = 'live'",
     );
+  }
+
+  /// TMDB genres of a match (`,28,12,`), to filter the lists; null until
+  /// the work is looked up again.
+  void _createV24() {
+    final columns = db.select('PRAGMA table_info(tmdb_matches)');
+    if (columns.any((c) => c['name'] == 'genre_ids')) return;
+    db.execute('ALTER TABLE tmdb_matches ADD COLUMN genre_ids TEXT');
   }
 
   /// Logos the guide gives for the channels of a source (guide channel id

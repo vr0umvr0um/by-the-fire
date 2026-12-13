@@ -110,6 +110,25 @@ void main() {
     ]);
   });
 
+  test('works of one TMDB genre', () {
+    final dune = store.itemsByIds(
+      store.workIds(sourceId, ContentKind.movie),
+    )[1];
+    store.setManualMatch(
+      [dune.groupKey],
+      const TmdbCandidate(
+        id: 438631,
+        title: 'Dune',
+        originalTitle: 'Dune',
+        genreIds: [878, 12],
+      ),
+    );
+    expect(titles(store.workIds(sourceId, ContentKind.movie, genre: 878)), [
+      'Dune',
+    ]);
+    expect(store.workIds(sourceId, ContentKind.movie, genre: 8), isEmpty);
+  });
+
   test('works sorted from A to Z, accents aside', () {
     store.db.execute("UPDATE items SET title = 'Été' WHERE title = 'Dune'");
     expect(
