@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:btf_catalog/btf_catalog.dart';
 import 'package:btf_ui/btf_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -96,6 +98,13 @@ class _ChannelListState extends ConsumerState<ChannelList> {
 
   String _query = '';
 
+  /// The big letter shown while the list scrolls fast, and the scroll burst
+  /// it is measured on: a burst ends 700 ms after the last move.
+  String? _letter;
+  Timer? _burstEnd;
+  DateTime? _burstStart;
+  double _burst = 0;
+
   int get sourceId => widget.sourceId;
   String get categoryKey => widget.categoryKey;
 
@@ -103,6 +112,42 @@ class _ChannelListState extends ConsumerState<ChannelList> {
   void didUpdateWidget(ChannelList old) {
     super.didUpdateWidget(old);
     if (old.categoryKey != widget.categoryKey) _query = '';
+  }
+
+  @override
+  void dispose() {
+    _burstEnd?.cancel();
+    super.dispose();
+  }
+
+  bool _onScroll(ScrollNotification n, LivePlaylist playlist) {
+    if (n is! ScrollUpdateNotification || playlist.length == 0) return false;
+    final now = DateTime.now();
+    _burstStart ??= now;
+    _burst += (n.scrollDelta ?? 0).abs();
+    _burstEnd?.cancel();
+    _burstEnd = Timer(const Duration(milliseconds: 700), () {
+      _burstStart = null;
+      _burst = 0;
+      if (mounted && _letter != null) setState(() => _letter = null);
+    });
+    final seconds = now.difference(_burstStart!).inMilliseconds / 1000 + 0.05;
+    if (_burst < 10 * _rowHeight || _burst / seconds < 15 * _rowHeight) {
+      return false;
+    }
+    final top = (n.metrics.pixels / _rowHeight).floor();
+    final title = playlist[top.clamp(0, playlist.length - 1)]?.title;
+    final letter = title == null ? null : _initial(title);
+    if (letter != _letter) setState(() => _letter = letter);
+    return false;
+  }
+
+  /// The first letter of a name, after a « FR| » prefix; « # » for a digit.
+  static String? _initial(String title) {
+    final name = foldDiacritics(title.split('|').last.trim()).toUpperCase();
+    if (name.isEmpty) return null;
+    final c = name[0];
+    return RegExp('[0-9]').hasMatch(c) ? '#' : c;
   }
 
   /// The channels whose name holds every word typed, accents aside.
@@ -223,7 +268,7 @@ class _ChannelListState extends ConsumerState<ChannelList> {
     int? group,
     bool movable,
   ) {
-    return ListView.builder(
+    final list = ListView.builder(
       padding: const EdgeInsets.all(8),
       itemExtent: _rowHeight,
       itemCount: playlist.length,
@@ -247,6 +292,35 @@ class _ChannelListState extends ConsumerState<ChannelList> {
           child: ChannelRow(item: item, number: i + 1),
         );
       },
+    );
+    return Stack(
+      children: [
+        NotificationListener<ScrollNotification>(
+          onNotification: (n) => _onScroll(n, playlist),
+          child: list,
+        ),
+        if (_letter case final letter?)
+          Center(
+            child: IgnorePointer(
+              child: Container(
+                width: 140,
+                height: 140,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: BtfColors.dusk.withValues(alpha: 0.9),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Text(
+                  letter,
+                  style: const TextStyle(
+                    fontSize: 88,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
