@@ -7,8 +7,9 @@ import 'epg_store.dart';
 import 'xmltv.dart';
 
 /// Reads a full XMLTV guide into the catalog, as it downloads. Keeps the
-/// programmes of the source's channels between one day ago and three days
-/// ahead, and the names of every guide channel (to link a channel by hand).
+/// programmes of the source's channels between one day ago and [ahead]
+/// (by default the days chosen in the settings), and the names of every
+/// guide channel (to link a channel by hand).
 ///
 /// Programmes are written in small transactions: the app keeps reading and
 /// writing meanwhile. Those of the previous guide are dropped at the end.
@@ -19,7 +20,7 @@ class XmltvImporter {
     required this.location,
     HttpClient? httpClient,
     this.past = const Duration(days: 1),
-    this.ahead = const Duration(days: 3),
+    this.ahead,
     this.batchSize = 5000,
     this.onProgress,
   }) : _http = httpClient;
@@ -30,7 +31,7 @@ class XmltvImporter {
   /// URL or local file.
   final String location;
   final Duration past;
-  final Duration ahead;
+  final Duration? ahead;
   final int batchSize;
 
   /// Programmes kept so far.
@@ -42,7 +43,9 @@ class XmltvImporter {
     final db = store.db;
     final now = DateTime.now();
     final from = now.subtract(past).millisecondsSinceEpoch;
-    final to = now.add(ahead).millisecondsSinceEpoch;
+    final to = now
+        .add(ahead ?? Duration(days: store.guideDays))
+        .millisecondsSinceEpoch;
     final wanted = store.wantedEpgChannels(sourceId);
     final generation = now.millisecondsSinceEpoch;
     final channels = <String, String>{};

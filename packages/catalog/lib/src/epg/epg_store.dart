@@ -23,8 +23,18 @@ class EpgRefresh {
   final int channelCount;
 }
 
+/// Setting: days of guide kept ahead, one of [guideDayChoices].
+const guideDaysKey = 'epg.days';
+const guideDayChoices = [1, 2, 3, 5, 7];
+
 /// The programme guide: what is on now, next, and over the coming days.
 extension CatalogEpg on CatalogStore {
+  /// Days of guide kept ahead at the next reading, 3 by default.
+  int get guideDays => switch (int.tryParse(setting(guideDaysKey) ?? '')) {
+    final d? when guideDayChoices.contains(d) => d,
+    _ => 3,
+  };
+
   /// The programme on air ([now] included) and the one after, if known.
   ({EpgProgramme? current, EpgProgramme? next}) nowNext(
     int sourceId,
