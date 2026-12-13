@@ -68,7 +68,8 @@ final showProvider = FutureProvider.family<TmdbShow?, int>((ref, id) async {
     final show = await withTmdb(ref, (c) => c.show(id));
     if (show == null) return cached?.show;
     store.cacheShow(show, language: language);
-    return show;
+    // Read back: with the specials or not, as chosen.
+    return store.cachedShow(id)?.show ?? show;
   } on Object {
     return cached?.show;
   }

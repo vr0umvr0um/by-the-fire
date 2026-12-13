@@ -27,6 +27,7 @@ class SettingsScreen extends StatelessWidget {
       ),
       Divider(height: 40),
       _NotifyTile(),
+      _SpecialsTile(),
       Divider(height: 40),
       TransferTile(),
       Divider(height: 40),
@@ -63,6 +64,31 @@ class _NotifyTile extends ConsumerWidget {
     value: ref.watch(notifyEnabledProvider),
     onChanged: (on) => ref.read(notifyEnabledProvider.notifier).set(on),
   );
+}
+
+/// Specials (season 0) in the progression (this device only).
+class _SpecialsTile extends ConsumerWidget {
+  const _SpecialsTile();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(userDataRevisionProvider);
+    final store = ref.watch(catalogStoreProvider);
+    return SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      title: const Text('Compter les épisodes spéciaux'),
+      subtitle: const Text(
+        'La saison 0 entre dans « À suivre » et les épisodes restants, '
+        'chaque épisode à sa date de sortie. Sur ce téléphone seulement.',
+      ),
+      value: store.withSpecials,
+      onChanged: (on) {
+        store.withSpecials = on;
+        ref.invalidate(showProvider);
+        ref.read(userDataRevisionProvider.notifier).bump();
+      },
+    );
+  }
 }
 
 /// The TMDB key: needed to search and to read the seasons.
