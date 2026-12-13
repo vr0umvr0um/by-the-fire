@@ -295,20 +295,13 @@ class Tracker {
       at: at,
       onRelease: onRelease,
     );
-    final entry = _store.libraryEntry(TmdbKind.tv, show.id);
-    if (watched && (entry == null || entry.status == LibraryStatus.watchlist)) {
-      _store.putInLibrary(
-        entry?.copyWith(status: LibraryStatus.following) ??
-            LibraryEntry(
-              kind: TmdbKind.tv,
-              tmdbId: show.id,
-              status: LibraryStatus.following,
-              title: show.title,
-              originalTitle: show.originalTitle,
-              year: show.year,
-              poster: show.poster,
-              addedAt: DateTime.now(),
-            ),
+    if (watched) {
+      _store.followSeries(
+        show.id,
+        title: show.title,
+        originalTitle: show.originalTitle,
+        year: show.year,
+        poster: show.poster,
       );
     }
     _changed();
