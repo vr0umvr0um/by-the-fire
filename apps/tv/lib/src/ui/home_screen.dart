@@ -12,6 +12,7 @@ import 'add_source_screen.dart';
 import 'focus_tile.dart';
 import 'followed_screen.dart';
 import 'for_you_screen.dart';
+import 'home_rows.dart' show HomeTab;
 import 'live_screen.dart';
 import 'player_screen.dart';
 import 'search_screen.dart';
@@ -28,13 +29,16 @@ class HomeScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
-  /// Opens on « Suivie ».
+  /// Opens on « Accueil ».
   int _tab = 0;
+
+  static const _searchTab = 6;
 
   /// « Dicter » from « Suivie »: the search listens as it opens.
   bool _dictate = false;
 
   static const _destinations = [
+    (Icons.home_outlined, Icons.home, 'Accueil'),
     (Icons.bookmark_border, Icons.bookmark, 'Suivie'),
     (Icons.live_tv_outlined, Icons.live_tv, 'Direct'),
     (Icons.movie_outlined, Icons.movie, 'Films'),
@@ -117,17 +121,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Widget build(BuildContext context) {
     if (ref.watch(sourcesProvider).isEmpty) return const _Welcome();
     final body = switch (_tab) {
-      0 => FollowedScreen(
+      0 => HomeTab(
         onSearch: (dictate) => setState(() {
           _dictate = dictate;
-          _tab = 5;
+          _tab = _searchTab;
         }),
       ),
-      1 => const LiveScreen(),
-      2 => const WorksScreen(series: false),
-      3 => const WorksScreen(series: true),
-      4 => const ForYouScreen(),
-      5 => SearchScreen(dictate: _dictate),
+      1 => const FollowedScreen(),
+      2 => const LiveScreen(),
+      3 => const WorksScreen(series: false),
+      4 => const WorksScreen(series: true),
+      5 => const ForYouScreen(),
+      _searchTab => SearchScreen(dictate: _dictate),
       _ => const SettingsScreen(),
     };
     if (ref.watch(formFactorProvider).isMobile) {

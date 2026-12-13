@@ -10,7 +10,6 @@ import 'package:material_ui/material_ui.dart';
 import '../data/providers.dart';
 import 'edit_actions.dart';
 import 'focus_tile.dart';
-import 'home_rows.dart';
 import 'work_screen.dart';
 import 'works_screen.dart' show Poster;
 
@@ -173,13 +172,9 @@ List<FollowedWork> filterFollowed(
 
 /// « Suivie »: what the user wants to watch, from the tracker app or added
 /// here. What the playlist has opens at once; the rest waits, greyed.
-/// « Suivie »: the rows of the home (resume, channels, news…), then the
-/// list of works followed.
+/// « Suivie »: the list of works followed, and its filters.
 class FollowedScreen extends ConsumerStatefulWidget {
-  const FollowedScreen({super.key, this.onSearch});
-
-  /// Opens « Recherche »; true to dictate at once.
-  final ValueChanged<bool>? onSearch;
+  const FollowedScreen({super.key});
 
   @override
   ConsumerState<FollowedScreen> createState() => _FollowedScreenState();
@@ -190,9 +185,6 @@ class _FollowedScreenState extends ConsumerState<FollowedScreen> {
   final _query = TextEditingController();
   final _field = FocusNode();
   late FollowedFilter _filter = _restore();
-
-  /// The image of the work focused in the rows, behind everything.
-  String? _backdrop;
 
   FollowedFilter _restore() {
     final raw = ref.read(catalogStoreProvider).setting(_filterKey);
@@ -349,21 +341,8 @@ class _FollowedScreenState extends ConsumerState<FollowedScreen> {
     final f = _filter;
     final works = filterFollowed(all, f, watched: watched);
     final width = mobile ? 120.0 : 170.0;
-    final backdrop = mobile ? null : _backdrop;
-    final list = CustomScrollView(
+    return CustomScrollView(
       slivers: [
-        SliverToBoxAdapter(
-          child: HomeHeader(
-            onSearch: (dictate) => widget.onSearch?.call(dictate),
-          ),
-        ),
-        SliverToBoxAdapter(
-          child: HomeRows(
-            onBackdrop: (url) {
-              if (url != _backdrop) setState(() => _backdrop = url);
-            },
-          ),
-        ),
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
@@ -416,20 +395,6 @@ class _FollowedScreenState extends ConsumerState<FollowedScreen> {
               ),
             ),
         ],
-      ],
-    );
-    if (backdrop == null) return list;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        Image.network(
-          backdrop,
-          fit: BoxFit.cover,
-          errorBuilder: (_, _, _) => const SizedBox.shrink(),
-        ),
-        // The image stays a hint: the text keeps its contrast.
-        ColoredBox(color: BtfColors.night.withValues(alpha: 0.88)),
-        list,
       ],
     );
   }
