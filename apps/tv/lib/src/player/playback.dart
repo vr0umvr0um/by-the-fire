@@ -161,6 +161,18 @@ class StreamDetails {
   final int? audioBitrate;
   final int? channels;
 
+  /// What stands out, for the player's bar: « 4K », « 5.1 » or « 7.1 »,
+  /// « 50 i/s » and above.
+  List<String> get badges {
+    final f = fps;
+    return [
+      if ((width ?? 0) >= 3840 || (height ?? 0) >= 2160) '4K',
+      if (channels == 6) '5.1',
+      if (channels == 8) '7.1',
+      if (f != null && f >= 48) '${f.round()} i/s',
+    ];
+  }
+
   /// « Image : 1920 × 1080 · 25 i/s », « Vidéo : H.264 · 4,2 Mb/s »,
   /// « Son : AAC · 6 canaux · 192 kb/s »: the lines known.
   List<String> get lines {

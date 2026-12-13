@@ -27,4 +27,29 @@ void main() {
       'Son : AAC',
     ]);
   });
+
+  test('badges: 4K, 5.1 or 7.1, a high frame rate', () {
+    expect(
+      const StreamDetails(
+        width: 3840,
+        height: 2160,
+        fps: 50,
+        channels: 6,
+      ).badges,
+      ['4K', '5.1', '50 i/s'],
+    );
+    expect(const StreamDetails(channels: 8, fps: 59.94).badges, [
+      '7.1',
+      '60 i/s',
+    ]);
+    expect(
+      const StreamDetails(
+        width: 1920,
+        height: 1080,
+        fps: 25,
+        channels: 2,
+      ).badges,
+      isEmpty,
+    );
+  });
 }

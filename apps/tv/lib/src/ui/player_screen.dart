@@ -141,6 +141,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   Uri? _url;
 
   bool _overlay = true;
+
+  /// Read again each time the bar shows: the stream may be known by then.
+  Future<StreamDetails>? _details;
   Timer? _overlayTimer;
   String? _status;
   int _retries = 0;
@@ -307,7 +310,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
   void _showOverlay({bool keep = false}) {
     _overlayTimer?.cancel();
-    setState(() => _overlay = true);
+    setState(() {
+      _overlay = true;
+      _details = _player.details();
+    });
     if (!keep) {
       _overlayTimer = Timer(overlayDelayOf(_store), () {
         if (!mounted) return;
@@ -600,6 +606,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                               barFocus: _barFocus,
                               remoteHint: !mobile,
                               item: _item,
+                              details: _details,
                               number: _index + 1,
                               total: widget.playlist.length,
                               showButtons: mobile,
@@ -715,6 +722,7 @@ class _InfoOverlay extends StatelessWidget {
     required this.barFocus,
     this.remoteHint = false,
     required this.item,
+    this.details,
     required this.number,
     required this.total,
     required this.showButtons,
@@ -732,6 +740,9 @@ class _InfoOverlay extends StatelessWidget {
   });
 
   final CatalogItem? item;
+
+  /// For the badges (4K, 5.1, 50 i/s).
+  final Future<StreamDetails>? details;
   final int number;
   final int total;
   final bool showButtons;
@@ -781,7 +792,16 @@ class _InfoOverlay extends StatelessWidget {
             ),
             if (item != null) ...[
               const SizedBox(height: 4),
-              Wrap(children: [...itemTags(item)]),
+              FutureBuilder<StreamDetails>(
+                future: details,
+                builder: (context, snapshot) => Wrap(
+                  children: [
+                    ...itemTags(item),
+                    for (final b in snapshot.data?.badges ?? const <String>[])
+                      InfoTag(b, strong: true),
+                  ],
+                ),
+              ),
               _NowNext(item: item),
             ],
             if (remoteHint)
