@@ -152,10 +152,36 @@ KeyEventResult _onBackKey(KeyEvent event) {
     if (navigator != null && navigator.canPop()) {
       navigator.maybePop();
     } else {
-      SystemNavigator.pop();
+      leaveOnSecondBack(DateTime.now());
     }
   }
   return KeyEventResult.handled;
+}
+
+/// When Back was last pressed on the first screen.
+DateTime? _firstBack;
+
+/// On the first screen, a first Back only says how to leave: a second one
+/// within two seconds leaves the app.
+@visibleForTesting
+void leaveOnSecondBack(DateTime now) {
+  final first = _firstBack;
+  if (first != null && now.difference(first) < const Duration(seconds: 2)) {
+    _firstBack = null;
+    SystemNavigator.pop();
+    return;
+  }
+  _firstBack = now;
+  final context = _navigator.currentContext;
+  if (context == null) return;
+  ScaffoldMessenger.maybeOf(context)
+    ?..hideCurrentSnackBar()
+    ..showSnackBar(
+      const SnackBar(
+        content: Text('Appuie encore sur Retour pour quitter'),
+        duration: Duration(seconds: 2),
+      ),
+    );
 }
 
 /// Escape and the browser's Back close the screen or dialog in front; on
