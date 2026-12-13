@@ -14,6 +14,7 @@ import 'focus_tile.dart';
 import 'home_rows.dart' show CardRow, CardTile;
 import 'live_screen.dart';
 import 'person_screen.dart';
+import 'player_extras.dart' show sleepLabel;
 import 'tmdb_correction.dart';
 import 'vod_player_screen.dart';
 import 'works_screen.dart';
@@ -924,6 +925,7 @@ class _XtreamSeries extends ConsumerWidget {
               title: titleOf(e),
               plot: tmdbOf(e)?.overview ?? e.plot,
               image: e.image ?? tmdbOf(e)?.stillUrl,
+              duration: e.duration,
               progress: saved[e.id],
               watched: isWatched(journal, entryOf(e).watch, saved[e.id]),
               trailing: ref.watch(formFactorProvider).isTv
@@ -1078,11 +1080,14 @@ class _EpisodeTile extends StatelessWidget {
     required this.onActions,
     this.plot,
     this.image,
+    this.duration,
     this.progress,
     this.watched = false,
     this.autofocus = false,
     this.trailing,
   });
+
+  final Duration? duration;
 
   /// The download button, on phones and computers.
   final Widget? trailing;
@@ -1126,7 +1131,12 @@ class _EpisodeTile extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '$code · $title',
+                    [
+                      code,
+                      title,
+                      if (duration case final d? when d.inMinutes > 0)
+                        sleepLabel(d),
+                    ].join(' · '),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
