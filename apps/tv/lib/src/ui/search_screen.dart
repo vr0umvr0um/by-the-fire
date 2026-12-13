@@ -380,32 +380,34 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   /// A letter typed with the on-screen keys; null takes the last one back.
   void _type(String? key) {
     final text = _query.text;
-    _query.text = key == null
-        ? text.isEmpty
-              ? text
-              : text.substring(0, text.length - 1)
-        : '$text$key';
+    if (key != null) {
+      _query.text = '$text$key';
+    } else if (text.isNotEmpty) {
+      _query.text = text.substring(0, text.length - 1);
+    }
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 250), _search);
   }
 
   /// A-Z and 0-9 for the remote: no system keyboard to open and close.
   Widget _keyboard() {
-    Widget key(Widget label, VoidCallback onTap, {String? tooltip}) => Padding(
-      padding: const EdgeInsets.all(2),
-      child: SizedBox.square(
-        dimension: 40,
-        child: Tooltip(
-          message: tooltip ?? '',
-          excludeFromSemantics: tooltip == null,
-          child: FocusTile(
-            padding: EdgeInsets.zero,
-            onTap: onTap,
-            child: Center(child: label),
-          ),
+    Widget key(Widget label, VoidCallback onTap, {String? tooltip}) {
+      final tile = FocusTile(
+        padding: EdgeInsets.zero,
+        onTap: onTap,
+        child: Center(child: label),
+      );
+      return Padding(
+        padding: const EdgeInsets.all(2),
+        child: SizedBox.square(
+          dimension: 40,
+          child: tooltip == null
+              ? tile
+              : Tooltip(message: tooltip, child: tile),
         ),
-      ),
-    );
+      );
+    }
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
       child: SizedBox(
@@ -435,17 +437,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         ? _recentSearches()
         : _results.isEmpty && people.isEmpty
         ? Center(
-            child: Text(
-              _query.text.trim().isEmpty
-                  ? 'Cherche dans toutes les catégories et toutes les langues.'
-                  : switch (_kind) {
-                      null => 'Aucun résultat.',
-                      ContentKind.movie => 'Aucun film. Essaie « Tout ».',
-                      ContentKind.live => 'Aucune chaîne. Essaie « Tout ».',
-                      _ => 'Aucune série. Essaie « Tout ».',
-                    },
-              style: const TextStyle(color: BtfColors.blush),
-            ),
+            child: Text(switch (_kind) {
+              null => 'Aucun résultat.',
+              ContentKind.movie => 'Aucun film. Essaie « Tout ».',
+              ContentKind.live => 'Aucune chaîne. Essaie « Tout ».',
+              _ => 'Aucune série. Essaie « Tout ».',
+            }, style: const TextStyle(color: BtfColors.blush)),
           )
         : _resultList(people);
   }

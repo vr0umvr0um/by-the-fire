@@ -9,36 +9,34 @@ import 'works_screen.dart' show PosterGrid;
 /// An actor or a director, with the films and series TMDB knows of them;
 /// null offline or without a TMDB key.
 final personProvider = FutureProvider.autoDispose.family<TmdbPersonSheet?, int>(
-  (ref, id) async {
-    final language = ref.watch(preferredLanguagesProvider).first;
-    final apiKey = await ref.read(tmdbControllerProvider.notifier).key();
-    if (apiKey == null) return null;
-    final client = TmdbClient(apiKey, language: language, retries: 1);
-    try {
-      return await client.person(id);
-    } on Object {
-      return null;
-    } finally {
-      client.close();
-    }
-  },
+  (ref, id) => _askTmdb(ref, null, (client) => client.person(id)),
 );
 
 /// People of TMDB whose name matches; empty offline or without a TMDB key.
 final peopleSearchProvider = FutureProvider.autoDispose
-    .family<List<TmdbPerson>, String>((ref, query) async {
-      final language = ref.watch(preferredLanguagesProvider).first;
-      final apiKey = await ref.read(tmdbControllerProvider.notifier).key();
-      if (apiKey == null) return const [];
-      final client = TmdbClient(apiKey, language: language, retries: 1);
-      try {
-        return await client.searchPeople(query);
-      } on Object {
-        return const [];
-      } finally {
-        client.close();
-      }
-    });
+    .family<List<TmdbPerson>, String>(
+      (ref, query) =>
+          _askTmdb(ref, const [], (client) => client.searchPeople(query)),
+    );
+
+/// [ask] in the user's language; [fallback] offline or without a key.
+Future<T> _askTmdb<T>(
+  Ref ref,
+  T fallback,
+  Future<T> Function(TmdbClient client) ask,
+) async {
+  final language = ref.watch(preferredLanguagesProvider).first;
+  final apiKey = await ref.read(tmdbControllerProvider.notifier).key();
+  if (apiKey == null) return fallback;
+  final client = TmdbClient(apiKey, language: language, retries: 1);
+  try {
+    return await ask(client);
+  } on Object {
+    return fallback;
+  } finally {
+    client.close();
+  }
+}
 
 /// The works of [sheet] the playlist has, the most popular first.
 List<CatalogItem> personWorks(
