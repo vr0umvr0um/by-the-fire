@@ -165,6 +165,9 @@ class StreamDetails {
   final int? audioBitrate;
   final int? channels;
 
+  /// A radio: the sound is known and there is no picture.
+  bool get audioOnly => audio != null && video == null && (width ?? 0) == 0;
+
   /// What stands out, for the player's bar: « 4K », « 5.1 » or « 7.1 »,
   /// « 50 i/s » and above.
   List<String> get badges {
