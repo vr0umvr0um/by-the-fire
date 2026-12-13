@@ -220,10 +220,18 @@ std::optional<POINT> FlutterWindow::SetPip(bool on, std::optional<POINT> at) {
   ::SetWindowLongPtr(window, GWL_STYLE, style | WS_OVERLAPPEDWINDOW);
   ::SetWindowPos(window, HWND_NOTOPMOST, 0, 0, 0, 0,
                  SWP_NOMOVE | SWP_NOSIZE | SWP_NOOWNERZORDER);
+  // Placed back as maximized, the window kept the small size: restored
+  // first, then maximized.
+  const bool was_maximized =
+      placement_before_pip_.showCmd == SW_SHOWMAXIMIZED;
+  placement_before_pip_.showCmd = SW_SHOWNORMAL;
   ::SetWindowPlacement(window, &placement_before_pip_);
   ::SetWindowPos(window, nullptr, 0, 0, 0, 0,
                  SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER |
                      SWP_FRAMECHANGED);
+  if (was_maximized) {
+    ::ShowWindow(window, SW_MAXIMIZE);
+  }
   NudgeMouse();
   return left;
 }
