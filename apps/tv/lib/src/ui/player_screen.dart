@@ -651,7 +651,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           onZap: _zap,
           child: child,
         )
-      : child;
+      : WheelVolume(
+          volume: () => _player.state.volume,
+          setVolume: _player.setVolume,
+          child: child,
+        );
 }
 
 final _zapUp = {
