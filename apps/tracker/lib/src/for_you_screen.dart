@@ -99,11 +99,11 @@ typedef Decade = int?;
 
 /// Works of a genre and a decade, the most popular first.
 final discoverProvider =
-    FutureProvider.family<List<TmdbCandidate>, (TmdbKind, int?, Decade)>((
+    FutureProvider.family<List<TmdbCandidate>, (TmdbKind, int?, Decade, int?)>((
       ref,
       query,
     ) async {
-      final (kind, genre, decade) = query;
+      final (kind, genre, decade, maxRuntime) = query;
       try {
         return await withTmdb(
               ref,
@@ -116,6 +116,7 @@ final discoverProvider =
                     : decade < 1980
                     ? 1979
                     : decade + 9,
+                maxRuntime: maxRuntime,
               ),
             ) ??
             const [];
@@ -150,6 +151,9 @@ class _ForYouScreenState extends ConsumerState<ForYouScreen> {
   TmdbKind _kind = TmdbKind.tv;
   int? _genre;
   Decade _decade;
+
+  /// Minutes at most: of a film, of an episode.
+  int? _maxRuntime;
 
   static const _decades = [
     (2020, 'Années 2020'),
@@ -190,14 +194,16 @@ class _ForYouScreenState extends ConsumerState<ForYouScreen> {
     final kind = _kind;
     List<TmdbCandidate> fresh(List<TmdbCandidate> works) =>
         freshWorks(store, kind, works);
-    final filtering = _genre != null || _decade != null;
+    final filtering = _genre != null || _decade != null || _maxRuntime != null;
     final async = ref.watch(forYouProvider(kind));
     final data = async.value;
     final genres = ref.watch(genresProvider(kind)).value ?? const [];
 
     final Widget body;
     if (filtering) {
-      final found = ref.watch(discoverProvider((kind, _genre, _decade)));
+      final found = ref.watch(
+        discoverProvider((kind, _genre, _decade, _maxRuntime)),
+      );
       final works = fresh(found.value ?? const []);
       body = found.isLoading
           ? const SliverFillRemaining(
@@ -312,6 +318,7 @@ class _ForYouScreenState extends ConsumerState<ForYouScreen> {
                 onSelectionChanged: (s) => setState(() {
                   _kind = s.first;
                   _genre = null;
+                  _maxRuntime = null;
                 }),
               ),
             ),
@@ -350,6 +357,29 @@ class _ForYouScreenState extends ConsumerState<ForYouScreen> {
                         selected: _decade == year,
                         onSelected: (on) =>
                             setState(() => _decade = on ? year : null),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+              child: Row(
+                children: [
+                  for (final (minutes, label)
+                      in kind == TmdbKind.movie
+                          ? const [(90, '1 h 30 au plus'), (120, '2 h au plus')]
+                          : const [(30, 'Épisodes courts')])
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: FilterChip(
+                        label: Text(label),
+                        selected: _maxRuntime == minutes,
+                        onSelected: (on) =>
+                            setState(() => _maxRuntime = on ? minutes : null),
                       ),
                     ),
                 ],

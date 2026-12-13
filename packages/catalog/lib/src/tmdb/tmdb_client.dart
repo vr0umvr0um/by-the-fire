@@ -735,6 +735,7 @@ class TmdbClient {
     Set<int> genres = const {},
     int? fromYear,
     int? toYear,
+    int? maxRuntime,
   }) {
     final date = kind == TmdbKind.movie
         ? 'primary_release_date'
@@ -748,6 +749,7 @@ class TmdbClient {
       if (genres.isNotEmpty) 'with_genres': genres.join(','),
       if (fromYear != null) '$date.gte': '$fromYear-01-01',
       if (toYear != null) '$date.lte': '$toYear-12-31',
+      if (maxRuntime != null) 'with_runtime.lte': '$maxRuntime',
     }).then((json) => _works(kind, json));
   }
 
