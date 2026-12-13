@@ -98,6 +98,52 @@ final recommendedProvider = FutureProvider<List<CatalogItem>>((ref) async {
   return out.take(20).toList();
 });
 
+/// « Accueil »: the header and the rows, over the image of the work
+/// focused.
+class HomeTab extends ConsumerStatefulWidget {
+  const HomeTab({super.key, required this.onSearch});
+
+  /// Opens « Recherche »; true to dictate at once.
+  final ValueChanged<bool> onSearch;
+
+  @override
+  ConsumerState<HomeTab> createState() => _HomeTabState();
+}
+
+class _HomeTabState extends ConsumerState<HomeTab> {
+  String? _backdrop;
+
+  @override
+  Widget build(BuildContext context) {
+    final backdrop = ref.watch(formFactorProvider).isMobile ? null : _backdrop;
+    final list = ListView(
+      children: [
+        HomeHeader(onSearch: widget.onSearch),
+        HomeRows(
+          onBackdrop: (url) {
+            if (url != _backdrop) setState(() => _backdrop = url);
+          },
+        ),
+        const SizedBox(height: 24),
+      ],
+    );
+    if (backdrop == null) return list;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Image.network(
+          backdrop,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+        ),
+        // The image stays a hint: the text keeps its contrast.
+        ColoredBox(color: BtfColors.night.withValues(alpha: 0.88)),
+        list,
+      ],
+    );
+  }
+}
+
 /// « Demandé depuis le téléphone », the time, the synchronisation, the
 /// subscription, and the shortcuts.
 class HomeHeader extends ConsumerWidget {

@@ -214,7 +214,7 @@ void main() {
     expect(find.textContaining('n’est pas dans « Test »'), findsOneWidget);
   });
 
-  testWidgets('« Suivie » shows the recent channels, unless hidden', (
+  testWidgets('« Accueil » shows the recent channels, unless hidden', (
     tester,
   ) async {
     final store = (await tester.runAsync(() => _storeWithChannels(3)))!;
@@ -226,15 +226,19 @@ void main() {
     await tester.pump();
     expect(find.text('Chaînes récentes'), findsOneWidget);
     expect(find.text('Dernière chaîne'), findsOneWidget);
+    // « Ma liste » has a page of its own.
+    expect(find.text('Ma liste'), findsNothing);
+    await tester.tap(find.text('Suivie').first);
+    await tester.pump();
     expect(find.text('Ma liste'), findsOneWidget);
+    expect(find.text('Chaînes récentes'), findsNothing);
 
     saveHomeRows(store, [(HomeRow.recentChannels, false)]);
     expect(homeRows(store).first, (HomeRow.recentChannels, false));
     expect(homeRows(store).length, HomeRow.values.length);
-    await tester.tap(find.text('Direct').first);
+    await tester.tap(find.text('Accueil').first);
     await tester.pump();
-    await tester.tap(find.text('Suivie').first);
-    await tester.pump();
+    expect(find.text('Dernière chaîne'), findsOneWidget);
     expect(find.text('Chaînes récentes'), findsNothing);
   });
 
