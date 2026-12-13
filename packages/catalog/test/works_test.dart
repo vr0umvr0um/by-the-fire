@@ -89,6 +89,15 @@ void main() {
     ]);
   });
 
+  test('works of one decade', () {
+    expect(titles(store.workIds(sourceId, ContentKind.movie, decade: 2010)), [
+      'Inception',
+    ]);
+    expect(titles(store.workIds(sourceId, ContentKind.movie, decade: 1970)), [
+      'Alien',
+    ]);
+  });
+
   test('works sorted from A to Z, accents aside', () {
     store.db.execute("UPDATE items SET title = 'Été' WHERE title = 'Dune'");
     expect(

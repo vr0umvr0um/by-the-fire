@@ -148,6 +148,13 @@ class _WorkList extends ConsumerWidget {
                 final r => 'Note TMDB ${r.round()} et plus',
               }),
             ),
+            FocusTile(
+              onTap: setOrder.nextDecade,
+              child: Text(switch (order.decade) {
+                null => 'Toutes les années',
+                final d => 'Années ${d >= 2000 ? d : d % 100}',
+              }),
+            ),
             // A category of films, not « Tous les films »: thousands at once.
             if (kind == ContentKind.movie && category.categoryId != null)
               if (ids case AsyncData(:final value) when value.isNotEmpty)
