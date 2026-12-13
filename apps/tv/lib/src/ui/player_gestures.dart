@@ -30,6 +30,48 @@ class ScreenBrightness {
   }
 }
 
+/// A phone's player: keeps the screen as it is held now (lying in bed),
+/// until pressed again or the player closes.
+class OrientationLock extends StatefulWidget {
+  const OrientationLock({super.key});
+
+  @override
+  State<OrientationLock> createState() => _OrientationLockState();
+}
+
+class _OrientationLockState extends State<OrientationLock> {
+  bool _locked = false;
+
+  @override
+  void dispose() {
+    if (_locked) SystemChrome.setPreferredOrientations(const []);
+    super.dispose();
+  }
+
+  void _toggle() {
+    final landscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
+    SystemChrome.setPreferredOrientations(
+      _locked
+          ? const []
+          : landscape
+          ? const [
+              DeviceOrientation.landscapeLeft,
+              DeviceOrientation.landscapeRight,
+            ]
+          : const [DeviceOrientation.portraitUp],
+    );
+    setState(() => _locked = !_locked);
+  }
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: _locked ? 'Libérer l’orientation' : 'Verrouiller l’orientation',
+    icon: Icon(_locked ? Icons.screen_lock_rotation : Icons.screen_rotation),
+    onPressed: _toggle,
+  );
+}
+
 /// The mouse wheel over a player (Windows): 5 % of volume a notch.
 class WheelVolume extends StatelessWidget {
   const WheelVolume({

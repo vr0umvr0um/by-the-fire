@@ -1,5 +1,6 @@
 import 'package:btf_tv/src/ui/player_gestures.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -68,6 +69,34 @@ void main() {
     await tester.sendEventToBinding(mouse.scroll(const Offset(0, 40)));
     await tester.sendEventToBinding(mouse.scroll(const Offset(0, 40)));
     expect(volume, 90);
+  });
+
+  testWidgets('the lock keeps the orientation held, until let go', (
+    tester,
+  ) async {
+    final asked = <Object?>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'SystemChrome.setPreferredOrientations') {
+          asked.add(call.arguments);
+        }
+        return null;
+      },
+    );
+    tester.view.physicalSize = const Size(2400, 1080);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: OrientationLock())),
+    );
+    await tester.tap(find.byTooltip('Verrouiller l’orientation'));
+    await tester.pump();
+    expect(asked.last, [
+      'DeviceOrientation.landscapeLeft',
+      'DeviceOrientation.landscapeRight',
+    ]);
+    await tester.pumpWidget(const SizedBox());
+    expect(asked.last, isEmpty); // Let go when the player closes.
   });
 
   testWidgets('sliding up on the left is the brightness', (tester) async {
