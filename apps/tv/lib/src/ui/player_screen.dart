@@ -28,6 +28,9 @@ final recentChannelsRevisionProvider = NotifierProvider<CatalogRevision, int>(
 /// Setting: the app opens on the last channel watched.
 const resumeChannelKey = 'tv.live.resume';
 
+/// Setting: Up goes to the next channel, Down to the previous one.
+const invertZapKey = 'tv.live.invertZap';
+
 /// The channels the player zaps through.
 abstract class LivePlaylist {
   LivePlaylist._();
@@ -407,10 +410,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       _typeDigit(digit);
       return KeyEventResult.handled;
     }
+    final up = _store.setting(invertZapKey) == 'true' ? 1 : -1;
     if (_zapUp.contains(key)) {
-      _zap(-1);
+      _zap(up);
     } else if (_zapDown.contains(key)) {
-      _zap(1);
+      _zap(-up);
     } else if (event is! KeyDownEvent) {
       return KeyEventResult.ignored; // No auto-repeat for the other keys.
     } else if (_ok.contains(key)) {
