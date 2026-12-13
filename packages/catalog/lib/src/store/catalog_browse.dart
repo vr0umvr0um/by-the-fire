@@ -278,7 +278,10 @@ const itemSelect =
     ie.external_id IS NOT NULL AS edited,
     i.audio, i.subtitles, i.quality,
     COALESCE(ie.position, i.position) AS position, i.category_external_id,
-    i.year, i.logo, i.container, i.url,
+    i.year, COALESCE(NULLIF(i.logo, ''), (SELECT icon FROM epg_icons
+      WHERE source_id = i.source_id
+        AND channel = lower(COALESCE(ie.epg_id, i.epg_id)))) AS logo,
+    i.container, i.url,
     COALESCE(ie.epg_id, i.epg_id) AS epg_id, i.epg_id AS provider_epg_id,
     i.group_key, i.season,
     i.episode, i.rating, i.archive_days,

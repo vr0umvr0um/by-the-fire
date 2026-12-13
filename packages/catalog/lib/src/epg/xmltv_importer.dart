@@ -46,6 +46,7 @@ class XmltvImporter {
     final wanted = store.wantedEpgChannels(sourceId);
     final generation = now.millisecondsSinceEpoch;
     final channels = <String, String>{};
+    final icons = <String, String>{};
     final batch = <List<Object?>>[];
     var kept = 0;
 
@@ -76,8 +77,12 @@ class XmltvImporter {
     try {
       await for (final record in readXmltv(await _open(http))) {
         switch (record) {
-          case XmltvChannel(:final id, :final name):
+          case XmltvChannel(:final id, :final name, :final icon):
             channels.putIfAbsent(id, () => name);
+            final key = id.toLowerCase();
+            if (icon != null && wanted.contains(key)) {
+              icons.putIfAbsent(key, () => icon);
+            }
           case XmltvProgramme(:final channel, :final programme):
             final key = channel.toLowerCase();
             final start = programme.start.millisecondsSinceEpoch;
@@ -116,6 +121,14 @@ class XmltvImporter {
         insert.execute([sourceId, e.key, e.value]);
       }
       insert.close();
+      db.execute('DELETE FROM epg_icons WHERE source_id = ?', [sourceId]);
+      final insertIcon = db.prepare(
+        'INSERT INTO epg_icons (source_id, channel, icon) VALUES (?, ?, ?)',
+      );
+      for (final e in icons.entries) {
+        insertIcon.execute([sourceId, e.key, e.value]);
+      }
+      insertIcon.close();
       db.execute(
         'INSERT OR REPLACE INTO epg_refreshes (source_id, refreshed_at, '
         'programme_count, channel_count) VALUES (?, ?, ?, ?)',

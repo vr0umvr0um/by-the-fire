@@ -25,7 +25,7 @@ class CatalogStore {
   /// categories come first until the user orders the list by hand.
   List<String> preferredLanguages = const [];
 
-  static const schemaVersion = 22;
+  static const schemaVersion = 23;
 
   static const _busyTimeoutMs = 10000;
 
@@ -90,6 +90,7 @@ class CatalogStore {
       if (version < 20) _createV20();
       if (version < 21) _createV21();
       if (version < 22) _createV22();
+      if (version < 23) _createV23();
       db.execute('PRAGMA user_version = $schemaVersion');
       db.execute('COMMIT');
     } catch (_) {
@@ -414,6 +415,19 @@ class CatalogStore {
       'CREATE INDEX IF NOT EXISTS items_epg ON items '
       "(source_id, lower(epg_id)) WHERE kind = 'live'",
     );
+  }
+
+  /// Logos the guide gives for the channels of a source (guide channel id
+  /// in lower case): shown when the playlist has none.
+  void _createV23() {
+    db.execute('''
+      CREATE TABLE IF NOT EXISTS epg_icons (
+        source_id INTEGER NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+        channel TEXT NOT NULL,
+        icon TEXT NOT NULL,
+        PRIMARY KEY (source_id, channel)
+      ) WITHOUT ROWID;
+    ''');
   }
 
   /// The poster of a work, read with its facts: imported works (Trakt,

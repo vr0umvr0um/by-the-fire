@@ -89,11 +89,14 @@ sealed class XmltvRecord {
 }
 
 class XmltvChannel extends XmltvRecord {
-  const XmltvChannel(this.id, this.name);
+  const XmltvChannel(this.id, this.name, [this.icon]);
   final String id;
 
   /// First display name, or the id.
   final String name;
+
+  /// Logo URL of the channel, if the guide gives one.
+  final String? icon;
 }
 
 class XmltvProgramme extends XmltvRecord {
@@ -107,6 +110,7 @@ class XmltvProgramme extends XmltvRecord {
 Stream<XmltvRecord> readXmltv(Stream<List<int>> bytes) async* {
   String? channelId;
   String? channelName;
+  String? channelIcon;
   String? programmeChannel;
   DateTime? start;
   DateTime? stop;
@@ -126,6 +130,9 @@ Stream<XmltvRecord> readXmltv(Stream<List<int>> bytes) async* {
             case 'channel':
               channelId = attribute('id');
               channelName = null;
+              channelIcon = null;
+            case 'icon' when channelId != null:
+              channelIcon ??= _clean(attribute('src') ?? '');
             case 'programme':
               programmeChannel = attribute('channel');
               start = parseXmltvTime(attribute('start'));
@@ -159,7 +166,7 @@ Stream<XmltvRecord> readXmltv(Stream<List<int>> bytes) async* {
             case 'channel':
               final id = channelId;
               if (id != null && id.isNotEmpty) {
-                yield XmltvChannel(id, channelName ?? id);
+                yield XmltvChannel(id, channelName ?? id, channelIcon);
               }
               channelId = null;
             case 'programme':
