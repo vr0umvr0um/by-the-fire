@@ -11,7 +11,6 @@ import '../data/import_runner.dart' show redactSecrets;
 import '../data/providers.dart';
 import '../data/source_account.dart';
 import '../data/source_setup.dart' show unreachableReason;
-import '../data/throughput.dart';
 import '../data/watch.dart';
 import 'add_source_screen.dart';
 import 'downloads_screen.dart';
@@ -632,15 +631,13 @@ class _SourceCard extends ConsumerWidget {
         await client.accountInfo(),
       );
       final now = DateTime.now();
-      final lines = [
+      result.value = [
         '✓ Le serveur répond en ${watch.elapsedMilliseconds} ms.',
         accountLine(a, now) ?? 'Abonnement sans date de fin.',
         if (a.maxConnections != null)
           'Connexions : ${a.activeConnections ?? 0} '
               'sur ${a.maxConnections} utilisées.',
       ];
-      result.value = [...lines, 'Débit : mesure sur une chaîne…'];
-      result.value = [...lines, await _speed(ref, credentials)];
     } on Object catch (e) {
       result.value = [
         '✗ Échec après ${watch.elapsedMilliseconds} ms.',
@@ -648,25 +645,6 @@ class _SourceCard extends ConsumerWidget {
       ];
     } finally {
       client.close();
-    }
-  }
-
-  /// Five seconds of the first channel: enough to tell a 4K channel
-  /// (about 25 Mb/s) from what the line can carry.
-  Future<String> _speed(WidgetRef ref, XtreamCredentials credentials) async {
-    final store = ref.read(catalogStoreProvider);
-    final channel = store.items(source.id, ContentKind.live, limit: 1);
-    if (channel.isEmpty) return 'Débit : aucune chaîne à mesurer.';
-    try {
-      final result = await measureThroughput(
-        credentials.streamUrl(ContentKind.live, channel.first.externalId),
-        headers: store.customSourceHeaders(source.id),
-      );
-      if (result == null) return 'Débit : non mesurable sur un flux HLS.';
-      return 'Débit : ${result.mbps.toStringAsFixed(1)} Mb/s '
-          '(${channel.first.title}).';
-    } on Object catch (e) {
-      return 'Débit : ${redactSecrets(unreachableReason(e), xtream: credentials)}';
     }
   }
 
