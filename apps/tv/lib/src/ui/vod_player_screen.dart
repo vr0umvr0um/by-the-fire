@@ -663,6 +663,7 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
                               fullscreen: isFullscreen,
                               onFullscreen: desktop ? toggleFullscreen : null,
                               onSmall: desktop ? toggleSmall : null,
+                              orientationLock: mobile && !desktop,
                             ),
                           ),
                         ),
@@ -741,6 +742,7 @@ class _VodOverlay extends StatelessWidget {
     required this.entry,
     required this.playFocus,
     required this.showButtons,
+    this.orientationLock = false,
     this.remoteHint = false,
     required this.next,
     required this.onClose,
@@ -758,6 +760,9 @@ class _VodOverlay extends StatelessWidget {
   final VodEntry entry;
   final FocusNode playFocus;
   final bool showButtons;
+
+  /// A phone: the button that keeps the screen as it is held.
+  final bool orientationLock;
 
   /// Says how to reach the buttons with a remote.
   final bool remoteHint;
@@ -930,6 +935,7 @@ class _VodOverlay extends StatelessWidget {
                       icon: const Icon(Icons.picture_in_picture_alt),
                       onPressed: onSmall,
                     ),
+                  if (orientationLock) const OrientationLock(),
                   if (onFullscreen != null)
                     IconButton(
                       tooltip: fullscreen
