@@ -89,6 +89,14 @@ void main() {
     ]);
   });
 
+  test('works sorted from A to Z, accents aside', () {
+    store.db.execute("UPDATE items SET title = 'Été' WHERE title = 'Dune'");
+    expect(
+      titles(store.workIds(sourceId, ContentKind.movie, sort: WorkSort.title)),
+      ['Alien', 'Été', 'Inception'],
+    );
+  });
+
   test('a work without poster borrows one from another version', () {
     final dune = store.itemsByIds(
       store.workIds(sourceId, ContentKind.movie),
