@@ -473,6 +473,31 @@ void main() {
     expect(find.text('Enregistrer'), findsOneWidget);
   });
 
+  testWidgets('the settings are grouped under titles', (tester) async {
+    final store = (await tester.runAsync(() => _storeWithChannels(1)))!;
+    addTearDown(store.close);
+    tester.view.physicalSize = const Size(1280, 4000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_app(store, FormFactor.desktop));
+    await tester.pump();
+    await tester.tap(find.text('Réglages'));
+    await tester.pumpAndSettle();
+    double top(String text) => tester.getTopLeft(find.text(text)).dy;
+    for (final (title, setting) in [
+      ('Affichage', 'Réduire les animations'),
+      ('Lecture', 'Inverser Haut et Bas pour zapper'),
+      ('Guide et playlists', 'Jours de guide gardés'),
+    ]) {
+      expect(top(title), lessThan(top(setting)), reason: title);
+    }
+    expect(top('Réduire les animations'), lessThan(top('Lecture')));
+    expect(
+      top('Bandeau du lecteur affiché'),
+      lessThan(top('Guide et playlists')),
+    );
+  });
+
   testWidgets('the remote reaches the buttons of a source', (tester) async {
     final store = (await tester.runAsync(() => _storeWithChannels(1)))!;
     addTearDown(store.close);
