@@ -177,6 +177,9 @@ class _PendingSourceCard extends StatelessWidget {
 
 /// Where the player starts, the screen's refresh rate, the full-screen
 /// screen.
+/// Screens change without a transition, for a slow TV box.
+const reduceMotionKey = 'tv.reduceMotion';
+
 class _PlaybackSettings extends ConsumerWidget {
   const _PlaybackSettings();
 
@@ -206,6 +209,18 @@ class _PlaybackSettings extends ConsumerWidget {
           value: store.setting(invertZapKey) == 'true',
           onChanged: (on) {
             store.setSetting(invertZapKey, on ? 'true' : null);
+            ref.read(userDataRevisionProvider.notifier).bump();
+          },
+        ),
+        SwitchListTile(
+          title: const Text('Réduire les animations'),
+          subtitle: const Text(
+            'Les écrans s’ouvrent sans transition : plus vif sur une box '
+            'lente.',
+          ),
+          value: store.setting(reduceMotionKey) == 'true',
+          onChanged: (on) {
+            store.setSetting(reduceMotionKey, on ? 'true' : null);
             ref.read(userDataRevisionProvider.notifier).bump();
           },
         ),
