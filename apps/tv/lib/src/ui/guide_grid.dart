@@ -22,8 +22,24 @@ class LiveGuideMode extends Notifier<bool> {
   void set(bool guide) => state = guide;
 }
 
-/// The programme guide: one row per channel, the programmes of a three hour
-/// window laid out along the time. A programme on air plays the channel, a
+/// Setting: hours shown at once in the guide, 2, 3 or 4.
+const guideSpanKey = 'tv.guide.span';
+const guideSpans = [2, 3, 4];
+
+Duration guideSpanOf(CatalogStore store) => Duration(
+  hours: switch (int.tryParse(store.setting(guideSpanKey) ?? '')) {
+    final h? when guideSpans.contains(h) => h,
+    _ => 3,
+  },
+);
+
+/// Minutes between two times above the guide: half hours while 40 points
+/// hold « 20:30 », else hours.
+int guideTickMinutes({required double perMinute}) =>
+    30 * perMinute >= 40 ? 30 : 60;
+
+/// The programme guide: one row per channel, the programmes of a two to
+/// four hour window laid out along the time. A programme on air plays the channel, a
 /// later one tells what it is about.
 class GuideGrid extends ConsumerStatefulWidget {
   const GuideGrid({super.key, required this.playlist, this.onLongPress});
@@ -36,7 +52,7 @@ class GuideGrid extends ConsumerStatefulWidget {
 }
 
 class _GuideGridState extends ConsumerState<GuideGrid> {
-  static const _span = Duration(hours: 3);
+  late Duration _span = guideSpanOf(ref.read(catalogStoreProvider));
   static const _step = Duration(hours: 2);
   static const _rowHeight = 64.0;
 
@@ -50,6 +66,14 @@ class _GuideGridState extends ConsumerState<GuideGrid> {
       _halfHour(now.subtract(const Duration(minutes: 30)));
 
   void _shift(Duration d) => setState(() => _start = _start.add(d));
+
+  /// 2, 3, 4 hours, then 2 again; kept.
+  void _nextSpan() {
+    final hours =
+        guideSpans[(guideSpans.indexOf(_span.inHours) + 1) % guideSpans.length];
+    ref.read(catalogStoreProvider).setSetting(guideSpanKey, '$hours');
+    setState(() => _span = Duration(hours: hours));
+  }
 
   /// Programmes of this genre stand out, the others fade.
   EpgGenre? _genre;
@@ -91,11 +115,42 @@ class _GuideGridState extends ConsumerState<GuideGrid> {
     if (picked != null && mounted) setState(() => _start = _startFor(picked));
   }
 
+  /// The width of the window, back to now when away, and the genres when
+  /// the guide gives them.
+  Widget _tools(DateTime now, {required bool genres}) {
+    const small = EdgeInsets.symmetric(horizontal: 12, vertical: 4);
+    final away = _start != _startFor(now);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+      child: Row(
+        children: [
+          if (away) ...[
+            FocusTile(
+              padding: small,
+              onTap: () => setState(() => _start = _startFor(DateTime.now())),
+              child: const Text('Maintenant', style: TextStyle(fontSize: 13)),
+            ),
+            const SizedBox(width: 6),
+          ],
+          FocusTile(
+            padding: small,
+            onTap: _nextSpan,
+            child: Text(
+              '${_span.inHours} h',
+              style: const TextStyle(fontSize: 13),
+            ),
+          ),
+          const SizedBox(width: 6),
+          if (genres) Expanded(child: _genreChips()),
+        ],
+      ),
+    );
+  }
+
   /// Highlights one kind of programme.
   Widget _genreChips() {
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
       child: Row(
         children: [
           for (final g in [null, ...EpgGenre.values])
@@ -190,7 +245,11 @@ class _GuideGridState extends ConsumerState<GuideGrid> {
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  for (var m = 0; m < _span.inMinutes; m += 30)
+                  for (
+                    var m = 0;
+                    m < _span.inMinutes;
+                    m += guideTickMinutes(perMinute: perMinute)
+                  )
                     Positioned(
                       left: m * perMinute,
                       child: Text(
@@ -215,7 +274,6 @@ class _GuideGridState extends ConsumerState<GuideGrid> {
     final now = watchGuideTime(ref, context);
     final end = _start.add(_span);
     ref.watch(remindersProvider);
-    final reminders = ref.read(remindersProvider.notifier);
     final sourceId = widget.playlist[0]?.sourceId;
     final genres =
         sourceId != null &&
@@ -227,85 +285,91 @@ class _GuideGridState extends ConsumerState<GuideGrid> {
         final perMinute =
             (constraints.maxWidth - channelWidth - 16) / _span.inMinutes;
         double x(DateTime t) => t.difference(_start).inSeconds / 60 * perMinute;
-        // The day arrows: « Up » from the channels, never « Right » from
-        // the categories.
+        // The tools and the day arrows: « Up » from the channels, never
+        // « Right » from the categories (one header each, so that both
+        // rows are passed through).
         return HeaderAbove(
-          header: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Highlights one kind of programme when the guide says what
-              // each one is.
-              if (genres) _genreChips(),
-              _timeBar(now, narrow, channelWidth, perMinute),
-            ],
-          ),
-          body: Stack(
-            children: [
-              // The line of the present time.
-              if (now.isAfter(_start) && now.isBefore(end))
-                Positioned(
-                  left: 8 + channelWidth + x(now),
-                  top: 0,
-                  bottom: 0,
-                  child: IgnorePointer(
-                    child: Container(
-                      width: 2,
-                      color: BtfColors.rose.withValues(alpha: 0.6),
-                    ),
-                  ),
-                ),
-              ListView.builder(
-                padding: const EdgeInsets.all(8),
-                itemExtent: _rowHeight,
-                itemCount: widget.playlist.length,
-                itemBuilder: (context, i) {
-                  final item = widget.playlist[i];
-                  if (item == null) return const SizedBox.shrink();
-                  return _GuideRow(
-                    item: item,
-                    programmes: ref
-                        .read(epgServiceProvider)
-                        .programmes(item, _start, end),
-                    now: now,
-                    start: _start,
-                    end: end,
-                    x: x,
-                    channelWidth: channelWidth,
-                    onPlay: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) =>
-                            PlayerScreen(playlist: widget.playlist, index: i),
-                      ),
-                    ),
-                    highlight: _genre,
-                    reminded: (p) => reminders.has(item, p),
-                    onRemind: (p) {
-                      final had = reminders.has(item, p);
-                      reminders.toggle(item, p);
-                      ScaffoldMessenger.maybeOf(context)
-                        ?..hideCurrentSnackBar()
-                        ..showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              had
-                                  ? 'Rappel retiré'
-                                  : 'Rappel à ${formatClock(p.start)} : '
-                                        '${p.title}',
-                            ),
-                          ),
-                        );
-                    },
-                    onLongPress: widget.onLongPress == null
-                        ? null
-                        : () => widget.onLongPress!(item),
-                  );
-                },
-              ),
-            ],
+          header: _tools(now, genres: genres),
+          body: HeaderAbove(
+            header: _timeBar(now, narrow, channelWidth, perMinute),
+            body: _grid(now, end, channelWidth, x),
           ),
         );
       },
+    );
+  }
+
+  /// The channels, their programmes and the line of the present time.
+  Widget _grid(
+    DateTime now,
+    DateTime end,
+    double channelWidth,
+    double Function(DateTime) x,
+  ) {
+    final reminders = ref.read(remindersProvider.notifier);
+    return Stack(
+      children: [
+        // The line of the present time.
+        if (now.isAfter(_start) && now.isBefore(end))
+          Positioned(
+            left: 8 + channelWidth + x(now),
+            top: 0,
+            bottom: 0,
+            child: IgnorePointer(
+              child: Container(
+                width: 2,
+                color: BtfColors.rose.withValues(alpha: 0.6),
+              ),
+            ),
+          ),
+        ListView.builder(
+          padding: const EdgeInsets.all(8),
+          itemExtent: _rowHeight,
+          itemCount: widget.playlist.length,
+          itemBuilder: (context, i) {
+            final item = widget.playlist[i];
+            if (item == null) return const SizedBox.shrink();
+            return _GuideRow(
+              item: item,
+              programmes: ref
+                  .read(epgServiceProvider)
+                  .programmes(item, _start, end),
+              now: now,
+              start: _start,
+              end: end,
+              x: x,
+              channelWidth: channelWidth,
+              onPlay: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) =>
+                      PlayerScreen(playlist: widget.playlist, index: i),
+                ),
+              ),
+              highlight: _genre,
+              reminded: (p) => reminders.has(item, p),
+              onRemind: (p) {
+                final had = reminders.has(item, p);
+                reminders.toggle(item, p);
+                ScaffoldMessenger.maybeOf(context)
+                  ?..hideCurrentSnackBar()
+                  ..showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        had
+                            ? 'Rappel retiré'
+                            : 'Rappel à ${formatClock(p.start)} : '
+                                  '${p.title}',
+                      ),
+                    ),
+                  );
+              },
+              onLongPress: widget.onLongPress == null
+                  ? null
+                  : () => widget.onLongPress!(item),
+            );
+          },
+        ),
+      ],
     );
   }
 }
@@ -447,7 +511,11 @@ class _GuideRow extends StatelessWidget {
               '${alarm ? ' · rappel prévu' : ''}',
           waitDuration: const Duration(milliseconds: 400),
           child: Opacity(
-            opacity: faded ? 0.35 : 1,
+            opacity: faded
+                ? 0.35
+                : p.stop.isBefore(now)
+                ? 0.6
+                : 1,
             child: FocusTile(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               selected: onAir,
