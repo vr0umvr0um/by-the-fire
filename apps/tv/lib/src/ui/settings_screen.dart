@@ -22,6 +22,7 @@ import '../platform/display_rate.dart';
 import 'fullscreen.dart' show fullscreenScreenKey, screenCount;
 import 'player_extras.dart'
     show
+        deinterlaceKey,
         overlayDelayKey,
         overlayDelayOf,
         overlayDelays,
@@ -239,6 +240,19 @@ class _PlaybackSettings extends ConsumerWidget {
             ),
           ),
         ),
+        if (formFactor == FormFactor.desktop)
+          SwitchListTile(
+            title: const Text('Désentrelacer les chaînes'),
+            subtitle: const Text(
+              'Windows : enlève les lignes en peigne des chaînes en 50i. '
+              'Sur Android, l’appareil s’en charge.',
+            ),
+            value: store.setting(deinterlaceKey) == 'true',
+            onChanged: (on) {
+              store.setSetting(deinterlaceKey, on ? 'true' : null);
+              ref.read(userDataRevisionProvider.notifier).bump();
+            },
+          ),
         SwitchListTile(
           title: const Text('Réduire les animations'),
           subtitle: const Text(

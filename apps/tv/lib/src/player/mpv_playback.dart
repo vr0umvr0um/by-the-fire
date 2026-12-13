@@ -80,6 +80,16 @@ class MpvPlayback implements Playback {
   Future<void> setSubtitleTrack(SubtitleTrack track) =>
       _player.setSubtitleTrack(track);
 
+  @override
+  Future<void> setDeinterlace(bool on) async {
+    final native = _player.platform;
+    if (native is NativePlayer) {
+      await native
+          .setProperty('deinterlace', on ? 'yes' : 'no')
+          .catchError((_) {});
+    }
+  }
+
   Future<String?> _get(String property) async {
     final native = _player.platform;
     if (native is! NativePlayer) return null;

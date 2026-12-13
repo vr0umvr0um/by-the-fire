@@ -165,6 +165,7 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
       },
     );
     _store = ref.read(catalogStoreProvider);
+    _player.setDeinterlace(_store.setting(deinterlaceKey) == 'true');
     _step = seekStepOf(_store);
     _userData = ref.read(userDataRevisionProvider.notifier);
     _threshold = _store.watchThreshold;

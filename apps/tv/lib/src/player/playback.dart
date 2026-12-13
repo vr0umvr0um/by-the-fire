@@ -46,6 +46,10 @@ abstract class Playback {
   Future<void> setAudioTrack(AudioTrack track);
   Future<void> setSubtitleTrack(SubtitleTrack track);
 
+  /// Interlaced channels (50i) without combs; mpv only, ExoPlayer leaves
+  /// it to the device.
+  Future<void> setDeinterlace(bool on);
+
   /// What plays: codecs, picture, bit rates; empty until known.
   Future<StreamDetails> details();
 

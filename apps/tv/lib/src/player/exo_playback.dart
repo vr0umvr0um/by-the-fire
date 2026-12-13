@@ -233,6 +233,9 @@ class ExoPlayback implements Playback {
       _send('subtitleTrack', {'track': track.id});
 
   @override
+  Future<void> setDeinterlace(bool on) async {}
+
+  @override
   Future<StreamDetails> details() async {
     await _created;
     Map<Object?, Object?>? d;

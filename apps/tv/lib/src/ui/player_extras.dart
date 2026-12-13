@@ -140,6 +140,9 @@ class SleepTimer {
   }
 }
 
+/// Windows: mpv removes the combs of interlaced channels.
+const deinterlaceKey = 'tv.deinterlace';
+
 /// "30 min" or "1 h 30".
 String sleepLabel(Duration d) {
   final h = d.inHours, m = d.inMinutes % 60;
