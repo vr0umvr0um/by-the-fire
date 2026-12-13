@@ -8,6 +8,7 @@ import 'package:btf_tv/src/ui/home_rows.dart';
 import 'package:btf_tv/src/platform/form_factor.dart';
 import 'package:btf_tv/src/data/source_transfer.dart';
 import 'package:btf_tv/src/ui/focus_tile.dart';
+import 'package:btf_tv/src/ui/player_extras.dart' show deinterlaceKey;
 import 'package:btf_tv/src/ui/player_screen.dart';
 import 'package:btf_tv/src/ui/settings_screen.dart' show reduceMotionKey;
 import 'package:btf_tv/src/ui/works_screen.dart' show posterSizeKey;
@@ -495,6 +496,35 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
     await tester.pumpAndSettle();
     expect(focused(Icons.edit_outlined), isTrue);
+  });
+
+  testWidgets('« Désentrelacer » on Windows only', (tester) async {
+    final store = (await tester.runAsync(() => _storeWithChannels(1)))!;
+    addTearDown(store.close);
+    await tester.pumpWidget(_app(store, FormFactor.desktop));
+    await tester.pump();
+    await tester.tap(find.text('Réglages'));
+    await tester.pumpAndSettle();
+    final option = find.text('Désentrelacer les chaînes');
+    await tester.scrollUntilVisible(
+      option,
+      300,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView).last,
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.ensureVisible(option);
+    await tester.pumpAndSettle();
+    await tester.tap(option);
+    await tester.pumpAndSettle();
+    expect(store.setting(deinterlaceKey), 'true');
+
+    await tester.pumpWidget(_app(store, FormFactor.tv));
+    await tester.pumpAndSettle();
+    expect(find.text('Désentrelacer les chaînes'), findsNothing);
   });
 
   testWidgets('a source can be deleted', (tester) async {

@@ -182,6 +182,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       },
     );
     _store = ref.read(catalogStoreProvider);
+    _player.setDeinterlace(_store.setting(deinterlaceKey) == 'true');
     _subscriptions
       ..add(
         _player.stream.error.listen((error) {
