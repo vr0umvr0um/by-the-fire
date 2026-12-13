@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:btf_catalog/btf_catalog.dart';
 import 'package:btf_ui/btf_ui.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -13,6 +14,7 @@ import 'src/platform/form_factor.dart';
 import 'src/ui/home_screen.dart';
 import 'src/ui/keyboard_help.dart';
 import 'src/ui/reminder_watcher.dart';
+import 'src/ui/settings_screen.dart' show reduceMotionKey;
 import 'src/ui/watch_link.dart';
 
 Future<void> main() async {
@@ -47,15 +49,41 @@ class HelpIntent extends Intent {
 
 final _navigator = GlobalKey<NavigatorState>();
 
-class ByTheFireTvApp extends StatelessWidget {
+/// A screen comes at once (« Réduire les animations »).
+class NoPageTransition extends PageTransitionsBuilder {
+  const NoPageTransition();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => child;
+}
+
+class ByTheFireTvApp extends ConsumerWidget {
   const ByTheFireTvApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(userDataRevisionProvider);
+    final reduceMotion =
+        ref.watch(catalogStoreProvider).setting(reduceMotionKey) == 'true';
     return MaterialApp(
       title: 'By The Fire TV',
       debugShowCheckedModeBanner: false,
-      theme: BtfTheme.dark(),
+      theme: reduceMotion
+          ? BtfTheme.dark().copyWith(
+              pageTransitionsTheme: PageTransitionsTheme(
+                builders: {
+                  for (final p in TargetPlatform.values)
+                    p: const NoPageTransition(),
+                },
+              ),
+            )
+          : BtfTheme.dark(),
       navigatorKey: _navigator,
       // The app speaks French: so do the texts Flutter writes itself
       // (tooltips, copy and paste menu, dialogs).
@@ -114,7 +142,13 @@ class ByTheFireTvApp extends StatelessWidget {
             canRequestFocus: false,
             skipTraversal: true,
             onKeyEvent: (_, event) => _onBackKey(event),
-            child: ReminderWatcher(navigator: _navigator, child: child!),
+            child: MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                disableAnimations:
+                    reduceMotion || MediaQuery.disableAnimationsOf(context),
+              ),
+              child: ReminderWatcher(navigator: _navigator, child: child!),
+            ),
           ),
         ),
       ),

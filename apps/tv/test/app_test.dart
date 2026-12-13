@@ -9,6 +9,7 @@ import 'package:btf_tv/src/platform/form_factor.dart';
 import 'package:btf_tv/src/data/source_transfer.dart';
 import 'package:btf_tv/src/ui/focus_tile.dart';
 import 'package:btf_tv/src/ui/player_screen.dart';
+import 'package:btf_tv/src/ui/settings_screen.dart' show reduceMotionKey;
 import 'package:btf_tv/src/ui/source_transfer_screens.dart';
 import 'package:btf_tv/src/ui/watch_link.dart';
 import 'package:flutter/services.dart';
@@ -183,6 +184,23 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Chaîne 249'), findsOneWidget);
     expect(find.text('Chaîne 1'), findsNothing);
+  });
+
+  testWidgets('reduced animations: screens change without a transition', (
+    tester,
+  ) async {
+    final store = (await tester.runAsync(() => _storeWithChannels(2)))!;
+    addTearDown(store.close);
+    store.setSetting(reduceMotionKey, 'true');
+    await tester.pumpWidget(_app(store, FormFactor.desktop));
+    await tester.pump();
+    final context = tester.element(find.text('Direct').first);
+    expect(MediaQuery.of(context).disableAnimations, isTrue);
+    final builders = Theme.of(context).pageTransitionsTheme.builders;
+    expect(
+      builders[Theme.of(context).platform].runtimeType.toString(),
+      'NoPageTransition',
+    );
   });
 
   testWidgets('a fast scroll shows the letter of the channels', (tester) async {
