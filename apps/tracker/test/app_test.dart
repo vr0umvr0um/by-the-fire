@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:btf_catalog/btf_catalog.dart';
 import 'package:btf_common/btf_common.dart';
 import 'package:btf_tracker/main.dart';
+import 'package:btf_tracker/src/for_you_screen.dart' show directorsNextProvider;
 import 'package:btf_tracker/src/notifications.dart';
 import 'package:btf_tracker/src/person_screen.dart';
 import 'package:btf_tracker/src/playlist.dart';
@@ -1142,6 +1143,51 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('Breaking Bad'), findsOneWidget);
+  });
+
+  test('the next films of the directors of the films liked', () async {
+    store.putInLibrary(
+      LibraryEntry(
+        kind: TmdbKind.movie,
+        tmdbId: 603,
+        status: LibraryStatus.watchlist,
+        title: 'Matrix',
+        addedAt: DateTime(2026, 12, 2),
+      ),
+    );
+    store.logWatch(const WatchTarget.movie(603), device: 'TV');
+    TmdbCredit directed(int id, String title, DateTime released) => TmdbCredit(
+      kind: TmdbKind.movie,
+      crew: true,
+      work: TmdbCandidate(
+        id: id,
+        title: title,
+        originalTitle: title,
+        released: released,
+      ),
+    );
+    final container = ProviderContainer(
+      overrides: [
+        catalogStoreProvider.overrideWithValue(store),
+        sheetProvider((TmdbKind.movie, 603)).overrideWith(
+          (ref) async => const TmdbSheet(
+            makers: [TmdbCastMember(id: 9340, name: 'Lana Wachowski')],
+          ),
+        ),
+        personProvider(9340).overrideWith(
+          (ref) async => TmdbPersonSheet(
+            person: const TmdbPerson(id: 9340, name: 'Lana Wachowski'),
+            credits: [
+              directed(603, 'Matrix', DateTime(1999, 3, 31)),
+              directed(999, 'Le prochain', DateTime(2099)),
+            ],
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    final next = await container.read(directorsNextProvider.future);
+    expect([for (final w in next) w.title], ['Le prochain']);
   });
 
   test('durations', () {
