@@ -363,27 +363,91 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           ),
         ),
         Expanded(
-          child: _results.isEmpty && _query.text.trim().isEmpty
-              ? _recentSearches()
-              : _results.isEmpty && people.isEmpty
-              ? Center(
-                  child: Text(
-                    _query.text.trim().isEmpty
-                        ? 'Cherche dans toutes les catégories et toutes les langues.'
-                        : switch (_kind) {
-                            null => 'Aucun résultat.',
-                            ContentKind.movie => 'Aucun film. Essaie « Tout ».',
-                            ContentKind.live =>
-                              'Aucune chaîne. Essaie « Tout ».',
-                            _ => 'Aucune série. Essaie « Tout ».',
-                          },
-                    style: const TextStyle(color: BtfColors.blush),
-                  ),
+          child: ref.read(formFactorProvider).isTv
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _keyboard(),
+                    Expanded(child: _body(people)),
+                  ],
                 )
-              : _resultList(people),
+              : _body(people),
         ),
       ],
     );
+  }
+
+  /// A letter typed with the on-screen keys; null takes the last one back.
+  void _type(String? key) {
+    final text = _query.text;
+    _query.text = key == null
+        ? text.isEmpty
+              ? text
+              : text.substring(0, text.length - 1)
+        : '$text$key';
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 250), _search);
+  }
+
+  /// A-Z and 0-9 for the remote: no system keyboard to open and close.
+  Widget _keyboard() {
+    Widget key(Widget label, VoidCallback onTap, {String? tooltip}) => Padding(
+      padding: const EdgeInsets.all(2),
+      child: SizedBox.square(
+        dimension: 40,
+        child: Tooltip(
+          message: tooltip ?? '',
+          excludeFromSemantics: tooltip == null,
+          child: FocusTile(
+            padding: EdgeInsets.zero,
+            onTap: onTap,
+            child: Center(child: label),
+          ),
+        ),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+      child: SizedBox(
+        width: 6 * 44,
+        child: Wrap(
+          children: [
+            for (final c in 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'.split(''))
+              key(Text(c), () => _type(c.toLowerCase())),
+            key(
+              const Icon(Icons.space_bar, size: 20),
+              () => _type(' '),
+              tooltip: 'Espace',
+            ),
+            key(
+              const Icon(Icons.backspace_outlined, size: 20),
+              () => _type(null),
+              tooltip: 'Effacer une lettre',
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _body(List<TmdbPerson> people) {
+    return _results.isEmpty && _query.text.trim().isEmpty
+        ? _recentSearches()
+        : _results.isEmpty && people.isEmpty
+        ? Center(
+            child: Text(
+              _query.text.trim().isEmpty
+                  ? 'Cherche dans toutes les catégories et toutes les langues.'
+                  : switch (_kind) {
+                      null => 'Aucun résultat.',
+                      ContentKind.movie => 'Aucun film. Essaie « Tout ».',
+                      ContentKind.live => 'Aucune chaîne. Essaie « Tout ».',
+                      _ => 'Aucune série. Essaie « Tout ».',
+                    },
+              style: const TextStyle(color: BtfColors.blush),
+            ),
+          )
+        : _resultList(people);
   }
 
   Widget _recentSearches() {
