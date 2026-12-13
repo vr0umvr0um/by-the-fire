@@ -105,7 +105,6 @@ class SettingsScreen extends ConsumerWidget {
         const TmdbSettingsTile(),
         const SizedBox(height: 32),
         const WatchSettingsTile(),
-        const HomeRowsTile(),
         const _PlaybackSettings(),
         const SizedBox(height: 32),
         LocalBackupTile(device: ref.watch(deviceNameProvider)),
@@ -177,11 +176,10 @@ class _PendingSourceCard extends StatelessWidget {
   }
 }
 
-/// Where the player starts, the screen's refresh rate, the full-screen
-/// screen.
 /// Screens change without a transition, for a slow TV box.
 const reduceMotionKey = 'tv.reduceMotion';
 
+/// Display, player, guide and playlists: each under its title.
 class _PlaybackSettings extends ConsumerWidget {
   const _PlaybackSettings();
 
@@ -190,30 +188,15 @@ class _PlaybackSettings extends ConsumerWidget {
     ref.watch(userDataRevisionProvider);
     final store = ref.watch(catalogStoreProvider);
     final formFactor = ref.watch(formFactorProvider);
+    Widget section(String title) => Padding(
+      padding: const EdgeInsets.only(top: 32, bottom: 8),
+      child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+    );
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SwitchListTile(
-          title: const Text('Reprendre la dernière chaîne au lancement'),
-          subtitle: const Text(
-            'L’app s’ouvre directement sur la chaîne regardée en dernier.',
-          ),
-          value: store.setting(resumeChannelKey) == 'true',
-          onChanged: (on) {
-            store.setSetting(resumeChannelKey, on ? 'true' : null);
-            ref.read(userDataRevisionProvider.notifier).bump();
-          },
-        ),
-        SwitchListTile(
-          title: const Text('Inverser Haut et Bas pour zapper'),
-          subtitle: const Text(
-            'Haut passe à la chaîne suivante, Bas à la précédente.',
-          ),
-          value: store.setting(invertZapKey) == 'true',
-          onChanged: (on) {
-            store.setSetting(invertZapKey, on ? 'true' : null);
-            ref.read(userDataRevisionProvider.notifier).bump();
-          },
-        ),
+        section('Affichage'),
+        const HomeRowsTile(),
         ListTile(
           title: const Text('Taille des affiches'),
           subtitle: Padding(
@@ -240,6 +223,69 @@ class _PlaybackSettings extends ConsumerWidget {
             ),
           ),
         ),
+        SwitchListTile(
+          title: const Text('Réduire les animations'),
+          subtitle: const Text(
+            'Les écrans s’ouvrent sans transition : plus vif sur une box '
+            'lente.',
+          ),
+          value: store.setting(reduceMotionKey) == 'true',
+          onChanged: (on) {
+            store.setSetting(reduceMotionKey, on ? 'true' : null);
+            ref.read(userDataRevisionProvider.notifier).bump();
+          },
+        ),
+        if (formFactor == FormFactor.desktop)
+          FutureBuilder<int>(
+            future: screenCount(),
+            builder: (context, count) {
+              final screens = count.data ?? 1;
+              if (screens < 2) return const SizedBox.shrink();
+              final chosen = int.tryParse(
+                store.setting(fullscreenScreenKey) ?? '',
+              );
+              return ListTile(
+                title: const Text('Plein écran sur'),
+                trailing: DropdownButton<int?>(
+                  value: chosen != null && chosen <= screens ? chosen : null,
+                  items: [
+                    const DropdownMenuItem(
+                      child: Text('L’écran de la fenêtre'),
+                    ),
+                    for (var i = 1; i <= screens; i++)
+                      DropdownMenuItem(value: i, child: Text('Écran $i')),
+                  ],
+                  onChanged: (v) {
+                    store.setSetting(fullscreenScreenKey, v?.toString());
+                    ref.read(userDataRevisionProvider.notifier).bump();
+                  },
+                ),
+              );
+            },
+          ),
+        section('Lecture'),
+        SwitchListTile(
+          title: const Text('Reprendre la dernière chaîne au lancement'),
+          subtitle: const Text(
+            'L’app s’ouvre directement sur la chaîne regardée en dernier.',
+          ),
+          value: store.setting(resumeChannelKey) == 'true',
+          onChanged: (on) {
+            store.setSetting(resumeChannelKey, on ? 'true' : null);
+            ref.read(userDataRevisionProvider.notifier).bump();
+          },
+        ),
+        SwitchListTile(
+          title: const Text('Inverser Haut et Bas pour zapper'),
+          subtitle: const Text(
+            'Haut passe à la chaîne suivante, Bas à la précédente.',
+          ),
+          value: store.setting(invertZapKey) == 'true',
+          onChanged: (on) {
+            store.setSetting(invertZapKey, on ? 'true' : null);
+            ref.read(userDataRevisionProvider.notifier).bump();
+          },
+        ),
         if (formFactor == FormFactor.desktop)
           SwitchListTile(
             title: const Text('Désentrelacer les chaînes'),
@@ -253,18 +299,6 @@ class _PlaybackSettings extends ConsumerWidget {
               ref.read(userDataRevisionProvider.notifier).bump();
             },
           ),
-        SwitchListTile(
-          title: const Text('Réduire les animations'),
-          subtitle: const Text(
-            'Les écrans s’ouvrent sans transition : plus vif sur une box '
-            'lente.',
-          ),
-          value: store.setting(reduceMotionKey) == 'true',
-          onChanged: (on) {
-            store.setSetting(reduceMotionKey, on ? 'true' : null);
-            ref.read(userDataRevisionProvider.notifier).bump();
-          },
-        ),
         // Default on; off for a TV that goes dark too long at each change.
         if (formFactor.isTv)
           SwitchListTile(
@@ -312,6 +346,7 @@ class _PlaybackSettings extends ConsumerWidget {
             },
           ),
         ),
+        section('Guide et playlists'),
         ListTile(
           title: const Text('Jours de guide gardés'),
           subtitle: const Text(
@@ -349,34 +384,6 @@ class _PlaybackSettings extends ConsumerWidget {
             },
           ),
         ),
-        if (formFactor == FormFactor.desktop)
-          FutureBuilder<int>(
-            future: screenCount(),
-            builder: (context, count) {
-              final screens = count.data ?? 1;
-              if (screens < 2) return const SizedBox.shrink();
-              final chosen = int.tryParse(
-                store.setting(fullscreenScreenKey) ?? '',
-              );
-              return ListTile(
-                title: const Text('Plein écran sur'),
-                trailing: DropdownButton<int?>(
-                  value: chosen != null && chosen <= screens ? chosen : null,
-                  items: [
-                    const DropdownMenuItem(
-                      child: Text('L’écran de la fenêtre'),
-                    ),
-                    for (var i = 1; i <= screens; i++)
-                      DropdownMenuItem(value: i, child: Text('Écran $i')),
-                  ],
-                  onChanged: (v) {
-                    store.setSetting(fullscreenScreenKey, v?.toString());
-                    ref.read(userDataRevisionProvider.notifier).bump();
-                  },
-                ),
-              );
-            },
-          ),
       ],
     );
   }
