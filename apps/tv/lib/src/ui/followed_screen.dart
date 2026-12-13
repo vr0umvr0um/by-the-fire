@@ -172,7 +172,6 @@ List<FollowedWork> filterFollowed(
 
 /// « Suivie »: what the user wants to watch, from the tracker app or added
 /// here. What the playlist has opens at once; the rest waits, greyed.
-/// « Suivie »: the list of works followed, and its filters.
 class FollowedScreen extends ConsumerStatefulWidget {
   const FollowedScreen({super.key});
 

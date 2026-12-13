@@ -124,6 +124,7 @@ void main() {
   Future<void> start(
     WidgetTester tester, {
     bool settle = true,
+    bool upNext = true,
     List<Override> overrides = const [],
   }) async {
     await tester.pumpWidget(
@@ -142,6 +143,11 @@ void main() {
         child: const ByTheFireTrackerApp(),
       ),
     );
+    // The app opens on « Accueil »; most tests are about « À suivre ».
+    if (upNext) {
+      await tester.pump();
+      await tester.tap(find.text('À suivre').last);
+    }
     if (settle) await tester.pumpAndSettle();
   }
 
@@ -164,9 +170,14 @@ void main() {
     );
   }
 
-  testWidgets('starts on « À suivre », empty, in French', (tester) async {
-    await start(tester);
-    expect(find.text('À suivre'), findsWidgets);
+  testWidgets('starts on « Accueil », then « À suivre », empty, in French', (
+    tester,
+  ) async {
+    await start(tester, upNext: false);
+    expect(find.text('Accueil'), findsWidgets);
+    expect(find.textContaining('Rien à suivre'), findsOneWidget);
+    await tester.tap(find.text('À suivre').last);
+    await tester.pumpAndSettle();
     expect(find.textContaining('Aucune série suivie'), findsOneWidget);
     expect(find.text('Bibliothèque'), findsOneWidget);
   });
@@ -185,7 +196,13 @@ void main() {
     expect(find.text('Vu quand ?'), findsOneWidget);
     await today(tester);
     expect(find.text('S01E02 · Titre 2'), findsOneWidget);
+    // The week is told on « Accueil ».
+    expect(find.textContaining('Cette semaine'), findsNothing);
+    await tester.tap(find.text('Accueil').last);
+    await tester.pumpAndSettle();
     expect(find.textContaining('Cette semaine : 1 épisode'), findsOneWidget);
+    await tester.tap(find.text('À suivre').last);
+    await tester.pumpAndSettle();
     expect(store.watchedEpisodes(1396), {
       const WatchTarget.episode(1396, 1, 1),
     });
