@@ -78,6 +78,37 @@ void main() {
     expect(find.byType(VolumeBar), findsNothing);
   });
 
+  testWidgets('the touch lock ignores touches until unlocked', (tester) async {
+    var presses = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TouchLock(
+          child: Scaffold(
+            body: Column(
+              children: [
+                const TouchLockButton(),
+                TextButton(
+                  onPressed: () => presses++,
+                  child: const Text('Pause'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byTooltip('Verrouiller l’écran tactile'));
+    await tester.pump();
+    await tester.tap(find.text('Pause'), warnIfMissed: false);
+    await tester.pump();
+    expect(presses, 0);
+    await tester.tap(find.byTooltip('Déverrouiller'));
+    await tester.pump();
+    await tester.tap(find.text('Pause'));
+    expect(presses, 1);
+    await tester.pump(const Duration(seconds: 3));
+  });
+
   testWidgets('the lock keeps the orientation held, until let go', (
     tester,
   ) async {
