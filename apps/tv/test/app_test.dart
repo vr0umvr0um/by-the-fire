@@ -544,6 +544,13 @@ void main() {
     expect(find.text('Une histoire vraie.'), findsOneWidget);
     await tester.tap(find.text('Fermer'));
     await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('En ce moment'));
+    await tester.pump();
+    expect(find.text('Maintenant'), findsOneWidget);
+    expect(find.text('Ensuite'), findsOneWidget);
+    expect(find.textContaining('Le journal'), findsOneWidget);
+    expect(find.textContaining('Le film'), findsOneWidget);
   });
 
   testWidgets('guide: Right from the categories goes to the channels', (

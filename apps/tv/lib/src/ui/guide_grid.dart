@@ -10,16 +10,19 @@ import 'focus_tile.dart';
 import 'live_screen.dart';
 import 'player_screen.dart';
 
-/// Whether live TV shows the programme guide rather than the plain list.
-final liveGuideModeProvider = NotifierProvider<LiveGuideMode, bool>(
-  LiveGuideMode.new,
+/// How live TV shows the channels: a plain list, the programme guide, or
+/// what is on now and next.
+enum LiveView { list, guide, nowNext }
+
+final liveViewProvider = NotifierProvider<LiveViewMode, LiveView>(
+  LiveViewMode.new,
 );
 
-class LiveGuideMode extends Notifier<bool> {
+class LiveViewMode extends Notifier<LiveView> {
   @override
-  bool build() => false;
+  LiveView build() => LiveView.list;
 
-  void set(bool guide) => state = guide;
+  void set(LiveView view) => state = view;
 }
 
 /// Setting: hours shown at once in the guide, 2, 3 or 4.
