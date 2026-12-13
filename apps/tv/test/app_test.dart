@@ -743,6 +743,7 @@ void main() {
       await tester.tap(find.text('Films'));
       await tester.pumpAndSettle();
       expect(find.text('Tous les films'), findsOneWidget);
+      expect(find.text('2 films'), findsOneWidget);
       // Caption + title on the plain card that stands in for the poster.
       expect(find.text('Inception'), findsNWidgets(2));
       expect(find.text('Alien'), findsNWidgets(2));

@@ -208,6 +208,17 @@ class _WorkList extends ConsumerWidget {
                 },
                 child: const Text('Aller à la lettre'),
               ),
+            if (ids case AsyncData(:final value))
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Text(switch ((value.length, kind == ContentKind.movie)) {
+                  (0, _) => 'Aucune œuvre',
+                  (1, true) => '1 film',
+                  (1, false) => '1 série',
+                  (final n, true) => '$n films',
+                  (final n, false) => '$n séries',
+                }, style: const TextStyle(color: BtfColors.blush)),
+              ),
           ],
         ),
       ),
