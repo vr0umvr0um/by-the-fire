@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'data.dart';
 import 'empty_state.dart';
+import 'person_screen.dart' show personProvider;
 import 'work_card.dart';
 
 /// What « Pour toi » shows for films or for series.
@@ -80,6 +81,36 @@ final forYouProvider = FutureProvider.family<ForYou?, TmdbKind>((
       upcoming: lists[2],
     );
   });
+});
+
+/// The films to come of the directors met most in the films liked.
+final directorsNextProvider = FutureProvider<List<TmdbCandidate>>((ref) async {
+  final store = ref.read(catalogStoreProvider);
+  final counts = <int, int>{};
+  for (final (id, _) in likedWorks(store, TmdbKind.movie).take(6)) {
+    final sheet = await ref.watch(sheetProvider((TmdbKind.movie, id)).future);
+    for (final m in sheet?.makers ?? const <TmdbCastMember>[]) {
+      if (m.id case final id?) counts[id] = (counts[id] ?? 0) + 1;
+    }
+  }
+  final directors = counts.keys.toList()
+    ..sort((a, b) => counts[b]!.compareTo(counts[a]!));
+  final today = DateTime.now();
+  final out = <TmdbCandidate>[];
+  for (final id in directors.take(3)) {
+    final person = await ref.watch(personProvider(id).future);
+    for (final c in person?.credits ?? const <TmdbCredit>[]) {
+      final released = c.work.released;
+      if (c.crew &&
+          c.kind == TmdbKind.movie &&
+          released != null &&
+          released.isAfter(today) &&
+          !out.any((w) => w.id == c.work.id)) {
+        out.add(c.work);
+      }
+    }
+  }
+  return out;
 });
 
 /// The genres TMDB knows, for the filter.
@@ -266,6 +297,13 @@ class _ForYouScreenState extends ConsumerState<ForYouScreen> {
                 'faits pour toi apparaîtront ici.',
                 style: TextStyle(color: BtfColors.blush),
               ),
+            ),
+          if (movie)
+            WorkRow(
+              title: 'Prochains films de tes réalisateurs',
+              kind: kind,
+              works: fresh(ref.watch(directorsNextProvider).value ?? const []),
+              onHide: _hide,
             ),
           WorkRow(
             title: 'Tendances de la semaine',
