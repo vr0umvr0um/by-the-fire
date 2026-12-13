@@ -373,6 +373,28 @@ void main() {
     expect(store.playRequest(), isNull);
   });
 
+  test('a series played goes to « Je regarde », unless given up', () {
+    expect(
+      store.followSeries(1396, title: 'Breaking Bad', poster: '/bb.jpg'),
+      isTrue,
+    );
+    final added = store.libraryEntry(TmdbKind.tv, 1396)!;
+    expect(added.status, LibraryStatus.following);
+    expect(added.poster, '/bb.jpg');
+    expect(store.followSeries(1396, title: 'Breaking Bad'), isFalse);
+
+    store.putInLibrary(entry(TmdbKind.tv, 2, status: LibraryStatus.watchlist));
+    expect(store.followSeries(2, title: 'Autre'), isTrue);
+    final moved = store.libraryEntry(TmdbKind.tv, 2)!;
+    expect(moved.status, LibraryStatus.following);
+    expect(moved.title, 'Œuvre 2');
+    expect(moved.addedAt, DateTime(2026, 12, 1));
+
+    store.putInLibrary(entry(TmdbKind.tv, 3, status: LibraryStatus.stopped));
+    expect(store.followSeries(3, title: 'Arrêtée'), isFalse);
+    expect(store.libraryEntry(TmdbKind.tv, 3)!.status, LibraryStatus.stopped);
+  });
+
   test('the library travels with the synchronisation', () {
     final other = CatalogStore.inMemory();
     addTearDown(other.close);

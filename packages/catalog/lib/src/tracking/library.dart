@@ -172,6 +172,33 @@ extension TrackerLibrary on CatalogStore {
     ],
   );
 
+  /// A series started on a device: « Je regarde » in the tracker. One
+  /// already followed or given up stays as it is. True when it changed.
+  bool followSeries(
+    int tmdbId, {
+    required String title,
+    String? originalTitle,
+    int? year,
+    String? poster,
+  }) {
+    final old = libraryEntry(TmdbKind.tv, tmdbId);
+    if (old != null && old.status != LibraryStatus.watchlist) return false;
+    putInLibrary(
+      old?.copyWith(status: LibraryStatus.following) ??
+          LibraryEntry(
+            kind: TmdbKind.tv,
+            tmdbId: tmdbId,
+            status: LibraryStatus.following,
+            title: title,
+            originalTitle: originalTitle,
+            year: year,
+            poster: poster,
+            addedAt: DateTime.now(),
+          ),
+    );
+    return true;
+  }
+
   void removeFromLibrary(TmdbKind kind, int tmdbId) => db.execute(
     'DELETE FROM library WHERE kind = ? AND tmdb_id = ?',
     [kind.name, tmdbId],

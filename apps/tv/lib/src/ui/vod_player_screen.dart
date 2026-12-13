@@ -126,6 +126,9 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
   /// Logged in the journal during this playback of the current entry.
   bool _logged = false;
 
+  /// Its series was put in « Je regarde » of the tracker.
+  bool _followed = false;
+
   /// The journal was busy: not tried again before this time.
   DateTime _logRetry = DateTime.fromMillisecondsSinceEpoch(0);
   late final double _threshold;
@@ -174,6 +177,7 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
       ..add(
         _player.stream.position.listen((p) {
           _position = p;
+          _followIfStarted();
           _logIfWatched();
           final credits =
               !_creditsDismissed &&
@@ -316,6 +320,7 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
       _tracksApplied = false;
       _index = index;
       _logged = false;
+      _followed = false;
       _failed = false;
       _status = 'Chargement…';
       _position = Duration.zero;
@@ -382,6 +387,30 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
         : DateTime.now().subtract(const Duration(seconds: 7));
     // Lists showing the progress refresh after the current frame.
     if (refresh) Future.microtask(_userData.bump);
+  }
+
+  /// An episode played 30 s: its series goes to « Je regarde » in the
+  /// tracker, which the synchronisation takes there.
+  void _followIfStarted() {
+    final target = _entry.watch;
+    if (_followed ||
+        target == null ||
+        !target.isEpisode ||
+        _position < const Duration(seconds: 30)) {
+      return;
+    }
+    _followed = true;
+    final tmdb = _store
+        .itemForTmdb(_entry.sourceId, TmdbKind.tv, target.tmdbId)
+        ?.tmdb;
+    final changed = _store.followSeries(
+      target.tmdbId,
+      title: tmdb?.title ?? _entry.title,
+      originalTitle: tmdb?.originalTitle,
+      year: tmdb?.year,
+      poster: tmdb?.poster,
+    );
+    if (changed) Future.microtask(_userData.bump);
   }
 
   /// Past the threshold, the movie or episode goes to the journal: once per
