@@ -165,6 +165,21 @@ final importControllerProvider =
       ImportController.new,
     );
 
+/// Setting: the hour (0-23) the sources are refreshed each day; unset, they
+/// are when older than [ImportController.maxAge].
+const refreshHourKey = 'tv.refresh.hour';
+
+/// Whether a source read [last] must be read again [now]: past [hour]
+/// today (or yesterday's, before it) when one is set, else after
+/// [ImportController.maxAge].
+bool sourceIsStale(DateTime? last, DateTime now, int? hour) {
+  if (last == null) return true;
+  if (hour == null) return now.difference(last) > ImportController.maxAge;
+  var due = DateTime(now.year, now.month, now.day, hour);
+  if (due.isAfter(now)) due = DateTime(now.year, now.month, now.day - 1, hour);
+  return last.isBefore(due);
+}
+
 class ImportController extends Notifier<Map<int, ImportStatus>> {
   /// A source older than this is refreshed when the app starts.
   static const maxAge = Duration(hours: 12);
@@ -253,11 +268,11 @@ class ImportController extends Notifier<Map<int, ImportStatus>> {
   void refreshStale() {
     final store = ref.read(catalogStoreProvider);
     final now = DateTime.now();
+    final hour = int.tryParse(store.setting(refreshHourKey) ?? '');
     for (final source in ref.read(sourcesProvider)) {
       final last = store.lastRefresh(source.id, ContentKind.live);
       final rules = store.setting(rulesSettingKey(source.id));
-      if (last == null ||
-          now.difference(last) > maxAge ||
+      if (sourceIsStale(last, now, hour) ||
           rules != '${TitleParser.rulesVersion}') {
         refresh(source.id);
       }
