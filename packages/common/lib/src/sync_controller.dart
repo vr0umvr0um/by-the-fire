@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:btf_catalog/btf_catalog.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app_providers.dart';
@@ -59,8 +60,9 @@ final syncControllerProvider = NotifierProvider<SyncController, SyncStatus>(
 );
 
 /// Synchronisation with the other devices through the hidden folder of
-/// the user's Google Drive: at start, a little after each change, and
-/// every ten minutes.
+/// the user's Google Drive: at start, a little after each change (at once
+/// when the app goes to the background), back in the app, and every ten
+/// minutes.
 class SyncController extends Notifier<SyncStatus> {
   /// How long to wait after a change: a series of edits travels at once.
   static const settle = Duration(seconds: 15);
@@ -84,6 +86,21 @@ class SyncController extends Notifier<SyncStatus> {
     if (!googleClient.isConfigured) return const SyncStatus();
     ref.listen(userDataRevisionProvider, (_, _) => _schedule());
     ref.listen(catalogRevisionProvider, (_, _) => _schedule());
+    // Leaving the app sends what waits; coming back reads what the other
+    // devices did meanwhile.
+    final lifecycle = AppLifecycleListener(
+      onHide: () {
+        if (_soon?.isActive ?? false) unawaited(sync());
+      },
+      onResume: () {
+        final last = state.last;
+        if (last == null ||
+            DateTime.now().difference(last) > const Duration(minutes: 1)) {
+          unawaited(sync());
+        }
+      },
+    );
+    ref.onDispose(lifecycle.dispose);
     unawaited(_restore());
     return SyncStatus(
       available: true,
