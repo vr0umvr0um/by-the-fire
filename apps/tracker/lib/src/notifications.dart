@@ -180,6 +180,27 @@ const seasonsSetting = 'tracker.seasons';
   return (fresh, counts);
 }
 
+/// Local setting: the series followed known ended (`1396:1,1399:0`), to
+/// tell when one is cancelled or ends.
+const endedSetting = 'tracker.ended';
+
+/// The series of [shows] ended or cancelled since [known] (true when
+/// cancelled); and what to keep. A series never seen is only kept.
+(List<(LibraryEntry, bool)>, Map<int, bool>) endedSeries(
+  Map<int, bool> known,
+  Iterable<(LibraryEntry, TmdbShow)> shows,
+) {
+  final fresh = <(LibraryEntry, bool)>[];
+  final now = <int, bool>{};
+  for (final (entry, show) in shows) {
+    now[show.id] = show.ended;
+    if (show.ended && known[show.id] == false) {
+      fresh.add((entry, show.status == 'Canceled'));
+    }
+  }
+  return (fresh, now);
+}
+
 /// Plans the notifications again when the series followed, what was
 /// watched or the setting change. Android only: nothing elsewhere, nor in
 /// the tests.
@@ -285,20 +306,30 @@ class _Scheduler {
       ...plannedReleases(people, now),
       ...plannedFilms(films, now),
     ];
-    final (seasons, counts) = newSeasons(
-      {
-        for (final pair in (store.setting(seasonsSetting) ?? '').split(','))
-          if (pair.split(':') case [final id, final n])
-            if ((int.tryParse(id), int.tryParse(n)) case (final i?, final c?))
-              i: c,
-      },
-      [
-        for (final e in store.library(
-          kind: TmdbKind.tv,
-          status: LibraryStatus.following,
-        ))
-          if (store.cachedShow(e.tmdbId)?.show case final show?) (e, show),
-      ],
+    final followed = [
+      for (final e in store.library(
+        kind: TmdbKind.tv,
+        status: LibraryStatus.following,
+      ))
+        if (store.cachedShow(e.tmdbId)?.show case final show?) (e, show),
+    ];
+    final (seasons, counts) = newSeasons({
+      for (final pair in (store.setting(seasonsSetting) ?? '').split(','))
+        if (pair.split(':') case [final id, final n])
+          if ((int.tryParse(id), int.tryParse(n)) case (final i?, final c?))
+            i: c,
+    }, followed);
+    final (endings, ended) = endedSeries({
+      for (final pair in (store.setting(endedSetting) ?? '').split(','))
+        if (pair.split(':') case [final id, final e])
+          ?int.tryParse(id): e == '1',
+    }, followed);
+    store.setSetting(
+      endedSetting,
+      ended.isEmpty
+          ? null
+          : [for (final e in ended.entries) '${e.key}:${e.value ? 1 : 0}']
+                .join(','),
     );
     store.setSetting(
       seasonsSetting,
@@ -306,8 +337,28 @@ class _Scheduler {
           ? null
           : [for (final c in counts.entries) '${c.key}:${c.value}'].join(','),
     );
-    if (planned.isEmpty && releases.isEmpty && seasons.isEmpty) return;
+    if (planned.isEmpty &&
+        releases.isEmpty &&
+        seasons.isEmpty &&
+        endings.isEmpty) {
+      return;
+    }
     if (await android?.requestNotificationsPermission() == false) return;
+    for (final (entry, cancelled) in endings) {
+      await _plugin.show(
+        id: (0x10000000 | entry.tmdbId) & 0x3fffffff,
+        title: entry.title,
+        body: cancelled ? 'La série est annulée' : 'La série est terminée',
+        notificationDetails: const NotificationDetails(
+          android: AndroidNotificationDetails(
+            'endings',
+            'Fins de séries',
+            channelDescription:
+                'Quand une série que tu regardes est annulée ou se termine.',
+          ),
+        ),
+      );
+    }
     for (final (entry, n) in seasons) {
       await _plugin.show(
         id: (0x20000000 | entry.tmdbId) & 0x3fffffff,
