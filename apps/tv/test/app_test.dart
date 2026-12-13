@@ -573,6 +573,8 @@ void main() {
     await tester.pump();
     await _openLive(tester);
     expect(find.textContaining('Le journal'), findsOneWidget);
+    expect(find.textContaining('Ensuite'), findsOneWidget);
+    expect(find.textContaining('Le film'), findsOneWidget);
 
     await tester.tap(find.text('Guide'));
     await tester.pump();
