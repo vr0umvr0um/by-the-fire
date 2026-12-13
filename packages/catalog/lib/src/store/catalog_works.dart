@@ -1,5 +1,6 @@
 import '../model.dart';
 import '../parsing/language_table.dart';
+import '../parsing/normalize.dart';
 import 'catalog_browse.dart';
 import 'catalog_store.dart';
 
@@ -54,7 +55,8 @@ enum WorkSort {
   menu('Ordre du fournisseur'),
   added('Ajout récent'),
   rating('Note TMDB'),
-  year('Année');
+  year('Année'),
+  title('A-Z');
 
   const WorkSort(this.label);
   final String label;
@@ -73,8 +75,8 @@ extension CatalogWorks on CatalogStore {
     String? categoryId,
     WorkSort sort = WorkSort.menu,
     double? minRating,
-  }) => [
-    for (final r in db.select(
+  }) {
+    final rows = db.select(
       // Titles TMDB recognised as the same work (e.g. "Le Parrain" and
       // "The Godfather") make one tile.
       // Across categories, the works follow the menu's order of categories.
@@ -82,6 +84,7 @@ extension CatalogWorks on CatalogStore {
       // MIN() alone picks the row of i.id (SQLite's bare column): the
       // sort keys are averages over the versions.
       'i.position) AS p, AVG(i.added_at) AS a, '
+      '${sort == WorkSort.title ? '$_shownTitle AS t, ' : ''}'
       'AVG(COALESCE(m.rating, i.rating)) AS r, '
       'AVG(COALESCE(m.year, i.year)) AS y FROM items i '
       'LEFT JOIN tmdb_matches m ON m.group_key = i.group_key $editJoins'
@@ -100,11 +103,25 @@ extension CatalogWorks on CatalogStore {
         WorkSort.added => 'a IS NULL, a DESC, p',
         WorkSort.rating => 'r IS NULL, r DESC, p',
         WorkSort.year => 'y IS NULL, y DESC, p',
+        WorkSort.title => 'p',
       }}',
       [sourceId, kind.name, ?categoryId, ?minRating],
-    ))
-      r['id'] as int,
-  ];
+    );
+    if (sort != WorkSort.title) return [for (final r in rows) r['id'] as int];
+    // Sorted here: SQLite puts « Été » after « Z ».
+    final keyed = [
+      for (final (i, r) in rows.indexed)
+        (foldDiacritics(r['t'] as String? ?? ''), i, r['id'] as int),
+    ]..sort((a, b) => a.$1 != b.$1 ? a.$1.compareTo(b.$1) : a.$2 - b.$2);
+    return [for (final k in keyed) k.$3];
+  }
+
+  /// The title under a work's poster (see `CatalogItem.originalTitle`).
+  static const _shownTitle =
+      "COALESCE(ie.name, CASE WHEN m.tmdb_id IS NULL THEN NULL "
+      "WHEN m.original_language NOT IN ('fr', 'en') "
+      "AND COALESCE(m.english_title, '') <> '' THEN m.english_title "
+      'ELSE m.original_title END, i.title)';
 
   /// Works the provider added last (« Nouveautés »), newest first; one id
   /// per work, like [workIds]. Empty when the provider gives no dates.
