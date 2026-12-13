@@ -15,7 +15,7 @@ import 'settings_screen.dart';
 import 'stats_screen.dart';
 import 'up_next_screen.dart';
 
-/// The keys of the computer: Échap goes back, Ctrl+1 to 4 open a place,
+/// The keys of the computer: Échap goes back, Ctrl+1 to 5 open a place,
 /// Ctrl+F the search, F1 lists them. Above every screen of [navigator].
 class TrackerShortcuts extends ConsumerWidget {
   const TrackerShortcuts({
@@ -29,7 +29,10 @@ class TrackerShortcuts extends ConsumerWidget {
 
   static const _keys = [
     ('Échap', 'Revenir en arrière'),
-    ('Ctrl+1 à Ctrl+4', 'À suivre, Bibliothèque, Pour toi, Rechercher'),
+    (
+      'Ctrl+1 à Ctrl+5',
+      'Accueil, À suivre, Bibliothèque, Pour toi, Rechercher',
+    ),
     ('Ctrl+F', 'Rechercher'),
     ('Clic droit, touche Menu, Maj+F10', 'Actions d’une affiche'),
     ('F1', 'Cette aide'),
@@ -92,6 +95,7 @@ class TrackerShortcuts extends ConsumerWidget {
           LogicalKeyboardKey.digit2,
           LogicalKeyboardKey.digit3,
           LogicalKeyboardKey.digit4,
+          LogicalKeyboardKey.digit5,
         ].indexed)
           SingleActivator(key, control: true): () => open(i),
       },
@@ -100,7 +104,7 @@ class TrackerShortcuts extends ConsumerWidget {
   }
 }
 
-/// The four places of the tracker, at the bottom of the screen; the
+/// The five places of the tracker, at the bottom of the screen; the
 /// settings behind the gear above.
 class TrackerHome extends ConsumerStatefulWidget {
   const TrackerHome({super.key});
@@ -131,7 +135,13 @@ class _TrackerHomeState extends ConsumerState<TrackerHome> {
 
   @override
   Widget build(BuildContext context) {
-    const titles = ['À suivre', 'Bibliothèque', 'Pour toi', 'Rechercher'];
+    const titles = [
+      'Accueil',
+      'À suivre',
+      'Bibliothèque',
+      'Pour toi',
+      'Rechercher',
+    ];
     return Scaffold(
       appBar: AppBar(
         title: Row(
@@ -174,6 +184,7 @@ class _TrackerHomeState extends ConsumerState<TrackerHome> {
       body: IndexedStack(
         index: _tab,
         children: const [
+          TrackerAccueil(),
           UpNextScreen(),
           LibraryScreen(),
           ForYouScreen(),
@@ -184,6 +195,11 @@ class _TrackerHomeState extends ConsumerState<TrackerHome> {
         selectedIndex: _tab,
         onDestinationSelected: ref.read(trackerTabProvider.notifier).show,
         destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home),
+            label: 'Accueil',
+          ),
           NavigationDestination(
             icon: Icon(Icons.play_circle_outline),
             selectedIcon: Icon(Icons.play_circle),

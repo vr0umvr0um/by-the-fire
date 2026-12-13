@@ -786,22 +786,6 @@ class _UpNextScreenState extends ConsumerState<UpNextScreen> {
                   _FilmTile(f, compact: view == UpNextView.compact),
               ];
         final upToDate = s.waiting.length + s.finished.length;
-        final monday = DateTime(
-          now.year,
-          now.month,
-          now.day,
-        ).subtract(Duration(days: now.weekday - 1));
-        final week = _store.trackerStats(now: now, since: monday);
-        final advice = ref.watch(forYouProvider(TmdbKind.tv)).value;
-        final (adviceTitle, adviceWorks) = switch (advice) {
-          ForYou(because: [(final liked, final works), ...]) => (
-            'Parce que tu as aimé $liked',
-            works,
-          ),
-          ForYou(:final trending) => ('Tendances de la semaine', trending),
-          null => ('', const <TmdbCandidate>[]),
-        };
-        final suggestions = freshWorks(_store, TmdbKind.tv, adviceWorks);
         Widget fold(String label, bool open, VoidCallback toggle) => ListTile(
           title: Text(
             label,
@@ -841,7 +825,6 @@ class _UpNextScreenState extends ConsumerState<UpNextScreen> {
                   onChanged: (q) => setState(() => _query = q),
                 ),
               ),
-            if (week.episodes + week.movies > 0) _WeekLine(week),
             if (s.resume case final r? when view != UpNextView.compact)
               _Swipe(
                 r,
@@ -875,12 +858,6 @@ class _UpNextScreenState extends ConsumerState<UpNextScreen> {
                 ...series(group),
               ],
             ],
-            if (_query.isEmpty && suggestions.isNotEmpty)
-              WorkRow(
-                title: adviceTitle,
-                kind: TmdbKind.tv,
-                works: suggestions,
-              ),
             if (out.isNotEmpty || soon.isNotEmpty) ...[
               const _Header('Films à voir'),
               if (out.isNotEmpty) ...[
@@ -1186,10 +1163,10 @@ void _openFilm(BuildContext context, LibraryEntry e) =>
 
 /// The series watched last, in large: one tap to go on.
 class _ResumeCard extends ConsumerWidget {
-  const _ResumeCard(this.item, {required this.onLongPress});
+  const _ResumeCard(this.item, {this.onLongPress});
 
   final UpNext item;
-  final VoidCallback onLongPress;
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1372,6 +1349,97 @@ Future<void> markNextWatched(
         ),
       ),
     );
+}
+
+/// « Accueil »: the week, the series to go on with, what comes soon, what
+/// to start. The whole list is in « À suivre ».
+class TrackerAccueil extends ConsumerWidget {
+  const TrackerAccueil({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final store = ref.watch(catalogStoreProvider);
+    final all = ref.watch(upNextProvider).value ?? const <UpNext>[];
+    final films = ref.watch(watchlistFilmsProvider).value ?? const [];
+    final now = DateTime.now();
+    final s = arrangeUpNext(
+      all,
+      now: now,
+      sort: UpNextSort.recent,
+      pinned: const {},
+      paused: readIds(store.setting(upNextPausedKey)),
+      postponed: readPostponed(store.setting(upNextPostponedKey)),
+    );
+    final (out, _) = arrangeFilms(films, now: now);
+    final monday = DateTime(
+      now.year,
+      now.month,
+      now.day,
+    ).subtract(Duration(days: now.weekday - 1));
+    final week = store.trackerStats(now: now, since: monday);
+    final advice = ref.watch(forYouProvider(TmdbKind.tv)).value;
+    final (adviceTitle, adviceWorks) = switch (advice) {
+      ForYou(because: [(final liked, final works), ...]) => (
+        'Parce que tu as aimé $liked',
+        works,
+      ),
+      ForYou(:final trending) => ('Tendances de la semaine', trending),
+      null => ('', const <TmdbCandidate>[]),
+    };
+    final suggestions = freshWorks(store, TmdbKind.tv, adviceWorks);
+    final soon = [for (final (_, group) in s.coming) ...group].take(6).toList();
+    if (s.resume == null &&
+        soon.isEmpty &&
+        out.isEmpty &&
+        suggestions.isEmpty) {
+      return EmptyState(
+        icon: Icons.live_tv,
+        title: 'Rien à suivre pour l’instant.',
+        text: 'Cherche une série ou un film pour commencer.',
+        action: (
+          'Rechercher',
+          () => ref.read(trackerTabProvider.notifier).show(TrackerTab.search),
+        ),
+      );
+    }
+    return RefreshIndicator(
+      onRefresh: ref.read(trackerProvider).refresh,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.only(bottom: 24),
+        children: [
+          if (week.episodes + week.movies > 0) _WeekLine(week),
+          if (s.resume case final r?) _ResumeCard(r),
+          if (soon.isNotEmpty) ...[
+            const _Header('Bientôt'),
+            _Gallery([
+              for (final i in soon)
+                _GalleryCard(
+                  poster: i.entry.poster,
+                  title: i.entry.title,
+                  line: i.progress?.next?.code ?? '',
+                  onTap: () => _openWork(context, i),
+                ),
+            ]),
+          ],
+          if (out.isNotEmpty) ...[
+            const _Header('Films à voir'),
+            _Gallery([
+              for (final f in out.take(6))
+                _GalleryCard(
+                  poster: f.entry.poster,
+                  title: f.entry.title,
+                  line: filmLine(f, now),
+                  onTap: () => _openFilm(context, f.entry),
+                ),
+            ]),
+          ],
+          if (suggestions.isNotEmpty)
+            WorkRow(title: adviceTitle, kind: TmdbKind.tv, works: suggestions),
+        ],
+      ),
+    );
+  }
 }
 
 class _Header extends StatelessWidget {
