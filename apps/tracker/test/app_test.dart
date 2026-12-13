@@ -464,6 +464,46 @@ void main() {
     expect(find.textContaining('16+'), findsOneWidget);
   });
 
+  testWidgets('a saga says how many of its films are seen', (tester) async {
+    store.putInLibrary(
+      LibraryEntry(
+        kind: TmdbKind.movie,
+        tmdbId: 603,
+        status: LibraryStatus.watchlist,
+        title: 'Matrix',
+        year: 1999,
+        addedAt: DateTime(2026, 12, 2),
+      ),
+    );
+    store.logWatch(const WatchTarget.movie(604), device: 'TV');
+    TmdbCandidate film(int id, String title) =>
+        TmdbCandidate(id: id, title: title, originalTitle: title);
+    await start(
+      tester,
+      overrides: [
+        sheetProvider((TmdbKind.movie, 603)).overrideWith(
+          (ref) async =>
+              const TmdbSheet(collection: (id: 2344, name: 'Matrix - Saga')),
+        ),
+        collectionProvider(2344).overrideWith(
+          (ref) async => [
+            film(603, 'Matrix'),
+            film(604, 'Matrix Reloaded'),
+            film(605, 'Matrix Revolutions'),
+          ],
+        ),
+      ],
+    );
+    await tester.tap(find.text('Matrix'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.textContaining('Matrix - Saga'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Matrix - Saga · 1 sur 3 vus'), findsOneWidget);
+  });
+
   testWidgets('the series screen marks a season and « tout jusqu’ici »', (
     tester,
   ) async {

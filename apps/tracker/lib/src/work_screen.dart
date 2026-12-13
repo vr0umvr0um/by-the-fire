@@ -1182,8 +1182,12 @@ class _Saga extends ConsumerWidget {
         ?.collection;
     if (saga == null) return const SizedBox.shrink();
     final parts = ref.watch(collectionProvider(saga.id)).value ?? const [];
+    final seen = {for (final m in ref.watch(seenMoviesProvider)) m.tmdbId};
+    final count = parts.where((p) => seen.contains(p.id)).length;
     return WorkRow(
-      title: saga.name,
+      title: parts.isEmpty
+          ? saga.name
+          : '${saga.name} · $count sur ${parts.length} vus',
       kind: TmdbKind.movie,
       works: [
         for (final p in parts)
