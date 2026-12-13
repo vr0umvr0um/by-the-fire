@@ -194,6 +194,20 @@ void main() {
       expect(channel('Arte').logo, 'http://logos/arte.png');
     });
 
+    test('the guide keeps the days chosen in the settings', () async {
+      await writeGuide([
+        programme('TF1.fr', 0, 1, 'Ce soir'),
+        programme('TF1.fr', 30, 31, 'Après-demain'),
+      ]);
+      expect(store.guideDays, 3);
+      expect(await import(), 2);
+      store.setSetting(guideDaysKey, '1');
+      expect(store.guideDays, 1);
+      expect(await import(), 1);
+      store.setSetting(guideDaysKey, '4');
+      expect(store.guideDays, 3);
+    });
+
     test('a new guide replaces the previous one', () async {
       await writeGuide([programme('TF1.fr', -1, 1, 'Journal')]);
       await import();

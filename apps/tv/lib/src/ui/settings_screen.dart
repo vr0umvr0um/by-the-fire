@@ -223,6 +223,24 @@ class _PlaybackSettings extends ConsumerWidget {
             },
           ),
         ),
+        ListTile(
+          title: const Text('Jours de guide gardés'),
+          subtitle: const Text(
+            'Au prochain chargement du guide. Moins de jours : moins de '
+            'place et un chargement plus court.',
+          ),
+          trailing: DropdownButton<int>(
+            value: store.guideDays,
+            items: [
+              for (final d in guideDayChoices)
+                DropdownMenuItem(value: d, child: Text('$d j')),
+            ],
+            onChanged: (v) {
+              store.setSetting(guideDaysKey, v == 3 ? null : '$v');
+              ref.read(userDataRevisionProvider.notifier).bump();
+            },
+          ),
+        ),
         if (formFactor == FormFactor.desktop)
           FutureBuilder<int>(
             future: screenCount(),
