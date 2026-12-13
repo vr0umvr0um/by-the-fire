@@ -317,6 +317,14 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                   const SizedBox(height: 12),
                   _GenreBars(s.genres.take(8).toList()),
                 ],
+                if (s.filmsByDecade.length > 1) ...[
+                  const SizedBox(height: 28),
+                  Text('Films par décennie', style: text.titleMedium),
+                  const SizedBox(height: 12),
+                  _GenreBars([
+                    for (final (d, n) in s.filmsByDecade) ('Années $d', n),
+                  ], value: (n) => '$n film${n > 1 ? 's' : ''}'),
+                ],
                 if (s.minutes > 0) ..._rhythm(s, text),
                 ..._tops(context, s, text),
                 const SizedBox(height: 16),
@@ -433,9 +441,12 @@ class _MonthChart extends StatelessWidget {
 
 /// Magnitude by genre: horizontal bars, the value written beside.
 class _GenreBars extends StatelessWidget {
-  const _GenreBars(this.genres);
+  const _GenreBars(this.genres, {this.value = formatDuration});
 
   final List<(String, int)> genres;
+
+  /// The number written beside a bar.
+  final String Function(int) value;
 
   @override
   Widget build(BuildContext context) {
@@ -472,10 +483,7 @@ class _GenreBars extends StatelessWidget {
                 ),
                 SizedBox(
                   width: 64,
-                  child: Text(
-                    formatDuration(minutes),
-                    textAlign: TextAlign.right,
-                  ),
+                  child: Text(value(minutes), textAlign: TextAlign.right),
                 ),
               ],
             ),
