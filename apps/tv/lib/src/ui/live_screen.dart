@@ -260,7 +260,8 @@ class ChannelRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final now = watchGuideTime(ref, context);
-    final current = ref.read(epgServiceProvider).nowNext(item, now).current;
+    final (:current, :next) = ref.read(epgServiceProvider).nowNext(item, now);
+    const small = TextStyle(color: BtfColors.blush, fontSize: 12);
     return Row(
       children: [
         SizedBox(
@@ -296,16 +297,31 @@ class ChannelRow extends ConsumerWidget {
                   '${formatClock(current.start)} · ${current.title}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: BtfColors.blush, fontSize: 12),
+                  style: small,
                 ),
                 const SizedBox(height: 3),
-                SizedBox(
-                  width: 160,
-                  child: LinearProgressIndicator(
-                    value: current.progress(now),
-                    minHeight: 2,
-                    backgroundColor: BtfColors.dusk,
-                  ),
+                Row(
+                  children: [
+                    SizedBox(
+                      width: 160,
+                      child: LinearProgressIndicator(
+                        value: current.progress(now),
+                        minHeight: 2,
+                        backgroundColor: BtfColors.dusk,
+                      ),
+                    ),
+                    if (next != null) ...[
+                      const SizedBox(width: 12),
+                      Flexible(
+                        child: Text(
+                          'Ensuite ${formatClock(next.start)} · ${next.title}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: small.copyWith(fontSize: 11),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ],
             ],
