@@ -833,7 +833,8 @@ class _VodOverlay extends StatelessWidget {
                 Text(
                   duration == Duration.zero
                       ? ''
-                      : '-${formatPlayTime(duration - position)}',
+                      : '-${formatPlayTime(duration - position)} · fin à '
+                            '${formatClock(DateTime.now().add(duration - position))}',
                   style: const TextStyle(color: BtfColors.blush),
                 ),
               ],
