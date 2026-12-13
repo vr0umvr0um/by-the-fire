@@ -1066,6 +1066,32 @@ void main() {
       expect(find.text('Dicter'), findsNothing);
     });
 
+    testWidgets('the words of a result opened come back as a recent search', (
+      tester,
+    ) async {
+      final store = (await tester.runAsync(
+        () => _storeWithChannels(3, extra: movies),
+      ))!;
+      addTearDown(store.close);
+      await tester.pumpWidget(_app(store, FormFactor.desktop));
+      await tester.pump();
+      await tester.tap(find.text('Recherche'));
+      await tester.pumpAndSettle();
+      expect(find.text('Dernières recherches'), findsNothing);
+      await tester.enterText(find.byType(TextField), 'incep');
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text('Inception (2010)'));
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '');
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Dernières recherches'), findsOneWidget);
+      await tester.tap(find.text('incep'));
+      await tester.pump();
+      expect(find.text('Inception (2010)'), findsOneWidget);
+    });
+
     testWidgets('on the TV, a title can be dictated', (tester) async {
       final store = (await tester.runAsync(
         () => _storeWithChannels(3, extra: movies),

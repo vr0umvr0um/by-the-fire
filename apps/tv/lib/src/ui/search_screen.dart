@@ -142,8 +142,36 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     if (chosen != null) _open(r, copy: chosen);
   }
 
+  static const _recentKey = 'tv.search.recent';
+
+  /// The last words that led to a result opened, the latest first.
+  List<String> _recent() => [
+    for (final w
+        in (ref.read(catalogStoreProvider).setting(_recentKey) ?? '').split(
+          '\n',
+        ))
+      if (w.isNotEmpty) w,
+  ];
+
+  void _remember(String words) {
+    final key = foldDiacritics(words.toLowerCase());
+    ref
+        .read(catalogStoreProvider)
+        .setSetting(
+          _recentKey,
+          [
+            words,
+            for (final w in _recent())
+              if (foldDiacritics(w.toLowerCase()) != key) w,
+          ].take(8).join('\n'),
+        );
+  }
+
   void _open(SearchResult r, {CatalogItem? copy}) {
     final store = ref.read(catalogStoreProvider);
+    if (_query.text.trim() case final words when words.isNotEmpty) {
+      _remember(words);
+    }
     if (r.kind == ContentKind.live) {
       // Of the copies of a channel, the first one with a guide.
       CatalogItem? pick(SearchResult c) {
@@ -262,7 +290,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           ),
         ),
         Expanded(
-          child: _results.isEmpty
+          child: _results.isEmpty && _query.text.trim().isEmpty
+              ? _recentSearches()
+              : _results.isEmpty
               ? Center(
                   child: Text(
                     _query.text.trim().isEmpty
@@ -290,6 +320,53 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                         : null,
                   ),
                 ),
+        ),
+      ],
+    );
+  }
+
+  Widget _recentSearches() {
+    final recent = _recent();
+    if (recent.isEmpty) {
+      return const Center(
+        child: Text(
+          'Cherche dans toutes les catégories et toutes les langues.',
+          style: TextStyle(color: BtfColors.blush),
+        ),
+      );
+    }
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        const Text(
+          'Dernières recherches',
+          style: TextStyle(color: BtfColors.blush),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final w in recent)
+              FocusTile(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 6,
+                ),
+                onTap: () {
+                  _query.text = w;
+                  _search();
+                },
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.history, size: 18),
+                    const SizedBox(width: 6),
+                    Text(w),
+                  ],
+                ),
+              ),
+          ],
         ),
       ],
     );
