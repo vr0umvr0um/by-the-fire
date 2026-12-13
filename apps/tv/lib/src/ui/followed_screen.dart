@@ -11,7 +11,7 @@ import '../data/providers.dart';
 import 'edit_actions.dart';
 import 'focus_tile.dart';
 import 'work_screen.dart';
-import 'works_screen.dart' show Poster;
+import 'works_screen.dart' show Poster, PosterGrid;
 
 /// The works of the list for the source shown.
 final followedProvider = Provider<List<FollowedWork>>((ref) {
@@ -329,7 +329,7 @@ class _FollowedScreenState extends ConsumerState<FollowedScreen> {
   @override
   Widget build(BuildContext context) {
     final all = ref.watch(followedProvider);
-    final mobile = ref.watch(formFactorProvider).isMobile;
+    ref.watch(userDataRevisionProvider);
     final store = ref.watch(catalogStoreProvider);
     final watched = <int, int>{
       for (final w in all)
@@ -339,7 +339,7 @@ class _FollowedScreenState extends ConsumerState<FollowedScreen> {
     };
     final f = _filter;
     final works = filterFollowed(all, f, watched: watched);
-    final width = mobile ? 120.0 : 170.0;
+    final width = PosterGrid.tileWidth(context);
     return CustomScrollView(
       slivers: [
         SliverToBoxAdapter(

@@ -29,6 +29,7 @@ import 'player_extras.dart'
         seekStepOf,
         seekSteps;
 import 'player_screen.dart' show invertZapKey, resumeChannelKey;
+import 'works_screen.dart' show posterSizeKey;
 import 'playlist_editor_screen.dart';
 import 'source_transfer_screens.dart';
 import 'tmdb_settings.dart';
@@ -211,6 +212,32 @@ class _PlaybackSettings extends ConsumerWidget {
             store.setSetting(invertZapKey, on ? 'true' : null);
             ref.read(userDataRevisionProvider.notifier).bump();
           },
+        ),
+        ListTile(
+          title: const Text('Taille des affiches'),
+          subtitle: Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Wrap(
+              children: [
+                SegmentedButton<String>(
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(value: 'small', label: Text('Petites')),
+                    ButtonSegment(value: '', label: Text('Normales')),
+                    ButtonSegment(value: 'large', label: Text('Grandes')),
+                  ],
+                  selected: {store.setting(posterSizeKey) ?? ''},
+                  onSelectionChanged: (v) {
+                    store.setSetting(
+                      posterSizeKey,
+                      v.first.isEmpty ? null : v.first,
+                    );
+                    ref.read(userDataRevisionProvider.notifier).bump();
+                  },
+                ),
+              ],
+            ),
+          ),
         ),
         SwitchListTile(
           title: const Text('Réduire les animations'),

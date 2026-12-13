@@ -10,6 +10,7 @@ import 'package:btf_tv/src/data/source_transfer.dart';
 import 'package:btf_tv/src/ui/focus_tile.dart';
 import 'package:btf_tv/src/ui/player_screen.dart';
 import 'package:btf_tv/src/ui/settings_screen.dart' show reduceMotionKey;
+import 'package:btf_tv/src/ui/works_screen.dart' show posterSizeKey;
 import 'package:btf_tv/src/ui/source_transfer_screens.dart';
 import 'package:btf_tv/src/ui/watch_link.dart';
 import 'package:flutter/services.dart';
@@ -764,6 +765,22 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('M titre deux'), findsWidgets);
       expect(find.text('A titre deux'), findsNothing);
+    });
+
+    testWidgets('large posters when chosen in the settings', (tester) async {
+      final store = (await tester.runAsync(
+        () => _storeWithChannels(1, extra: movies),
+      ))!;
+      addTearDown(store.close);
+      store.setSetting(posterSizeKey, 'large');
+      await tester.pumpWidget(_app(store, FormFactor.desktop));
+      await tester.pump();
+      await tester.tap(find.text('Films'));
+      await tester.pumpAndSettle();
+      final grid = tester.widget<GridView>(find.byType(GridView).first);
+      final delegate =
+          grid.gridDelegate as SliverGridDelegateWithMaxCrossAxisExtent;
+      expect(delegate.maxCrossAxisExtent, 170 * 1.25);
     });
 
     testWidgets('one poster per work, versions on the detail page', (
