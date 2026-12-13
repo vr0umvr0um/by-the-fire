@@ -179,6 +179,21 @@ void main() {
       expect(store.epgRefresh(sourceId)!.channelCount, 3);
     });
 
+    test('a channel without logo takes the guide\'s icon', () async {
+      await guide.writeAsString(
+        '<tv><channel id="TF1.fr"><display-name>TF1</display-name>'
+        '<icon src="http://logos/tf1.png"/></channel>'
+        '<channel id="arte.fr"><display-name>Arte</display-name>'
+        '<icon src="http://logos/arte.png"/></channel></tv>',
+      );
+      await import();
+      expect(channel('TF1').logo, 'http://logos/tf1.png');
+      expect(channel('Arte').logo, isNull);
+      store.setEpgId(channel('Arte'), 'arte.fr');
+      await import();
+      expect(channel('Arte').logo, 'http://logos/arte.png');
+    });
+
     test('a new guide replaces the previous one', () async {
       await writeGuide([programme('TF1.fr', -1, 1, 'Journal')]);
       await import();

@@ -220,7 +220,12 @@ extension CatalogEpg on CatalogStore {
 
   /// Forgets the full guide of a source (when it no longer has one).
   void clearGuide(int sourceId) {
-    for (final table in ['epg_programmes', 'epg_channels', 'epg_refreshes']) {
+    for (final table in [
+      'epg_programmes',
+      'epg_channels',
+      'epg_icons',
+      'epg_refreshes',
+    ]) {
       db.execute('DELETE FROM $table WHERE source_id = ?', [sourceId]);
     }
   }
