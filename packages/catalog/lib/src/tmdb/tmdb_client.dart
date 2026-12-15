@@ -241,7 +241,7 @@ class TmdbSheet {
       backdrop: asString(j['backdrop_path']),
       genres: [
         for (final g in (j['genres'] as List? ?? const []))
-          if (g is Map) ?asString(g['name']),
+          if (g case {'name': final String name}) frenchGenre(name),
       ],
       runtime: runtime == null || runtime <= 0 ? null : runtime,
       cast: [
@@ -295,6 +295,18 @@ class TmdbSheet {
       ? null
       : Uri.https('www.youtube.com', '/watch', {'v': trailer});
 }
+
+/// [name] in French: TMDB leaves some series genres in English.
+String frenchGenre(String name) => switch (name) {
+  'Kids' => 'Enfants',
+  'Reality' => 'Téléréalité',
+  'Soap' => 'Feuilleton',
+  'War & Politics' => 'Guerre & Politique',
+  'Action & Adventure' => 'Action & Aventure',
+  'News' => 'Actualités',
+  'Talk' => 'Talk-show',
+  _ => name,
+};
 
 /// TMDB genres as kept in the catalog, `,28,12,`: each id between commas,
 /// for `instr()`.
@@ -450,7 +462,7 @@ class TmdbClient {
         runtime: runtime == null || runtime <= 0 ? null : runtime,
         genres: [
           for (final g in (j['genres'] as List? ?? const []))
-            if (g is Map) ?asString(g['name']),
+            if (g case {'name': final String name}) frenchGenre(name),
         ],
         poster: asString(j['poster_path']),
         cast: [
@@ -759,7 +771,10 @@ class TmdbClient {
     return [
       for (final g in (json['genres'] as List? ?? const []))
         if (g is Map && asInt(g['id']) != null && asString(g['name']) != null)
-          TmdbGenre(id: asInt(g['id'])!, name: asString(g['name'])!),
+          TmdbGenre(
+            id: asInt(g['id'])!,
+            name: frenchGenre(asString(g['name'])!),
+          ),
     ];
   }
 

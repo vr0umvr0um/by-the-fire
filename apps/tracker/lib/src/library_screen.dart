@@ -40,7 +40,7 @@ class LibraryFilter {
     required int? rating,
     required List<String>? genres,
   }) =>
-      (genre == null || (genres?.contains(genre) ?? false)) &&
+      (genre == null || (genres?.map(frenchGenre).contains(genre) ?? false)) &&
       (decade == null || (year != null && year ~/ 10 * 10 == decade)) &&
       (minRating == null || (rating != null && rating >= minRating!));
 }
@@ -496,15 +496,20 @@ Future<void> _chooseFilter(
       ),
   ];
   final genres = {
-    for (final (kind, id, _) in works) ...?store.cachedFacts(kind, id)?.genres,
+    for (final (kind, id, _) in works)
+      for (final g in store.cachedFacts(kind, id)?.genres ?? const <String>[])
+        frenchGenre(g),
   }.toList()..sort();
   final decades = {
     for (final (_, _, year) in works)
       if (year != null) year ~/ 10 * 10,
   }.toList()..sort((a, b) => b.compareTo(a));
+  // Else the search field takes the focus back, and the keyboard with it.
+  FocusManager.instance.primaryFocus?.unfocus();
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     builder: (sheet) => StatefulBuilder(
       builder: (sheet, refresh) {
         void set(LibraryFilter f) {

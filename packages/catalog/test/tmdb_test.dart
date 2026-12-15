@@ -147,6 +147,31 @@ class FakeTmdb {
 }
 
 void main() {
+  test('the series genres TMDB leaves in English are said in French', () {
+    expect(
+      [
+        'Kids',
+        'Reality',
+        'Soap',
+        'War & Politics',
+        'Action & Adventure',
+        'News',
+        'Talk',
+        'Drame',
+      ].map(frenchGenre),
+      [
+        'Enfants',
+        'Téléréalité',
+        'Feuilleton',
+        'Guerre & Politique',
+        'Action & Aventure',
+        'Actualités',
+        'Talk-show',
+        'Drame',
+      ],
+    );
+  });
+
   test('a search result keeps its genres', () {
     final work = TmdbCandidate.fromJson(TmdbKind.movie, {
       'id': 603,
