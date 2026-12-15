@@ -33,13 +33,18 @@ class FlutterWindow : public Win32Window {
   // The screens, in Windows' order.
   static std::vector<HMONITOR> Monitors();
 
-  // A small window without borders over the others, at |at| when that is
-  // on a screen, else in the bottom right corner; or the window as it was.
-  // Leaving it gives where the small window stood.
-  std::optional<POINT> SetPip(bool on, std::optional<POINT> at = std::nullopt);
+  // A small window without borders over the others, of |size| if given,
+  // at |at| when that is on a screen, else in the bottom right corner; or
+  // the window as it was. Leaving it gives where the small window stood
+  // and its size.
+  std::optional<RECT> SetPip(bool on, std::optional<POINT> at = std::nullopt,
+                             std::optional<SIZE> size = std::nullopt);
 
   // The mouse moves the window, as if it held its title bar.
   void StartDrag();
+
+  // The mouse resizes the small window from |edge| (HTLEFT, HTTOPRIGHT…).
+  void StartResize(WPARAM edge);
 
   // Shows the hover of the player again under a still mouse.
   void NudgeMouse();

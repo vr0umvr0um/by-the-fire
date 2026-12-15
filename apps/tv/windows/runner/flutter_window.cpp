@@ -67,10 +67,12 @@ bool FlutterWindow::OnCreate() {
           result->Success(flutter::EncodableValue(
               static_cast<int32_t>(Monitors().size())));
         } else if (call.method_name() == "setPip") {
-          // true or false, or {on, x, y}: x and y where the small window
-          // was last. Leaving it answers [x, y] for the next time.
+          // true or false, or {on, x, y, width, height}: where the small
+          // window was last and its size. Leaving it answers
+          // [x, y, width, height] for the next time.
           bool on = false;
           std::optional<POINT> at;
+          std::optional<SIZE> size;
           if (const auto* flag = std::get_if<bool>(call.arguments())) {
             on = *flag;
           } else if (const auto* map =
@@ -91,17 +93,41 @@ bool FlutterWindow::OnCreate() {
                 std::holds_alternative<int32_t>(*y)) {
               at = POINT{std::get<int32_t>(*x), std::get<int32_t>(*y)};
             }
+            const auto* w = value("width");
+            const auto* h = value("height");
+            if (w != nullptr && h != nullptr &&
+                std::holds_alternative<int32_t>(*w) &&
+                std::holds_alternative<int32_t>(*h)) {
+              size = SIZE{std::get<int32_t>(*w), std::get<int32_t>(*h)};
+            }
           }
-          const std::optional<POINT> left = SetPip(on, at);
+          const std::optional<RECT> left = SetPip(on, at, size);
           if (left) {
             result->Success(flutter::EncodableValue(flutter::EncodableList{
-                flutter::EncodableValue(static_cast<int32_t>(left->x)),
-                flutter::EncodableValue(static_cast<int32_t>(left->y))}));
+                flutter::EncodableValue(static_cast<int32_t>(left->left)),
+                flutter::EncodableValue(static_cast<int32_t>(left->top)),
+                flutter::EncodableValue(
+                    static_cast<int32_t>(left->right - left->left)),
+                flutter::EncodableValue(
+                    static_cast<int32_t>(left->bottom - left->top))}));
           } else {
             result->Success();
           }
         } else if (call.method_name() == "startDrag") {
           StartDrag();
+          result->Success();
+        } else if (call.method_name() == "startResize") {
+          static const std::pair<const char*, WPARAM> kEdges[] = {
+              {"left", HTLEFT},         {"right", HTRIGHT},
+              {"top", HTTOP},           {"bottom", HTBOTTOM},
+              {"topLeft", HTTOPLEFT},   {"topRight", HTTOPRIGHT},
+              {"bottomLeft", HTBOTTOMLEFT}, {"bottomRight", HTBOTTOMRIGHT},
+          };
+          if (const auto* name = std::get_if<std::string>(call.arguments())) {
+            for (const auto& [edge, code] : kEdges) {
+              if (*name == edge) StartResize(code);
+            }
+          }
           result->Success();
         } else if (call.method_name() == "setMediaKeys") {
           const auto* on = std::get_if<bool>(call.arguments());
@@ -171,7 +197,12 @@ void FlutterWindow::SetFullscreen(bool on, int screen) {
   NudgeMouse();
 }
 
-std::optional<POINT> FlutterWindow::SetPip(bool on, std::optional<POINT> at) {
+// The smallest small window, at 100 %.
+static constexpr int kPipMinWidth = 240;
+static constexpr int kPipMinHeight = 135;
+
+std::optional<RECT> FlutterWindow::SetPip(bool on, std::optional<POINT> at,
+                                          std::optional<SIZE> size) {
   HWND window = GetHandle();
   if (window == nullptr || on == pip_) {
     return std::nullopt;
@@ -190,8 +221,13 @@ std::optional<POINT> FlutterWindow::SetPip(bool on, std::optional<POINT> at) {
     ::GetMonitorInfo(screen, &monitor);
     // 480 x 270 at 100 %, scaled with the screen; 16:9 like most videos.
     const double scale = FlutterDesktopGetDpiForMonitor(screen) / 96.0;
-    const int width = static_cast<int>(480 * scale);
-    const int height = static_cast<int>(270 * scale);
+    int width = static_cast<int>(480 * scale);
+    int height = static_cast<int>(270 * scale);
+    if (size && size->cx >= kPipMinWidth * scale &&
+        size->cy >= kPipMinHeight * scale) {
+      width = size->cx;
+      height = size->cy;
+    }
     const int margin = static_cast<int>(24 * scale);
     int x = monitor.rcWork.right - width - margin;
     int y = monitor.rcWork.bottom - height - margin;
@@ -206,16 +242,18 @@ std::optional<POINT> FlutterWindow::SetPip(bool on, std::optional<POINT> at) {
     if (::IsZoomed(window)) {
       ::ShowWindow(window, SW_RESTORE);
     }
-    ::SetWindowLongPtr(window, GWL_STYLE, style & ~WS_OVERLAPPEDWINDOW);
+    // The sizing frame stays, for StartResize; WM_NCCALCSIZE hides it.
+    ::SetWindowLongPtr(window, GWL_STYLE,
+                       (style & ~WS_OVERLAPPEDWINDOW) | WS_THICKFRAME);
     ::SetWindowPos(window, HWND_TOPMOST, x, y, width, height,
                    SWP_NOOWNERZORDER | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
     NudgeMouse();
     return std::nullopt;
   }
-  std::optional<POINT> left;
+  std::optional<RECT> left;
   RECT rect;
   if (::GetWindowRect(window, &rect)) {
-    left = POINT{rect.left, rect.top};
+    left = rect;
   }
   ::SetWindowLongPtr(window, GWL_STYLE, style | WS_OVERLAPPEDWINDOW);
   ::SetWindowPos(window, HWND_NOTOPMOST, 0, 0, 0, 0,
@@ -241,8 +279,22 @@ void FlutterWindow::StartDrag() {
   if (window == nullptr || !pip_) {
     return;
   }
+  // Without the sizing frame while it moves: Windows would snap it to half
+  // the screen at an edge.
+  const LONG_PTR style = ::GetWindowLongPtr(window, GWL_STYLE);
+  ::SetWindowLongPtr(window, GWL_STYLE, style & ~WS_THICKFRAME);
   ::ReleaseCapture();
   ::SendMessage(window, WM_NCLBUTTONDOWN, HTCAPTION, 0);
+  ::SetWindowLongPtr(window, GWL_STYLE, style);
+}
+
+void FlutterWindow::StartResize(WPARAM edge) {
+  HWND window = GetHandle();
+  if (window == nullptr || !pip_) {
+    return;
+  }
+  ::ReleaseCapture();
+  ::SendMessage(window, WM_NCLBUTTONDOWN, edge, 0);
 }
 
 void FlutterWindow::NudgeMouse() {
@@ -316,6 +368,21 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       // The placement saved for the next start is the normal window's.
       SetPip(false);
       SetFullscreen(false);
+      break;
+    case WM_NCCALCSIZE:
+      // The small window is all video: no visible frame.
+      if (pip_ && wparam) {
+        return 0;
+      }
+      break;
+    case WM_GETMINMAXINFO:
+      if (pip_) {
+        const double scale = FlutterDesktopGetDpiForHWND(hwnd) / 96.0;
+        auto* info = reinterpret_cast<MINMAXINFO*>(lparam);
+        info->ptMinTrackSize.x = static_cast<LONG>(kPipMinWidth * scale);
+        info->ptMinTrackSize.y = static_cast<LONG>(kPipMinHeight * scale);
+        return 0;
+      }
       break;
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
