@@ -3,6 +3,7 @@ import 'dart:isolate';
 
 import 'package:btf_catalog/btf_catalog.dart';
 import 'package:btf_common/btf_common.dart';
+import 'package:btf_tracker/btf_tracker.dart' show tmdbKeyProvider;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../platform/form_factor.dart';
@@ -649,6 +650,7 @@ class TmdbController extends Notifier<TmdbStatus> {
       }
     }
     await ref.read(sourceSecretsProvider).saveTmdbKey(key);
+    ref.invalidate(tmdbKeyProvider);
     if (key.isEmpty && builtInTmdbKey.isEmpty) {
       stop();
       state = const TmdbStatus();

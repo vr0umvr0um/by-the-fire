@@ -26,8 +26,8 @@ class SettingsScreen extends StatelessWidget {
             'voit que ce fichier.',
       ),
       Divider(height: 40),
-      _NotifyTile(),
-      _SpecialsTile(),
+      NotifyTile(),
+      SpecialsTile(),
       Divider(height: 40),
       TransferTile(),
       Divider(height: 40),
@@ -50,8 +50,8 @@ class _BackupTile extends ConsumerWidget {
 }
 
 /// The release notifications (this device only).
-class _NotifyTile extends ConsumerWidget {
-  const _NotifyTile();
+class NotifyTile extends ConsumerWidget {
+  const NotifyTile({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => SwitchListTile(
@@ -67,8 +67,8 @@ class _NotifyTile extends ConsumerWidget {
 }
 
 /// Specials (season 0) in the progression (this device only).
-class _SpecialsTile extends ConsumerWidget {
-  const _SpecialsTile();
+class SpecialsTile extends ConsumerWidget {
+  const SpecialsTile({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -79,7 +79,7 @@ class _SpecialsTile extends ConsumerWidget {
       title: const Text('Compter les épisodes spéciaux'),
       subtitle: const Text(
         'La saison 0 entre dans « À suivre » et les épisodes restants, '
-        'chaque épisode à sa date de sortie. Sur ce téléphone seulement.',
+        'chaque épisode à sa date de sortie. Sur cet appareil seulement.',
       ),
       value: store.withSpecials,
       onChanged: (on) {

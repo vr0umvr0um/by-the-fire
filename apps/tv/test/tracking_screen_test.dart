@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:btf_catalog/btf_catalog.dart';
@@ -7,6 +8,7 @@ import 'package:btf_tv/src/data/providers.dart';
 import 'package:btf_tv/src/platform/form_factor.dart';
 import 'package:btf_tv/src/ui/followed_screen.dart';
 import 'package:btf_tv/src/ui/tracking_screen.dart';
+import 'package:btf_tv/src/ui/tracking_settings.dart';
 import 'package:btf_tv/src/ui/watch_link.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -20,12 +22,33 @@ class _Secrets extends AppSecrets {
   Future<String?> googleRefreshToken() async => null;
 }
 
-Widget _app(CatalogStore store, FormFactor formFactor) => ProviderScope(
+/// The export goes here, the import comes from here.
+class _Files extends FileTransfer {
+  Map<String, List<int>> files = {};
+
+  @override
+  Future<Map<String, List<int>>> pick() async => files;
+
+  @override
+  Future<bool> save(String name, List<int> bytes, String mimeType) async {
+    files = {name: bytes};
+    return true;
+  }
+}
+
+Widget _app(
+  CatalogStore store,
+  FormFactor formFactor, {
+  bool trackerInstalled = false,
+  FileTransfer files = const FileTransfer(),
+}) => ProviderScope(
   overrides: [
     formFactorProvider.overrideWithValue(formFactor),
     catalogStoreProvider.overrideWithValue(store),
     appSecretsProvider.overrideWithValue(_Secrets()),
     ...trackerOverrides,
+    remindersByTrackerProvider.overrideWith((ref) => trackerInstalled),
+    fileTransferProvider.overrideWithValue(files),
   ],
   child: const ByTheFireTvApp(),
 );
@@ -129,5 +152,72 @@ void main() {
       tester.widget<WatchLinkScreen>(find.byType(WatchLinkScreen)).link.tmdbId,
       27205,
     );
+  });
+
+  group('settings', () {
+    Future<CatalogStore> settings(
+      WidgetTester tester,
+      FormFactor factor, {
+      bool trackerInstalled = false,
+      FileTransfer files = const FileTransfer(),
+    }) async {
+      tester.view.physicalSize = const Size(1000, 6000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final store = (await tester.runAsync(_store))!;
+      addTearDown(store.close);
+      await tester.pumpWidget(
+        _app(store, factor, trackerInstalled: trackerInstalled, files: files),
+      );
+      await tester.pump();
+      await tester.tap(find.byIcon(Icons.settings_outlined).first);
+      await tester.pumpAndSettle();
+      return store;
+    }
+
+    testWidgets('the phone has the reminders', (tester) async {
+      final store = await settings(tester, FormFactor.mobile);
+      await tester.tap(find.byType(NotifyTile));
+      await tester.pumpAndSettle();
+      expect(store.setting(notifySetting), '0');
+    });
+
+    testWidgets('the Tracker, while installed, keeps them', (tester) async {
+      await settings(tester, FormFactor.mobile, trackerInstalled: true);
+      expect(find.byType(NotifyTile), findsNothing);
+      expect(find.textContaining('s’en charge'), findsOneWidget);
+    });
+
+    testWidgets('the PC: specials, export then import', (tester) async {
+      final files = _Files();
+      final store = await settings(tester, FormFactor.desktop, files: files);
+      expect(find.byType(NotifyTile), findsNothing);
+      await tester.tap(find.byType(SpecialsTile));
+      await tester.pumpAndSettle();
+      expect(store.withSpecials, isTrue);
+
+      store.putInLibrary(
+        LibraryEntry(
+          kind: TmdbKind.movie,
+          tmdbId: 238,
+          status: LibraryStatus.watchlist,
+          title: 'Le Parrain',
+          addedAt: DateTime(2026, 12),
+        ),
+      );
+      await tester.tap(find.text('Exporter en JSON'));
+      await tester.pumpAndSettle();
+      expect(utf8.decode(files.files.values.single), contains('Le Parrain'));
+
+      store.removeFromLibrary(TmdbKind.movie, 238);
+      await tester.tap(find.text('Importer…'));
+      await tester.pumpAndSettle();
+      expect(store.libraryEntry(TmdbKind.movie, 238)?.title, 'Le Parrain');
+    });
+
+    testWidgets('Android TV has none of it', (tester) async {
+      await settings(tester, FormFactor.tv);
+      expect(find.byType(TrackingSettings), findsNothing);
+    });
   });
 }
