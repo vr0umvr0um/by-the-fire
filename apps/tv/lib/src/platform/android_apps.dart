@@ -44,3 +44,13 @@ Future<bool> onWifi() async {
     return true; // An older app shell.
   }
 }
+
+/// Whether By The Fire Tracker is installed beside this app (Android).
+Future<bool> trackerInstalled() async {
+  if (!Platform.isAndroid) return false;
+  try {
+    return await _channel.invokeMethod<bool>('trackerInstalled') ?? false;
+  } on MissingPluginException {
+    return false; // An older app shell.
+  }
+}
