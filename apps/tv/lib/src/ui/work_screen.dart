@@ -8,6 +8,7 @@ import '../data/providers.dart';
 import '../data/watch.dart';
 import '../platform/android_apps.dart';
 import '../data/downloads.dart';
+import '../data/following_episode.dart';
 import 'downloads_screen.dart';
 import 'edit_actions.dart';
 import 'focus_tile.dart';
@@ -632,17 +633,11 @@ VodEntry movieEntry(CatalogItem v) => VodEntry(
   externalId: v.externalId,
   groupKey: v.groupKey,
   title: v.renamed ? v.title : v.tmdb?.title ?? v.title,
-  subtitle: _versionLabel(v),
+  subtitle: versionLabel(v),
   container: v.container,
   url: v.url,
   watch: movieTarget(v),
 );
-
-String _versionLabel(CatalogItem v) => [
-  for (final l in v.audio) languageLabel(l),
-  for (final l in v.subtitles) 'ST ${languageLabel(l)}',
-  ...v.quality,
-].join(' ');
 
 class _VersionTile extends StatelessWidget {
   const _VersionTile({
@@ -1043,21 +1038,8 @@ class _M3uEpisodes extends ConsumerWidget {
       versions.first.sourceId,
       versions.first.groupKey,
     );
-    String code(CatalogItem e) =>
-        'S${(e.season ?? 0).toString().padLeft(2, '0')}'
-        'E${(e.episode ?? 0).toString().padLeft(2, '0')}';
     final queue = [
-      for (final e in episodes)
-        VodEntry(
-          sourceId: e.sourceId,
-          kind: ContentKind.episode,
-          externalId: e.externalId,
-          groupKey: e.groupKey,
-          title: e.title,
-          subtitle: '${code(e)} · ${_versionLabel(e)}',
-          url: e.url,
-          watch: episodeTarget(versions.first, e.season, e.episode),
-        ),
+      for (final e in episodes) playlistEpisode(e, versions.first),
     ];
     bool watchedOf(VodEntry q) =>
         isWatched(journal, q.watch, saved[q.externalId]);
@@ -1067,8 +1049,8 @@ class _M3uEpisodes extends ConsumerWidget {
         _SectionTitle('${episodes.length} épisodes'),
         for (final (i, e) in episodes.indexed)
           _EpisodeTile(
-            code: code(e),
-            title: _versionLabel(e),
+            code: episodeCode(e),
+            title: versionLabel(e),
             progress: saved[e.externalId],
             watched: watchedOf(queue[i]),
             trailing: ref.watch(formFactorProvider).isTv

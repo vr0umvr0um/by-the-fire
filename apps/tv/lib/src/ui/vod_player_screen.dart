@@ -126,6 +126,7 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
 
   /// Logged in the journal during this playback of the current entry.
   bool _logged = false;
+  bool _nextAsked = false;
 
   /// Its series was put in « Je regarde » of the tracker.
   bool _followed = false;
@@ -185,6 +186,7 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
           _position = p;
           _followIfStarted();
           _logIfWatched();
+          _downloadNext();
           final credits =
               !_creditsDismissed &&
               _index + 1 < widget.queue.length &&
@@ -225,6 +227,7 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
           if (!done || _duration == Duration.zero) return;
           _position = _duration;
           _logIfWatched();
+          _downloadNext();
           _save(wait: const Duration(seconds: 1), refresh: true);
           if (_index + 1 < widget.queue.length) _startCountdown();
         }),
@@ -347,6 +350,7 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
       _tracksApplied = false;
       _index = index;
       _logged = false;
+      _nextAsked = false;
       _followed = false;
       _failed = false;
       _status = 'Chargement…';
@@ -437,6 +441,18 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
       poster: tmdb?.poster,
     );
     if (changed) Future.microtask(_userData.bump);
+  }
+
+  /// Past the threshold, a downloaded episode asks for the next one: once
+  /// per playback.
+  void _downloadNext() {
+    if (_nextAsked ||
+        _duration < const Duration(minutes: 1) ||
+        _position.inMilliseconds < _duration.inMilliseconds * _threshold) {
+      return;
+    }
+    _nextAsked = true;
+    ref.read(downloadsProvider.notifier).watched(_entry).ignore();
   }
 
   /// Past the threshold, the movie or episode goes to the journal: once per
