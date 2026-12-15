@@ -1163,6 +1163,33 @@ void main() {
       expect(store.watchState(const WatchTarget.movie(27205)), isTrue);
     });
 
+    testWidgets('the journal can be cleared with the history', (tester) async {
+      final store = (await tester.runAsync(
+        () => _storeWithChannels(3, extra: movies),
+      ))!;
+      addTearDown(store.close);
+      store.logWatch(const WatchTarget.movie(27205), device: 'test');
+      await tester.pumpWidget(_app(store, FormFactor.desktop));
+      await tester.pump();
+      await tester.tap(find.text('Réglages'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Effacer l’historique…'),
+        300,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.ensureVisible(find.text('Effacer l’historique…'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Effacer l’historique…'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Effacer aussi le journal de visionnage'));
+      await tester.pump();
+      await tester.tap(find.text('Effacer'));
+      await tester.pumpAndSettle();
+      expect(store.watchState(const WatchTarget.movie(27205)), isNull);
+      expect(store.watchHistory(), isEmpty);
+    });
+
     testWidgets('search groups versions and shows languages', (tester) async {
       final store = (await tester.runAsync(
         () => _storeWithChannels(3, extra: movies),
