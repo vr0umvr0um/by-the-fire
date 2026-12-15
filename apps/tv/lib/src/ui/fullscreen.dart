@@ -42,7 +42,8 @@ Future<void> setFullscreen(bool on, {int? screen}) async {
   await (on ? defaultEnterNativeFullscreen() : defaultExitNativeFullscreen());
 }
 
-/// Setting: "x,y", where the small window was last left.
+/// Setting: "x,y,width,height", where the small window was last left and
+/// its size.
 const pipPlaceKey = 'tv.window.pip';
 
 /// Windows: a small window over the others, where it was left last time
@@ -51,10 +52,11 @@ Future<void> setWindowPip(bool on, CatalogStore store) async {
   final at = store.setting(pipPlaceKey)?.split(',').map(int.tryParse).toList();
   final left = await _window.invokeMethod<List<Object?>>('setPip', {
     'on': on,
-    if (at case [final x?, final y?]) ...{'x': x, 'y': y},
+    if (at case [final x?, final y?, ...]) ...{'x': x, 'y': y},
+    if (at case [_, _, final w?, final h?]) ...{'width': w, 'height': h},
   });
-  if (left case [final int x, final int y]) {
-    store.tryWrite(() => store.setSetting(pipPlaceKey, '$x,$y'));
+  if (left case [final int x, final int y, final int w, final int h]) {
+    store.tryWrite(() => store.setSetting(pipPlaceKey, '$x,$y,$w,$h'));
   }
 }
 
@@ -91,6 +93,11 @@ Future<void> _setMediaKeys(bool on) async {
 /// Windows, in the small window: the mouse held down moves it.
 Future<void> startWindowDrag() => _window.invokeMethod<void>('startDrag');
 
+/// Windows, in the small window: the mouse held down on [edge] (`left`,
+/// `topRight`…) resizes it.
+Future<void> startWindowResize(String edge) =>
+    _window.invokeMethod<void>('startResize', edge);
+
 /// The player's controls in the small window: the buttons show on hover,
 /// and the mouse moves the window from anywhere else.
 class SmallWindowControls extends StatelessWidget {
@@ -114,7 +121,32 @@ class SmallWindowControls extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final playing = this.playing;
-    return GestureDetector(
+    const band = 6.0;
+    Widget edge(
+      String name,
+      MouseCursor cursor, {
+      double? left,
+      double? top,
+      double? right,
+      double? bottom,
+      double? width,
+      double? height,
+    }) => Positioned(
+      left: left,
+      top: top,
+      right: right,
+      bottom: bottom,
+      width: width,
+      height: height,
+      child: MouseRegion(
+        cursor: cursor,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onPanStart: (_) => startWindowResize(name),
+        ),
+      ),
+    );
+    final moves = GestureDetector(
       behavior: HitTestBehavior.translucent,
       onPanStart: (_) => startWindowDrag(),
       child: AnimatedOpacity(
@@ -150,6 +182,60 @@ class SmallWindowControls extends StatelessWidget {
           ),
         ),
       ),
+    );
+    return Stack(
+      children: [
+        Positioned.fill(child: moves),
+        // The corners after the sides: they win where both meet.
+        edge(
+          'left',
+          SystemMouseCursors.resizeLeft,
+          left: 0,
+          top: 0,
+          bottom: 0,
+          width: band,
+        ),
+        edge(
+          'right',
+          SystemMouseCursors.resizeRight,
+          right: 0,
+          top: 0,
+          bottom: 0,
+          width: band,
+        ),
+        edge(
+          'top',
+          SystemMouseCursors.resizeUp,
+          left: 0,
+          right: 0,
+          top: 0,
+          height: band,
+        ),
+        edge(
+          'bottom',
+          SystemMouseCursors.resizeDown,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          height: band,
+        ),
+        for (final (name, cursor, l, t) in const [
+          ('topLeft', SystemMouseCursors.resizeUpLeft, true, true),
+          ('topRight', SystemMouseCursors.resizeUpRight, false, true),
+          ('bottomLeft', SystemMouseCursors.resizeDownLeft, true, false),
+          ('bottomRight', SystemMouseCursors.resizeDownRight, false, false),
+        ])
+          edge(
+            name,
+            cursor,
+            left: l ? 0 : null,
+            right: l ? null : 0,
+            top: t ? 0 : null,
+            bottom: t ? null : 0,
+            width: band * 2,
+            height: band * 2,
+          ),
+      ],
     );
   }
 }
