@@ -165,6 +165,32 @@ void main() {
     expect(works.single.newEpisode, isFalse); // Not in the playlist.
   });
 
+  test('a series given up leaves « Continuer »', () async {
+    await import([episode('Lost S01 E01')]);
+    match(ContentKind.series, {'Lost': 4607});
+    match(ContentKind.episode, {'Lost': 4607});
+    final ep = store.items(source, ContentKind.episode).single;
+    store.saveProgress(
+      PlaybackProgress(
+        sourceId: source,
+        kind: ContentKind.episode,
+        externalId: ep.externalId,
+        groupKey: ep.groupKey,
+        position: const Duration(minutes: 10),
+        duration: const Duration(minutes: 40),
+        updatedAt: DateTime(2026),
+      ),
+    );
+    store.putInLibrary(
+      entry(TmdbKind.tv, 4607, 'Lost', 2, LibraryStatus.following),
+    );
+    expect(store.continueWatching(source), hasLength(1));
+    store.putInLibrary(
+      entry(TmdbKind.tv, 4607, 'Lost', 2, LibraryStatus.stopped),
+    );
+    expect(store.continueWatching(source), isEmpty);
+  });
+
   test('« disponible dans ta playlist » travels to the tracker', () async {
     await import([
       movie('Inception (2010)'),
