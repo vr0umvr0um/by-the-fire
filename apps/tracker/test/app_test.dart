@@ -650,6 +650,9 @@ void main() {
     expect(drama.matches(year: null, rating: null, genres: ['Drame']), isTrue);
     // Genres never read from TMDB: left out.
     expect(drama.matches(year: null, rating: null, genres: null), isFalse);
+    // Kept in English by an older version of the app.
+    const kids = LibraryFilter(genre: 'Enfants');
+    expect(kids.matches(year: null, rating: null, genres: ['Kids']), isTrue);
   });
 
   testWidgets('the library sorts series and movies', (tester) async {
