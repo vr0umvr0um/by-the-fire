@@ -173,7 +173,10 @@ List<FollowedWork> filterFollowed(
 /// « Suivie »: what the user wants to watch, from the tracker app or added
 /// here. What the playlist has opens at once; the rest waits, greyed.
 class FollowedScreen extends ConsumerStatefulWidget {
-  const FollowedScreen({super.key});
+  const FollowedScreen({super.key, this.title = true});
+
+  /// « Ma liste » above; without it under a tab of that name.
+  final bool title;
 
   @override
   ConsumerState<FollowedScreen> createState() => _FollowedScreenState();
@@ -342,16 +345,17 @@ class _FollowedScreenState extends ConsumerState<FollowedScreen> {
     final width = PosterGrid.tileWidth(context);
     return CustomScrollView(
       slivers: [
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
-            child: Text(
-              'Ma liste',
-              style: Theme.of(context).textTheme.titleMedium
-                  ?.copyWith(color: BtfColors.rose),
+        if (widget.title)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
+              child: Text(
+                'Ma liste',
+                style: Theme.of(context).textTheme.titleMedium
+                    ?.copyWith(color: BtfColors.rose),
+              ),
             ),
           ),
-        ),
         if (all.isEmpty)
           const SliverToBoxAdapter(
             child: Padding(
