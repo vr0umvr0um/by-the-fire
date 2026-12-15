@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../platform/android_apps.dart';
 import '../ui/vod_player_screen.dart' show VodEntry;
+import 'following_episode.dart';
 import 'providers.dart';
 
 /// Where the files go: the app's own folder on Android (no permission,
@@ -40,6 +41,9 @@ final downloadUrlProvider = Provider<Future<Uri?> Function(VodEntry)>(
 
 /// Setting: 'false' to download with the mobile data too.
 const downloadWifiKey = 'tv.downloads.wifi';
+
+/// Setting: 'true' to download the next episode once one is watched.
+const downloadNextKey = 'tv.downloads.next';
 
 final onWifiProvider = Provider<Future<bool> Function()>((ref) => onWifi);
 
@@ -133,6 +137,10 @@ class Downloads extends Notifier<Map<String, Download>> {
   bool _cancelled = false;
   Timer? _retry;
 
+  /// Watched, the next one still to find: kept as `.next` files until the
+  /// provider can be asked.
+  final _wanted = <String, VodEntry>{};
+
   @override
   Map<String, Download> build() {
     ref.onDispose(() {
@@ -165,6 +173,7 @@ class Downloads extends Notifier<Map<String, Download>> {
         );
         if (e == null) continue;
         final key = downloadKey(e);
+        if (await File(_path(dir, key, '.next')).exists()) _wanted[key] = e;
         final video = File(_path(dir, key, '.video'));
         if (await video.exists()) {
           final size = await video.length();
@@ -189,6 +198,39 @@ class Downloads extends Notifier<Map<String, Download>> {
       }
     }
     state = {...found, ...state};
+    if (_wanted.isNotEmpty) unawaited(_run());
+  }
+
+  /// [e] was watched: the next episode is downloaded when [e] was, and the
+  /// setting asks for it.
+  Future<void> watched(VodEntry e) async {
+    final key = downloadKey(e);
+    if (e.kind != ContentKind.episode ||
+        fileOf(e) == null ||
+        ref.read(catalogStoreProvider).setting(downloadNextKey) != 'true') {
+      return;
+    }
+    _wanted[key] = e;
+    await File(_path(await _dir, key, '.next')).create();
+    await _run();
+  }
+
+  /// Queues the episodes after those watched.
+  Future<void> _addNext() async {
+    for (final MapEntry(:key, value: e) in _wanted.entries.toList()) {
+      final VodEntry? next;
+      try {
+        next = await ref.read(followingEpisodeProvider)(e);
+      } on Object {
+        // The provider does not answer: asked again every 5 minutes only.
+        _retryLater(times: 20);
+        continue;
+      }
+      if (_wanted.remove(key) == null) continue; // Removed meanwhile.
+      if (next != null) await add([next]);
+      final marker = File(_path(await _dir, key, '.next'));
+      if (await marker.exists()) await marker.delete();
+    }
   }
 
   /// The file of [e], when it was downloaded.
@@ -223,8 +265,9 @@ class Downloads extends Notifier<Map<String, Download>> {
       _client = null;
     }
     state = {...state}..remove(key);
+    _wanted.remove(key);
     final dir = await _dir;
-    for (final ext in ['.video', '.part', '.json']) {
+    for (final ext in ['.video', '.part', '.json', '.next']) {
       final f = File(_path(dir, key, ext));
       try {
         if (await f.exists()) await f.delete();
@@ -239,6 +282,13 @@ class Downloads extends Notifier<Map<String, Download>> {
     _running = true;
     try {
       while (true) {
+        if (_wanted.isNotEmpty) {
+          if (await _allowed()) {
+            await _addNext();
+          } else {
+            _retryLater();
+          }
+        }
         final next = state.entries
             .where(
               (d) =>
@@ -270,9 +320,9 @@ class Downloads extends Notifier<Map<String, Download>> {
       ref.read(catalogStoreProvider).setting(downloadWifiKey) == 'false' ||
       await ref.read(onWifiProvider)();
 
-  void _retryLater() {
+  void _retryLater({int times = 1}) {
     _retry?.cancel();
-    _retry = Timer(ref.read(downloadRetryProvider), _run);
+    _retry = Timer(ref.read(downloadRetryProvider) * times, _run);
   }
 
   void _set(String key, Download Function(Download) change) {

@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/downloads.dart';
 import '../data/providers.dart';
-import '../platform/form_factor.dart';
 import 'vod_player_screen.dart';
 
 /// « 1,2 Go », « 350 Mo ».
@@ -211,6 +210,15 @@ class _DownloadOptionsState extends ConsumerState<_DownloadOptions> {
             onChanged: (on) =>
                 setState(() => store.setSetting(downloadWifiKey, '$on')),
           ),
+        SwitchListTile(
+          title: const Text('Télécharger l’épisode suivant'),
+          subtitle: const Text(
+            'Quand un épisode téléchargé est vu. Rien n’est supprimé.',
+          ),
+          value: store.setting(downloadNextKey) == 'true',
+          onChanged: (on) =>
+              setState(() => store.setSetting(downloadNextKey, '$on')),
+        ),
       ],
     );
   }

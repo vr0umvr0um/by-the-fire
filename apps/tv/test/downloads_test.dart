@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:btf_catalog/btf_catalog.dart';
 import 'package:btf_tv/src/data/downloads.dart';
+import 'package:btf_tv/src/data/following_episode.dart';
 import 'package:btf_tv/src/data/providers.dart';
 import 'package:btf_tv/src/ui/downloads_screen.dart';
 import 'package:btf_tv/src/ui/vod_player_screen.dart';
@@ -25,6 +26,7 @@ void main() {
   late HttpServer server;
   late CatalogStore store;
   var wifi = true;
+  var online = true;
   final video = List<int>.generate(200000, (i) => i % 251);
   var ranges = <String?>[];
 
@@ -32,6 +34,7 @@ void main() {
     dir = await Directory.systemTemp.createTemp('btf_dl');
     ranges = [];
     wifi = true;
+    online = true;
     store = CatalogStore.inMemory();
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((request) async {
@@ -54,10 +57,22 @@ void main() {
     await dir.delete(recursive: true);
   });
 
+  const after = VodEntry(
+    sourceId: 3,
+    kind: ContentKind.episode,
+    externalId: '12346',
+    groupKey: 'tv:1396',
+    title: 'Breaking Bad',
+    subtitle: 'S01E03 · La suite',
+  );
+
   ProviderContainer container() {
     final c = ProviderContainer(
       overrides: [
         catalogStoreProvider.overrideWithValue(store),
+        followingEpisodeProvider.overrideWithValue(
+          (e) async => online ? after : throw const SocketException('offline'),
+        ),
         onWifiProvider.overrideWithValue(() async => wifi),
         downloadRetryProvider.overrideWithValue(
           const Duration(milliseconds: 50),
@@ -75,9 +90,12 @@ void main() {
     return c;
   }
 
-  Future<Download> settled(ProviderContainer c) async {
+  Future<Download> settled(
+    ProviderContainer c, [
+    VodEntry wanted = entry,
+  ]) async {
     for (var i = 0; i < 100; i++) {
-      final d = c.read(downloadsProvider)[downloadKey(entry)];
+      final d = c.read(downloadsProvider)[downloadKey(wanted)];
       if (d != null &&
           (d.status == DownloadStatus.done ||
               d.status == DownloadStatus.failed)) {
@@ -144,6 +162,43 @@ void main() {
     final c = container();
     await c.read(downloadsProvider.notifier).add([entry]);
     expect((await settled(c)).status, DownloadStatus.done);
+  });
+
+  test('once watched, a downloaded episode brings the next one', () async {
+    store.setSetting(downloadNextKey, 'true');
+    final c = container();
+    final downloads = c.read(downloadsProvider.notifier);
+    await downloads.watched(entry); // Not downloaded: nothing.
+    expect(c.read(downloadsProvider), isEmpty);
+
+    await downloads.add([entry]);
+    await settled(c);
+    await downloads.watched(entry);
+    expect((await settled(c, after)).status, DownloadStatus.done);
+    expect((await settled(c)).file, isNotNull); // The one watched stays.
+  });
+
+  test('off by default, the next episode is left alone', () async {
+    final c = container();
+    await c.read(downloadsProvider.notifier).add([entry]);
+    await settled(c);
+    await c.read(downloadsProvider.notifier).watched(entry);
+    expect(c.read(downloadsProvider), hasLength(1));
+  });
+
+  test('watched offline, the next one comes at a later launch', () async {
+    store.setSetting(downloadNextKey, 'true');
+    final c = container();
+    await c.read(downloadsProvider.notifier).add([entry]);
+    await settled(c);
+    online = false;
+    await c.read(downloadsProvider.notifier).watched(entry);
+    expect(c.read(downloadsProvider), hasLength(1));
+    c.dispose();
+
+    online = true;
+    final again = container();
+    expect((await settled(again, after)).status, DownloadStatus.done);
   });
 
   test('sizes', () {
