@@ -52,13 +52,13 @@ class _UpdateDialog extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('Tu as la version $currentVersion.'),
-            if (update.notes.trim().isNotEmpty) ...[
+            if (_notes(update) case final notes when notes.isNotEmpty) ...[
               const SizedBox(height: 12),
               ConstrainedBox(
                 constraints: const BoxConstraints(maxHeight: 200),
                 child: SingleChildScrollView(
                   child: Text(
-                    releaseNotesText(update.notes),
+                    notes,
                     style: const TextStyle(color: BtfColors.blush),
                   ),
                 ),
@@ -107,6 +107,19 @@ class _UpdateDialog extends ConsumerWidget {
       ],
     );
   }
+}
+
+/// The notes of [update], then those of each version it skips.
+String _notes(AvailableUpdate update) {
+  final skipped = [
+    for (final (version, notes) in update.skipped)
+      if (releaseNotesText(notes) case final text when text.isNotEmpty)
+        'Version $version\n$text',
+  ];
+  return [
+    releaseNotesText(update.notes),
+    ...skipped,
+  ].where((part) => part.isNotEmpty).join('\n\n');
 }
 
 /// Release notes come in Markdown: keep them readable as plain text.

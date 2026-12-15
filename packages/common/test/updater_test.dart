@@ -70,6 +70,26 @@ void main() {
       expect(update.notes, 'notes tv-v0.4.0');
     });
 
+    test('versions skipped on the way keep their notes, newest first', () {
+      final update = pickUpdate(
+        [
+          _release('tv-v0.3.0'),
+          _release('tv-v0.4.0', files: ['ByTheFireTV-0.4.0-windows-setup.exe']),
+          _release('tv-v0.3.5', draft: true),
+          _release('tv-v0.3.2', files: ['ByTheFireTV-0.3.2-windows-setup.exe']),
+          _release('tv-v0.2.0'),
+        ],
+        current,
+        _windows,
+        tagPrefix: 'tv-v',
+      )!;
+      expect(update.notes, 'notes tv-v0.4.0');
+      expect(
+        [for (final (version, notes) in update.skipped) '$version: $notes'],
+        ['0.3.2: notes tv-v0.3.2', '0.3.0: notes tv-v0.3.0'],
+      );
+    });
+
     test('skips drafts, releases without checksums and other devices', () {
       expect(
         pickUpdate(

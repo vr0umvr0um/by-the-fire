@@ -128,10 +128,15 @@ class AvailableUpdate {
     required this.pageUrl,
     required this.asset,
     required this.checksums,
+    this.skipped = const [],
   });
 
   final AppVersion version;
   final String notes;
+
+  /// The versions between this one and the installed one, newest first,
+  /// with their notes: nothing they brought goes unmentioned.
+  final List<(AppVersion, String)> skipped;
   final Uri pageUrl;
 
   /// Name and download URL of the installer or APK.
@@ -154,6 +159,7 @@ AvailableUpdate? pickUpdate(
   required String tagPrefix,
 }) {
   AvailableUpdate? best;
+  final newer = <(AppVersion, String)>[];
   for (final r in releases.whereType<Map<String, Object?>>()) {
     final tag = r['tag_name'];
     if (r['draft'] == true || tag is! String || !tag.startsWith(tagPrefix)) {
@@ -162,6 +168,7 @@ AvailableUpdate? pickUpdate(
     final version = AppVersion.tryParse(tag.substring(tagPrefix.length));
     if (version == null || !(version > current)) continue;
     if (version.isPreRelease && !current.isPreRelease) continue;
+    newer.add((version, r['body'] as String? ?? ''));
     if (best != null && !(version > best.version)) continue;
     final assets = (r['assets'] as List? ?? const [])
         .whereType<Map<String, Object?>>();
@@ -184,7 +191,19 @@ AvailableUpdate? pickUpdate(
       checksums: Uri.parse(sums['browser_download_url']! as String),
     );
   }
-  return best;
+  if (best == null) return null;
+  final top = best.version;
+  return AvailableUpdate(
+    version: top,
+    notes: best.notes,
+    pageUrl: best.pageUrl,
+    asset: best.asset,
+    checksums: best.checksums,
+    skipped: [
+      for (final (v, notes) in newer)
+        if (top > v) (v, notes),
+    ]..sort((a, b) => b.$1 > a.$1 ? 1 : (a.$1 > b.$1 ? -1 : 0)),
+  );
 }
 
 /// Every release of the repository, page after page. GitHub sorts them by
