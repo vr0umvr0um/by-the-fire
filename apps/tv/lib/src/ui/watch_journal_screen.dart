@@ -72,32 +72,51 @@ class WatchSettingsTile extends ConsumerWidget {
   }
 
   Future<void> _clearHistory(BuildContext context, WidgetRef ref) async {
+    var journal = false;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Effacer l’historique ?'),
-        content: const Text(
-          'Les chaînes récentes de cet appareil et la liste « En cours » '
-          '(sur tous tes appareils) seront vidées. Le journal de visionnage '
-          'est gardé.',
+      builder: (context) => StatefulBuilder(
+        builder: (context, setState) => AlertDialog(
+          title: const Text('Effacer l’historique ?'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Les chaînes récentes de cet appareil et la liste « En cours » '
+                '(sur tous tes appareils) seront vidées.',
+              ),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: journal,
+                onChanged: (on) => setState(() => journal = on ?? false),
+                title: const Text('Effacer aussi le journal de visionnage'),
+                subtitle: const Text(
+                  'Films et épisodes repassent en « pas vu », dans le '
+                  'Tracker aussi.',
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              autofocus: true,
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Annuler'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Effacer'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            autofocus: true,
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Annuler'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Effacer'),
-          ),
-        ],
       ),
     );
     if (ok != true) return;
-    ref.read(catalogStoreProvider)
+    final store = ref.read(catalogStoreProvider)
       ..forgetAllChannels()
       ..clearAllProgress();
+    if (journal) store.clearWatchJournal();
     ref.read(recentChannelsRevisionProvider.notifier).bump();
     ref.read(userDataRevisionProvider.notifier).bump();
     if (context.mounted) {

@@ -287,6 +287,10 @@ extension WatchJournal on CatalogStore {
   void deleteWatch(String id) =>
       db.execute('DELETE FROM watch_events WHERE id = ?', [id]);
 
+  /// Forgets the whole journal: everything is « pas vu » again, on every
+  /// device after the next synchronisation.
+  void clearWatchJournal() => db.execute('DELETE FROM watch_events');
+
   List<WatchEvent> _events(Iterable<Row> rows) => [
     for (final r in rows)
       if (WatchTarget.parse(r['target'] as String) case final t?)
