@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/downloads.dart';
+import '../data/providers.dart';
+import '../platform/form_factor.dart';
 import 'vod_player_screen.dart';
 
 /// « 1,2 Go », « 350 Mo ».
@@ -15,6 +17,7 @@ String formatBytes(int bytes) {
 
 String downloadLine(Download d) => switch (d.status) {
   DownloadStatus.queued => 'En attente',
+  DownloadStatus.waiting => 'En attente du Wi-Fi',
   DownloadStatus.running =>
     d.total == null
         ? formatBytes(d.received)
@@ -118,73 +121,97 @@ class DownloadsScreen extends ConsumerWidget {
     final dir = ref.watch(downloadsDirProvider).value;
     return Scaffold(
       appBar: AppBar(title: const Text('Téléchargements')),
-      body: all.isEmpty
-          ? const Center(
-              child: Padding(
-                padding: EdgeInsets.all(32),
-                child: Text(
-                  'Rien de téléchargé. Sur la fiche d’un film ou d’une '
-                  'série, touche l’icône de téléchargement d’une version ou '
-                  'd’un épisode ; un appui long sur un épisode télécharge '
-                  'toute la saison.',
-                  textAlign: TextAlign.center,
-                ),
+      body: ListView(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        children: [
+          const _DownloadOptions(),
+          if (all.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(32),
+              child: Text(
+                'Rien de téléchargé. Sur la fiche d’un film ou d’une '
+                'série, touche l’icône de téléchargement d’une version '
+                'ou d’un épisode ; un appui long sur un épisode '
+                'télécharge toute la saison.',
+                textAlign: TextAlign.center,
               ),
-            )
-          : ListView(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              children: [
-                for (final d in all)
-                  ListTile(
-                    leading: Icon(
-                      d.entry.kind == ContentKind.movie
-                          ? Icons.movie_outlined
-                          : Icons.video_library_outlined,
-                    ),
-                    title: Text(d.entry.title),
-                    subtitle: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (d.entry.subtitle != null) Text(d.entry.subtitle!),
-                        Text(
-                          downloadLine(d),
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: BtfColors.blush,
-                          ),
-                        ),
-                        if (d.status == DownloadStatus.running)
-                          LinearProgressIndicator(
-                            value: d.fraction,
-                            color: BtfColors.rose,
-                          ),
-                      ],
-                    ),
-                    trailing: DownloadButton(d.entry),
-                    onTap: d.status == DownloadStatus.done
-                        ? () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => VodPlayerScreen(
-                                queue: _following(all, d),
-                                index: 0,
-                              ),
-                            ),
-                          )
-                        : null,
-                  ),
-                if (dir != null)
-                  Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Text(
-                      'Dossier : ${dir.path}',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: BtfColors.blush,
-                      ),
-                    ),
-                  ),
-              ],
             ),
+          for (final d in all)
+            ListTile(
+              leading: Icon(
+                d.entry.kind == ContentKind.movie
+                    ? Icons.movie_outlined
+                    : Icons.video_library_outlined,
+              ),
+              title: Text(d.entry.title),
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (d.entry.subtitle != null) Text(d.entry.subtitle!),
+                  Text(
+                    downloadLine(d),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: BtfColors.blush,
+                    ),
+                  ),
+                  if (d.status == DownloadStatus.running)
+                    LinearProgressIndicator(
+                      value: d.fraction,
+                      color: BtfColors.rose,
+                    ),
+                ],
+              ),
+              trailing: DownloadButton(d.entry),
+              onTap: d.status == DownloadStatus.done
+                  ? () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => VodPlayerScreen(
+                          queue: _following(all, d),
+                          index: 0,
+                        ),
+                      ),
+                    )
+                  : null,
+            ),
+          if (dir != null)
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(
+                'Dossier : ${dir.path}',
+                style: const TextStyle(fontSize: 12, color: BtfColors.blush),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DownloadOptions extends ConsumerStatefulWidget {
+  const _DownloadOptions();
+
+  @override
+  ConsumerState<_DownloadOptions> createState() => _DownloadOptionsState();
+}
+
+class _DownloadOptionsState extends ConsumerState<_DownloadOptions> {
+  @override
+  Widget build(BuildContext context) {
+    final store = ref.watch(catalogStoreProvider);
+    return Column(
+      children: [
+        if (ref.watch(formFactorProvider).isMobile)
+          SwitchListTile(
+            title: const Text('Télécharger en Wi-Fi uniquement'),
+            subtitle: const Text(
+              'Sans Wi-Fi, les téléchargements attendent puis reprennent.',
+            ),
+            value: store.setting(downloadWifiKey) != 'false',
+            onChanged: (on) =>
+                setState(() => store.setSetting(downloadWifiKey, '$on')),
+          ),
+      ],
     );
   }
 }

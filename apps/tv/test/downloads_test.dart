@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:btf_catalog/btf_catalog.dart';
 import 'package:btf_tv/src/data/downloads.dart';
+import 'package:btf_tv/src/data/providers.dart';
 import 'package:btf_tv/src/ui/downloads_screen.dart';
 import 'package:btf_tv/src/ui/vod_player_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -22,12 +23,16 @@ const entry = VodEntry(
 void main() {
   late Directory dir;
   late HttpServer server;
+  late CatalogStore store;
+  var wifi = true;
   final video = List<int>.generate(200000, (i) => i % 251);
   var ranges = <String?>[];
 
   setUp(() async {
     dir = await Directory.systemTemp.createTemp('btf_dl');
     ranges = [];
+    wifi = true;
+    store = CatalogStore.inMemory();
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((request) async {
       final range = request.headers.value(HttpHeaders.rangeHeader);
@@ -45,12 +50,18 @@ void main() {
 
   tearDown(() async {
     await server.close(force: true);
+    store.close();
     await dir.delete(recursive: true);
   });
 
   ProviderContainer container() {
     final c = ProviderContainer(
       overrides: [
+        catalogStoreProvider.overrideWithValue(store),
+        onWifiProvider.overrideWithValue(() async => wifi),
+        downloadRetryProvider.overrideWithValue(
+          const Duration(milliseconds: 50),
+        ),
         downloadsDirProvider.overrideWith((ref) async => dir),
         downloadUrlProvider.overrideWithValue(
           (e) async => Uri.parse(
@@ -111,6 +122,28 @@ void main() {
     final d = await settled(c);
     expect(ranges, ['bytes=50000-']);
     expect(await d.file!.readAsBytes(), video);
+  });
+
+  test('without Wi-Fi a download waits, then starts on its own', () async {
+    wifi = false;
+    final c = container();
+    await c.read(downloadsProvider.notifier).add([entry]);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    final waiting = c.read(downloadsProvider)[downloadKey(entry)]!;
+    expect(waiting.status, DownloadStatus.waiting);
+    expect(downloadLine(waiting), 'En attente du Wi-Fi');
+    expect(ranges, isEmpty);
+
+    wifi = true;
+    expect((await settled(c)).status, DownloadStatus.done);
+  });
+
+  test('mobile data are used when the setting allows them', () async {
+    wifi = false;
+    store.setSetting(downloadWifiKey, 'false');
+    final c = container();
+    await c.read(downloadsProvider.notifier).add([entry]);
+    expect((await settled(c)).status, DownloadStatus.done);
   });
 
   test('sizes', () {
