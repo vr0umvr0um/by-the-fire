@@ -101,27 +101,32 @@ class _CrashLogTileState extends State<CrashLogTile> {
     return ListTile(
       leading: const Icon(Icons.bug_report_outlined),
       title: const Text('Rapport d’erreurs'),
-      subtitle: Text(
-        '$count erreur${count > 1 ? 's' : ''} gardée${count > 1 ? 's' : ''} '
-        'sur cet appareil, rien n’est envoyé.',
-        style: const TextStyle(color: BtfColors.blush),
-      ),
-      trailing: Wrap(
-        spacing: 4,
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          TextButton(
-            onPressed: () async {
-              await Clipboard.setData(ClipboardData(text: text));
-              if (!context.mounted) return;
-              ScaffoldMessenger.maybeOf(
-                context,
-              )?.showSnackBar(const SnackBar(content: Text('Rapport copié')));
-            },
-            child: const Text('Copier'),
+          Text(
+            '$count erreur${count > 1 ? 's' : ''} gardée${count > 1 ? 's' : ''} '
+            'sur cet appareil, rien n’est envoyé.',
+            style: const TextStyle(color: BtfColors.blush),
           ),
-          TextButton(
-            onPressed: () => setState(log.clear),
-            child: const Text('Effacer'),
+          Wrap(
+            spacing: 4,
+            children: [
+              TextButton(
+                onPressed: () async {
+                  await Clipboard.setData(ClipboardData(text: text));
+                  if (!context.mounted) return;
+                  ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                    const SnackBar(content: Text('Rapport copié')),
+                  );
+                },
+                child: const Text('Copier'),
+              ),
+              TextButton(
+                onPressed: () => setState(log.clear),
+                child: const Text('Effacer'),
+              ),
+            ],
           ),
         ],
       ),
