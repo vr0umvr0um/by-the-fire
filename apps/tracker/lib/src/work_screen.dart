@@ -310,10 +310,7 @@ Future<void> rateWork(
 ) async {
   final rating = ref.read(catalogStoreProvider).rating(kind, id);
   final messenger = ScaffoldMessenger.of(context);
-  final chosen = await showDialog<int>(
-    context: context,
-    builder: (context) => _RatingDialog(rating),
-  );
+  final chosen = await askRating(context, rating);
   if (chosen == null) return;
   // 0: « Retirer la note ».
   final tracker = ref.read(trackerProvider)
@@ -413,40 +410,6 @@ Future<bool> markEpisodesAsked(
       .read(trackerProvider)
       .markEpisodes(show, episodes, at: day.at, onRelease: day.onRelease);
   return true;
-}
-
-class _RatingDialog extends StatelessWidget {
-  const _RatingDialog(this.rating);
-
-  final int? rating;
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Ma note'),
-    content: Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        for (var n = 1; n <= 10; n++)
-          ChoiceChip(
-            label: Text('$n'),
-            selected: rating == n,
-            onSelected: (_) => Navigator.of(context).pop(n),
-          ),
-      ],
-    ),
-    actions: [
-      if (rating != null)
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(0),
-          child: const Text('Retirer la note'),
-        ),
-      TextButton(
-        onPressed: () => Navigator.of(context).pop(),
-        child: const Text('Annuler'),
-      ),
-    ],
-  );
 }
 
 class _Series extends ConsumerWidget {

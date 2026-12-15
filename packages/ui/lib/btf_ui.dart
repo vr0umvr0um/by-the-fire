@@ -10,3 +10,4 @@ export 'src/tv_logo.dart';
 export 'src/placeholder_home.dart';
 export 'src/skeleton.dart';
 export 'src/clear_button.dart';
+export 'src/rating_dialog.dart';

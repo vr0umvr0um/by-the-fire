@@ -958,6 +958,44 @@ void main() {
       expect(WatchLink.parse(null), isNull);
     });
 
+    testWidgets('a film is rated from its page', (tester) async {
+      final store = (await tester.runAsync(
+        () => _storeWithChannels(3, extra: movies),
+      ))!;
+      addTearDown(store.close);
+      store.setManualMatch(
+        {
+          for (final i in store.items(
+            store.sources().single.id,
+            ContentKind.movie,
+          ))
+            if (i.title == 'Inception') i.groupKey,
+        },
+        const TmdbCandidate(
+          id: 27205,
+          title: 'Inception',
+          originalTitle: 'Inception',
+        ),
+      );
+      await tester.pumpWidget(_app(store, FormFactor.desktop));
+      await tester.pump();
+      await tester.tap(find.text('Films').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Inception').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Noter'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('8'));
+      await tester.pumpAndSettle();
+      expect(store.rating(TmdbKind.movie, 27205), 8);
+      await tester.tap(find.text('Ma note : 8/10'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Retirer la note'));
+      await tester.pumpAndSettle();
+      expect(store.rating(TmdbKind.movie, 27205), isNull);
+      expect(find.text('Noter'), findsOneWidget);
+    });
+
     testWidgets('« Ajouter à ma liste », then « Suivie »', (tester) async {
       final store = (await tester.runAsync(
         () => _storeWithChannels(3, extra: movies),
