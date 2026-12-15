@@ -361,6 +361,22 @@ void main() {
     expect(settings.right - text.right, greaterThanOrEqualTo(4));
   });
 
+  testWidgets('on a phone, the eight tabs show their icons only', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 900) * 2;
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    final store = (await tester.runAsync(() => _storeWithChannels(1)))!;
+    addTearDown(store.close);
+    await tester.pumpWidget(_app(store, FormFactor.mobile));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(
+      tester.widget<NavigationBar>(find.byType(NavigationBar)).labelBehavior,
+      NavigationDestinationLabelBehavior.alwaysHide,
+    );
+  });
+
   for (final (formFactor, size, scale) in [
     (FormFactor.mobile, const Size(360, 640), 1.6),
     (FormFactor.tv, const Size(960, 540), 1.3),

@@ -908,80 +908,90 @@ class _VodOverlay extends StatelessWidget {
               _title(context),
               const Spacer(),
               _seekBar(),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  if (showButtons) ...[
-                    IconButton(
-                      iconSize: 32,
-                      icon: Icon(seekIcon(step, forward: false)),
-                      onPressed: () => onSeekBy(-step),
-                    ),
-                    StreamBuilder<bool>(
-                      stream: player.stream.playing,
-                      builder: (context, _) => IconButton(
-                        focusNode: playFocus,
-                        iconSize: 48,
-                        icon: Icon(
-                          player.state.playing
-                              ? Icons.pause_circle
-                              : Icons.play_circle,
+              // Up to nine buttons: a bit smaller rather than cut on a phone.
+              Center(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (showButtons) ...[
+                        IconButton(
+                          iconSize: 32,
+                          icon: Icon(seekIcon(step, forward: false)),
+                          onPressed: () => onSeekBy(-step),
                         ),
-                        onPressed: onPlayPause,
-                      ),
-                    ),
-                    IconButton(
-                      iconSize: 32,
-                      icon: Icon(seekIcon(step, forward: true)),
-                      onPressed: () => onSeekBy(step),
-                    ),
-                  ] else
-                    StreamBuilder<bool>(
-                      stream: player.stream.playing,
-                      builder: (context, _) => Icon(
-                        player.state.playing ? Icons.pause : Icons.play_arrow,
-                        size: 32,
-                      ),
-                    ),
-                  SizedBox(width: narrow ? 8 : 24),
-                  IconButton(
-                    tooltip: 'Pistes audio et sous-titres',
-                    icon: const Icon(Icons.subtitles_outlined),
-                    onPressed: onTracks,
-                  ),
-                  if (next case final next?)
-                    narrow
-                        ? IconButton(
-                            tooltip: next,
-                            icon: const Icon(Icons.skip_next),
-                            onPressed: onNext,
-                          )
-                        : TextButton.icon(
-                            icon: const Icon(Icons.skip_next),
-                            label: Text(next),
-                            onPressed: onNext,
+                        StreamBuilder<bool>(
+                          stream: player.stream.playing,
+                          builder: (context, _) => IconButton(
+                            focusNode: playFocus,
+                            iconSize: 48,
+                            icon: Icon(
+                              player.state.playing
+                                  ? Icons.pause_circle
+                                  : Icons.play_circle,
+                            ),
+                            onPressed: onPlayPause,
                           ),
-                  if (onSmall != null)
-                    IconButton(
-                      tooltip: "Image dans l'image",
-                      icon: const Icon(Icons.picture_in_picture_alt),
-                      onPressed: onSmall,
-                    ),
-                  if (orientationLock) ...[
-                    const OrientationLock(),
-                    const TouchLockButton(),
-                  ],
-                  if (onFullscreen != null)
-                    IconButton(
-                      tooltip: fullscreen
-                          ? 'Quitter le plein écran'
-                          : 'Plein écran',
-                      icon: Icon(
-                        fullscreen ? Icons.fullscreen_exit : Icons.fullscreen,
+                        ),
+                        IconButton(
+                          iconSize: 32,
+                          icon: Icon(seekIcon(step, forward: true)),
+                          onPressed: () => onSeekBy(step),
+                        ),
+                      ] else
+                        StreamBuilder<bool>(
+                          stream: player.stream.playing,
+                          builder: (context, _) => Icon(
+                            player.state.playing
+                                ? Icons.pause
+                                : Icons.play_arrow,
+                            size: 32,
+                          ),
+                        ),
+                      SizedBox(width: narrow ? 8 : 24),
+                      IconButton(
+                        tooltip: 'Pistes audio et sous-titres',
+                        icon: const Icon(Icons.subtitles_outlined),
+                        onPressed: onTracks,
                       ),
-                      onPressed: onFullscreen,
-                    ),
-                ],
+                      if (next case final next?)
+                        narrow
+                            ? IconButton(
+                                tooltip: next,
+                                icon: const Icon(Icons.skip_next),
+                                onPressed: onNext,
+                              )
+                            : TextButton.icon(
+                                icon: const Icon(Icons.skip_next),
+                                label: Text(next),
+                                onPressed: onNext,
+                              ),
+                      if (onSmall != null)
+                        IconButton(
+                          tooltip: "Image dans l'image",
+                          icon: const Icon(Icons.picture_in_picture_alt),
+                          onPressed: onSmall,
+                        ),
+                      if (orientationLock) ...[
+                        const OrientationLock(),
+                        const TouchLockButton(),
+                      ],
+                      if (onFullscreen != null)
+                        IconButton(
+                          tooltip: fullscreen
+                              ? 'Quitter le plein écran'
+                              : 'Plein écran',
+                          icon: Icon(
+                            fullscreen
+                                ? Icons.fullscreen_exit
+                                : Icons.fullscreen,
+                          ),
+                          onPressed: onFullscreen,
+                        ),
+                    ],
+                  ),
+                ),
               ),
               if (remoteHint)
                 const Center(
