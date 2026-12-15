@@ -139,6 +139,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       return Scaffold(
         body: SafeArea(child: body),
         bottomNavigationBar: NavigationBar(
+          // Eight labels do not fit a phone's width: a long press names them.
+          labelBehavior: NavigationDestinationLabelBehavior.alwaysHide,
           selectedIndex: _tab,
           onDestinationSelected: (i) => setState(() {
             _tab = i;
