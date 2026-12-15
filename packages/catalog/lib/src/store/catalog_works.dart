@@ -323,7 +323,15 @@ extension CatalogWorks on CatalogStore {
 
   /// Movies and episodes started but not finished, most recent first; one
   /// entry per work. Series given up (« Arrêtée ») are left out.
-  List<PlaybackProgress> continueWatching(int sourceId, {int limit = 30}) {
+  List<PlaybackProgress> continueWatching(int sourceId, {int limit = 30}) =>
+      lastPlayed(
+        sourceId,
+        limit: limit * 4,
+      ).where((p) => p.resumable).take(limit).toList();
+
+  /// What was played last of each work, most recent first, finished or not.
+  /// Series given up are left out. Reads [limit] positions.
+  List<PlaybackProgress> lastPlayed(int sourceId, {int limit = 120}) {
     final seen = <String>{};
     final out = <PlaybackProgress>[];
     for (final r in db.select(
@@ -332,12 +340,10 @@ extension CatalogWorks on CatalogStore {
       'FROM tmdb_matches m JOIN library l ON l.tmdb_id = m.tmdb_id '
       "WHERE l.kind = 'tv' AND l.status = 'stopped')) "
       'ORDER BY updated_at DESC LIMIT ?',
-      [sourceId, limit * 4],
+      [sourceId, limit],
     )) {
       final p = _progress(r);
-      if (!seen.add(p.groupKey) || !p.resumable) continue;
-      out.add(p);
-      if (out.length == limit) break;
+      if (seen.add(p.groupKey)) out.add(p);
     }
     return out;
   }
