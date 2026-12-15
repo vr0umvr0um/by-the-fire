@@ -357,6 +357,33 @@ class HomeHeader extends ConsumerWidget {
   }
 }
 
+/// The last work played that has a sequel: where it was left, or the next
+/// episode out when the last one is finished (then without progress).
+(CatalogItem, String?, PlaybackProgress?)? _resumed(
+  CatalogStore store,
+  int sourceId,
+  CatalogItem? Function(PlaybackProgress) workOf,
+  List<FollowedWork> followed,
+  DateTime now,
+) {
+  for (final p in store.lastPlayed(sourceId)) {
+    final item = workOf(p);
+    if (item == null) continue;
+    if (p.resumable) return (item, p.label, p);
+    if (p.kind != ContentKind.episode || item.tmdb == null) continue;
+    final next = followed
+        .where(
+          (w) => w.entry.kind == TmdbKind.tv && w.entry.tmdbId == item.tmdb!.id,
+        )
+        .firstOrNull
+        ?.next;
+    if (next != null && next.airedBy(now)) {
+      return (item, [next.code, ?next.name].join(' · '), null);
+    }
+  }
+  return null;
+}
+
 /// The rows chosen in the Réglages, those with something to show.
 class HomeRows extends ConsumerWidget {
   const HomeRows({super.key, required this.onFocus});
@@ -405,6 +432,11 @@ class HomeRows extends ConsumerWidget {
       for (final p in store.continueWatching(source.id))
         if (workOf(p) case final item?) (p, item),
     ];
+    final showResume = homeRows(store)
+        .any((r) => r.$1 == HomeRow.resume && r.$2);
+    final resume = showResume
+        ? _resumed(store, source.id, workOf, ref.watch(followedProvider), now)
+        : null;
     final favorites = store.favoriteChannels(source.id);
     final favoriteIds = {for (final f in favorites) f.id};
     final channels = <CatalogItem>[
@@ -457,10 +489,11 @@ class HomeRows extends ConsumerWidget {
             for (var i = 0; i < favorites.length; i++) channel(favorites, i),
           ]);
         case HomeRow.resume:
-          if (started.firstOrNull case (final p, final item)) {
+          if (resume case (final item, final label, final p)) {
             rows.add(
               _ResumeCard(
                 item: item,
+                label: label,
                 progress: p,
                 autofocus: first && !mobile,
                 onFocused: () => onFocus(item),
@@ -471,12 +504,9 @@ class HomeRows extends ConsumerWidget {
           }
         case HomeRow.continueWatching:
           add(row, [
-            for (final (p, item) in started.skip(
-              homeRows(store).any((r) => r.$1 == HomeRow.resume && r.$2)
-                  ? 1
-                  : 0,
-            ))
-              work(item, line: p.label, progress: p.fraction),
+            for (final (p, item) in started)
+              if (item.id != resume?.$1.id)
+                work(item, line: p.label, progress: p.fraction),
           ]);
         case HomeRow.nextEpisodes:
           add(row, [
@@ -697,6 +727,7 @@ class CardTile extends StatelessWidget {
 class _ResumeCard extends StatelessWidget {
   const _ResumeCard({
     required this.item,
+    required this.label,
     required this.progress,
     required this.onTap,
     required this.onFocused,
@@ -704,14 +735,20 @@ class _ResumeCard extends StatelessWidget {
   });
 
   final CatalogItem item;
-  final PlaybackProgress progress;
+  final String? label;
+
+  /// Null for the next episode, not started.
+  final PlaybackProgress? progress;
   final VoidCallback onTap;
   final VoidCallback onFocused;
   final bool autofocus;
 
   @override
   Widget build(BuildContext context) {
-    final left = (progress.duration - progress.position).inMinutes;
+    final progress = this.progress;
+    final left = progress == null
+        ? null
+        : (progress.duration - progress.position).inMinutes;
     final backdrop = item.tmdb?.backdropUrl;
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
@@ -752,7 +789,7 @@ class _ResumeCard extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
-                  if (progress.label case final label?)
+                  if (label case final label?)
                     Text(
                       label,
                       maxLines: 1,
@@ -760,13 +797,19 @@ class _ResumeCard extends StatelessWidget {
                       style: const TextStyle(color: BtfColors.blush),
                     ),
                   const SizedBox(height: 8),
-                  LinearProgressIndicator(
-                    value: progress.fraction,
-                    color: BtfColors.rose,
-                  ),
-                  const SizedBox(height: 4),
+                  if (progress != null) ...[
+                    LinearProgressIndicator(
+                      value: progress.fraction,
+                      color: BtfColors.rose,
+                    ),
+                    const SizedBox(height: 4),
+                  ],
                   Text(
-                    left <= 1 ? 'Presque fini' : 'Encore $left min',
+                    left == null
+                        ? 'Épisode suivant'
+                        : left <= 1
+                        ? 'Presque fini'
+                        : 'Encore $left min',
                     style: const TextStyle(
                       color: BtfColors.blush,
                       fontSize: 12,

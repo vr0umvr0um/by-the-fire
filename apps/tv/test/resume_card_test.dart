@@ -1,0 +1,107 @@
+import 'dart:io';
+
+import 'package:btf_catalog/btf_catalog.dart';
+import 'package:btf_tv/main.dart';
+import 'package:btf_tv/src/data/providers.dart';
+import 'package:btf_tv/src/platform/form_factor.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  Future<CatalogStore> playlist() async {
+    final store = CatalogStore.inMemory();
+    final id = store.addSource(kind: SourceKind.m3u, name: 'Test', url: 'x');
+    final dir = await Directory.systemTemp.createTemp('btf');
+    final file = File('${dir.path}/list.m3u');
+    await file.writeAsString(
+      [
+        '#EXTM3U',
+        for (final title in ['Lost S01 E01', 'Lost S01 E02', 'Dark S01 E01'])
+          '#EXTINF:-1 group-title="FR | SERIES",$title\n'
+              'http://x/series/1/${title.replaceAll(' ', '')}.mkv',
+      ].join('\n'),
+    );
+    await M3uImporter(store: store, sourceId: id, location: file.path).run();
+    store.setSetting(
+      ImportController.rulesSettingKey(id),
+      '${TitleParser.rulesVersion}',
+    );
+    await dir.delete(recursive: true);
+    return store;
+  }
+
+  testWidgets('« Reprendre » follows the last series watched, also between '
+      'two episodes', (tester) async {
+    final store = (await tester.runAsync(playlist))!;
+    addTearDown(store.close);
+    final source = store.sources().single.id;
+    final episodes = store.items(source, ContentKind.episode);
+
+    void played(String title, int minutes, DateTime at) {
+      final ep = episodes.firstWhere((e) => e.title.contains(title));
+      store.saveProgress(
+        PlaybackProgress(
+          sourceId: source,
+          kind: ContentKind.episode,
+          externalId: ep.externalId,
+          groupKey: ep.groupKey,
+          label: '$title · S01E01',
+          position: Duration(minutes: minutes),
+          duration: const Duration(minutes: 40),
+          updatedAt: at,
+        ),
+      );
+    }
+
+    final lost = episodes.firstWhere((e) => e.title.contains('Lost'));
+    store.setManualMatch([
+      lost.groupKey,
+    ], const TmdbCandidate(id: 4607, title: 'Lost', originalTitle: 'Lost'));
+    store.putInLibrary(
+      LibraryEntry(
+        kind: TmdbKind.tv,
+        tmdbId: 4607,
+        status: LibraryStatus.following,
+        title: 'Lost',
+        addedAt: DateTime(2026),
+      ),
+    );
+    final show = TmdbShow.fromJson({
+      'id': 4607,
+      'name': 'Lost',
+      'status': 'Ended',
+      'seasons': [
+        {'season_number': 1},
+      ],
+      'season/1': {
+        'season_number': 1,
+        'episodes': [
+          {'episode_number': 1, 'air_date': '2004-09-22'},
+          {'episode_number': 2, 'air_date': '2004-09-29', 'name': 'Le pilote'},
+        ],
+      },
+    });
+    store.cacheShow(show, language: 'fr');
+    store.markEpisodes(show, [show.episodes.first], device: 'test');
+
+    played('Dark', 1, DateTime(2026, 12, 14));
+    played('Lost', 39, DateTime(2026, 12, 15));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          formFactorProvider.overrideWithValue(FormFactor.desktop),
+          catalogStoreProvider.overrideWithValue(store),
+        ],
+        child: const ByTheFireTvApp(),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Reprendre'), findsOneWidget);
+    expect(find.text('S01E02 · Le pilote'), findsOneWidget);
+    expect(find.text('Épisode suivant'), findsOneWidget);
+    // The other one stays within reach.
+    expect(find.text('Continuer'), findsOneWidget);
+    expect(find.text('Dark · S01E01'), findsOneWidget);
+  });
+}
