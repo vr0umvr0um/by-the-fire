@@ -191,6 +191,11 @@ class _WorkScreenState extends ConsumerState<WorkScreen> {
         null => null,
       },
       onList: () => _toggleList(lead),
+      myRating: switch (lead.tmdb) {
+        final t? => store.rating(_listKind(lead), t.id),
+        null => null,
+      },
+      onRate: () => _rate(lead),
     );
     return Scaffold(
       // The same title as the header: TMDB's, in the user's language.
@@ -207,6 +212,17 @@ class _WorkScreenState extends ConsumerState<WorkScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _rate(CatalogItem lead) async {
+    final id = lead.tmdb?.id;
+    if (id == null) return;
+    final kind = _listKind(lead);
+    final store = ref.read(catalogStoreProvider);
+    final chosen = await askRating(context, store.rating(kind, id));
+    if (chosen == null || !mounted) return;
+    store.setRating(kind, id, chosen == 0 ? null : chosen);
+    ref.read(userDataRevisionProvider.notifier).bump();
   }
 
   /// Name, visibility and TMDB entry of the whole work (every version).
@@ -345,6 +361,8 @@ class _Header extends StatelessWidget {
     required this.compact,
     this.inList,
     this.onList,
+    this.myRating,
+    this.onRate,
     this.trailer,
     this.cast = const [],
     this.original,
@@ -358,6 +376,10 @@ class _Header extends StatelessWidget {
   /// In « Suivie »; null when TMDB does not know the work.
   final bool? inList;
   final VoidCallback? onList;
+
+  /// Out of 10, shared with the tracker; null when not rated.
+  final int? myRating;
+  final VoidCallback? onRate;
 
   /// YouTube page of the trailer (TMDB), opened in SmartTube when there,
   /// else in the YouTube app or the browser.
@@ -457,6 +479,17 @@ class _Header extends StatelessWidget {
                 ),
                 label: Text(inList! ? 'Dans ma liste' : 'Ajouter à ma liste'),
                 onPressed: onList,
+              ),
+            if (inList != null)
+              OutlinedButton.icon(
+                icon: Icon(
+                  myRating == null ? Icons.thumb_up_outlined : Icons.thumb_up,
+                  color: myRating == null ? null : BtfColors.rose,
+                ),
+                label: Text(
+                  myRating == null ? 'Noter' : 'Ma note : $myRating/10',
+                ),
+                onPressed: onRate,
               ),
             if (trailer case final url?)
               OutlinedButton.icon(
