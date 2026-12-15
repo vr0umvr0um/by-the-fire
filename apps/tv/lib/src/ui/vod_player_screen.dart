@@ -15,6 +15,7 @@ import '../platform/player_window.dart';
 import '../player/playback.dart';
 import 'focus_tile.dart';
 import 'fullscreen.dart';
+import 'intro_skip.dart';
 import 'player_extras.dart';
 import 'player_gestures.dart';
 import 'tracks_dialog.dart';
@@ -147,6 +148,11 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
   bool _credits = false;
   bool _creditsDismissed = false;
 
+  /// Opening credits of an episode: skipped up to their end, or that end
+  /// to mark. Back hides « Passer le générique » for this episode.
+  IntroOffer _intro = IntroOffer.none;
+  bool _introDismissed = false;
+
   /// The remembered languages were applied to the current entry.
   bool _tracksApplied = false;
 
@@ -188,6 +194,10 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
           if (credits != _credits && mounted) {
             setState(() => _credits = credits);
           }
+          final intro = _entry.kind == ContentKind.episode
+              ? introOffer(p, introEndOf(_store, _entry.groupKey))
+              : IntroOffer.none;
+          if (intro != _intro && mounted) setState(() => _intro = intro);
           if (DateTime.now().difference(_lastSave).inSeconds >= 10) _save();
         }),
       )
@@ -279,6 +289,21 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
     _creditsDismissed = true;
   });
 
+  void _skipIntro() {
+    final end = introEndOf(_store, _entry.groupKey);
+    if (end != null) _player.seek(end);
+  }
+
+  void _markIntroEnd() {
+    rememberIntroEnd(_store, _entry.groupKey, _position);
+    setState(() => _intro = IntroOffer.mark);
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      const SnackBar(
+        content: Text('Fin du générique retenue pour cette série'),
+      ),
+    );
+  }
+
   void _cancelCountdown() {
     _nextTimer?.cancel();
     setState(() => _nextIn = null);
@@ -317,6 +342,8 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
       _nextIn = null;
       _credits = false;
       _creditsDismissed = false;
+      _intro = IntroOffer.none;
+      _introDismissed = false;
       _tracksApplied = false;
       _index = index;
       _logged = false;
@@ -558,6 +585,18 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
         return KeyEventResult.handled;
       }
     }
+    if (_intro == IntroOffer.skip &&
+        !_introDismissed &&
+        event is KeyDownEvent) {
+      if (_okKeys.contains(key)) {
+        _skipIntro();
+        return KeyEventResult.handled;
+      }
+      if (playerBackKeys.contains(key)) {
+        setState(() => _introDismissed = true);
+        return KeyEventResult.handled;
+      }
+    }
     if (_credits && _nextIn == null && event is KeyDownEvent) {
       if (_okKeys.contains(key) || key == LogicalKeyboardKey.keyN) {
         _open(_index + 1, resume: false);
@@ -695,6 +734,9 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
                                 onFullscreen: desktop ? toggleFullscreen : null,
                                 onSmall: desktop ? toggleSmall : null,
                                 orientationLock: mobile && !desktop,
+                                onMarkIntro: _intro == IntroOffer.mark
+                                    ? _markIntroEnd
+                                    : null,
                               ),
                             ),
                           ),
@@ -731,6 +773,22 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
                               () => _open(_index + 1, resume: false),
                             ),
                             ('Rester', _skipCreditsLater),
+                          ],
+                        )
+                      else if (_intro == IntroOffer.skip &&
+                          !_introDismissed &&
+                          !isSmall)
+                        PlayerBanner(
+                          text: 'Générique de début',
+                          hint: mobile
+                              ? null
+                              : 'OK : passer le générique · Retour : rester',
+                          actions: [
+                            ('Passer le générique', _skipIntro),
+                            (
+                              'Rester',
+                              () => setState(() => _introDismissed = true),
+                            ),
                           ],
                         )
                       else if (sleepWarning)
@@ -786,6 +844,7 @@ class _VodOverlay extends StatelessWidget {
     this.fullscreen = false,
     this.onFullscreen,
     this.onSmall,
+    this.onMarkIntro,
   });
 
   final Playback player;
@@ -816,6 +875,9 @@ class _VodOverlay extends StatelessWidget {
 
   /// Null where the window cannot shrink (TV, phone).
   final VoidCallback? onSmall;
+
+  /// « Fin du générique » at this moment; null when it cannot be marked.
+  final VoidCallback? onMarkIntro;
 
   /// Back, the title, the episode.
   Widget _title(BuildContext context) {
@@ -950,6 +1012,18 @@ class _VodOverlay extends StatelessWidget {
                           ),
                         ),
                       SizedBox(width: narrow ? 8 : 24),
+                      if (onMarkIntro case final mark?)
+                        narrow
+                            ? IconButton(
+                                tooltip: 'Fin du générique',
+                                icon: const Icon(Icons.flag_outlined),
+                                onPressed: mark,
+                              )
+                            : TextButton.icon(
+                                icon: const Icon(Icons.flag_outlined),
+                                label: const Text('Fin du générique'),
+                                onPressed: mark,
+                              ),
                       IconButton(
                         tooltip: 'Pistes audio et sous-titres',
                         icon: const Icon(Icons.subtitles_outlined),
