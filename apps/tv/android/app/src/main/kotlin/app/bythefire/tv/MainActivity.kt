@@ -13,6 +13,8 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.drawable.Icon
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -161,6 +163,7 @@ class MainActivity : FlutterActivity() {
                         result.success(null)
                     }
                     "openInSmartTube" -> result.success(openInSmartTube(call.argument<String>("url")!!))
+                    "onWifi" -> result.success(onWifi())
                     "recognizeSpeech" -> recognizeSpeech(result)
                     "leavePlayback" -> {
                         leavePlayback()
@@ -169,6 +172,15 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    /** On Wi-Fi or cable, through a VPN too; false on mobile data or offline. */
+    private fun onWifi(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
+        val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val network = manager.getNetworkCapabilities(manager.activeNetwork) ?: return false
+        return network.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+            network.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
     }
 
     /** Opens a YouTube link in SmartTube, beta or stable; false when neither is there. */

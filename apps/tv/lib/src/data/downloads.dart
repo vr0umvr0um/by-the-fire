@@ -6,6 +6,7 @@ import 'package:btf_catalog/btf_catalog.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../platform/android_apps.dart';
 import '../ui/vod_player_screen.dart' show VodEntry;
 import 'providers.dart';
 
@@ -37,7 +38,16 @@ final downloadUrlProvider = Provider<Future<Uri?> Function(VodEntry)>(
   },
 );
 
-enum DownloadStatus { queued, running, done, failed }
+/// Setting: 'false' to download with the mobile data too.
+const downloadWifiKey = 'tv.downloads.wifi';
+
+final onWifiProvider = Provider<Future<bool> Function()>((ref) => onWifi);
+
+/// How often a download waiting for the Wi-Fi looks for it.
+final downloadRetryProvider = Provider((ref) => const Duration(seconds: 15));
+
+/// [waiting]: for the Wi-Fi.
+enum DownloadStatus { queued, waiting, running, done, failed }
 
 class Download {
   const Download(
@@ -121,10 +131,14 @@ class Downloads extends Notifier<Map<String, Download>> {
   HttpClient? _client;
   bool _running = false;
   bool _cancelled = false;
+  Timer? _retry;
 
   @override
   Map<String, Download> build() {
-    ref.onDispose(() => _client?.close(force: true));
+    ref.onDispose(() {
+      _client?.close(force: true);
+      _retry?.cancel();
+    });
     unawaited(_read());
     return {};
   }
@@ -226,14 +240,39 @@ class Downloads extends Notifier<Map<String, Download>> {
     try {
       while (true) {
         final next = state.entries
-            .where((d) => d.value.status == DownloadStatus.queued)
+            .where(
+              (d) =>
+                  d.value.status == DownloadStatus.queued ||
+                  d.value.status == DownloadStatus.waiting,
+            )
             .firstOrNull;
         if (next == null) break;
+        if (!await _allowed()) {
+          state = {
+            for (final MapEntry(:key, :value) in state.entries)
+              key: value.status == DownloadStatus.queued
+                  ? value.copyWith(status: DownloadStatus.waiting)
+                  : value,
+          };
+          _retryLater();
+          break;
+        }
+        // Removed meanwhile.
+        if (!state.containsKey(next.key)) continue;
         await _download(next.key, next.value.entry);
       }
     } finally {
       _running = false;
     }
+  }
+
+  Future<bool> _allowed() async =>
+      ref.read(catalogStoreProvider).setting(downloadWifiKey) == 'false' ||
+      await ref.read(onWifiProvider)();
+
+  void _retryLater() {
+    _retry?.cancel();
+    _retry = Timer(ref.read(downloadRetryProvider), _run);
   }
 
   void _set(String key, Download Function(Download) change) {
@@ -269,6 +308,7 @@ class Downloads extends Notifier<Map<String, Download>> {
         mode: resumed ? FileMode.append : FileMode.write,
       );
       var shown = DateTime.now();
+      var checked = shown;
       try {
         await for (final chunk in response) {
           sink.add(chunk);
@@ -278,6 +318,10 @@ class Downloads extends Notifier<Map<String, Download>> {
           if (now.difference(shown) > const Duration(milliseconds: 300)) {
             shown = now;
             _set(key, (d) => d.copyWith(received: received, total: total));
+          }
+          if (now.difference(checked) > const Duration(seconds: 5)) {
+            checked = now;
+            if (!await _allowed()) throw const SocketException('no Wi-Fi');
           }
         }
       } finally {
@@ -298,10 +342,14 @@ class Downloads extends Notifier<Map<String, Download>> {
       );
     } on Object {
       if (_cancelled) return;
+      // The Wi-Fi went away: goes on when it is back.
+      final status = await _allowed()
+          ? DownloadStatus.failed
+          : DownloadStatus.waiting;
       _set(
         key,
         (d) => d.copyWith(
-          status: DownloadStatus.failed,
+          status: status,
           received: part.existsSync() ? part.lengthSync() : 0,
         ),
       );

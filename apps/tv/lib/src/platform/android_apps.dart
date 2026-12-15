@@ -33,3 +33,14 @@ Future<String?> recognizeSpeech() async {
     throw SpeechUnavailable();
   }
 }
+
+/// Whether the network is not the mobile data: Wi-Fi or cable. Always true
+/// on a computer.
+Future<bool> onWifi() async {
+  if (!Platform.isAndroid) return true;
+  try {
+    return await _channel.invokeMethod<bool>('onWifi') ?? true;
+  } on MissingPluginException {
+    return true; // An older app shell.
+  }
+}
