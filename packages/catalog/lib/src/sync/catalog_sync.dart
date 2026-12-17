@@ -2,7 +2,9 @@ import 'dart:convert';
 
 import '../model.dart';
 import '../store/catalog_store.dart';
+import '../store/track_preferences.dart';
 import '../tracking/availability.dart';
+import '../tracking/watch_journal.dart';
 import 'sync_merge.dart';
 
 /// A source of another device that is not on this one yet: its catalog,
@@ -29,7 +31,8 @@ class PendingSource {
 /// key: the list of sources (without credentials), the personal layer
 /// over the playlists, custom groups, favorites, playback progress, the
 /// watch journal, manual TMDB matches, the tracker's library, ratings and
-/// favorites, and some settings.
+/// favorites, the tracks and the end of the opening credits chosen for a
+/// series, and some settings.
 ///
 /// Keys are a family and a JSON list naming the element, e.g.
 /// `item:["<source uid>","live","1234"]`. Elements of a source are named
@@ -40,6 +43,10 @@ class PendingSource {
 extension CatalogSync on CatalogStore {
   /// Settings worth sharing; the others are about this device.
   static const sharedSettings = {'watch.threshold'};
+
+  /// Setting, followed by the group key of a series: where its opening
+  /// credits end, in seconds.
+  static const introEndPrefix = 'tv.intro.';
 
   /// Every shared element on this device, and the date of those that
   /// carry their own (playback progress).
@@ -199,8 +206,20 @@ extension CatalogSync on CatalogStore {
       );
     }
     for (final r in db.select('SELECT * FROM settings')) {
-      if (sharedSettings.contains(r['key'])) {
-        put('setting', [r['key']], {'value': r['value']});
+      final key = r['key'] as String;
+      if (sharedSettings.contains(key)) {
+        put('setting', [key], {'value': r['value']});
+      } else if (key.startsWith(introEndPrefix)) {
+        put(
+          'intro',
+          [key.substring(introEndPrefix.length)],
+          {'end': r['value']},
+        );
+      } else if (TrackPreferences.parseKey(key) case (final id, final group)
+          when uids.containsKey(id)) {
+        if (TrackPreference.fromJson(r['value'] as String?) case final p?) {
+          put('tracks', [uids[id], group], p.toJson());
+        }
       }
     }
     return (values: values, times: times);
@@ -217,6 +236,7 @@ extension CatalogSync on CatalogStore {
       'category' ||
       'item' ||
       'favorite' ||
+      'tracks' ||
       'progress' => uids.contains(name[0]),
       'member' => uids.contains(name[1]),
       'source' ||
@@ -228,6 +248,7 @@ extension CatalogSync on CatalogStore {
       'play' ||
       'library' ||
       'available' ||
+      'intro' ||
       'setting' => true,
       _ => false,
     };
@@ -495,6 +516,21 @@ extension CatalogSync on CatalogStore {
             [...name, v['name'], jsonEncode(v['langs'] ?? const [])],
           );
         }
+      case 'tracks':
+        final id = source(name[0]);
+        if (id == null) return false;
+        saveTrackPreference(
+          id,
+          name[1] as String,
+          v == null
+              ? null
+              : TrackPreference(
+                  audio: v['audio'] as String?,
+                  subtitle: v['subtitle'] as String?,
+                ),
+        );
+      case 'intro':
+        setSetting('$introEndPrefix${name[0]}', v?['end'] as String?);
       case 'setting':
         final key = name[0] as String;
         if (!sharedSettings.contains(key)) return false;

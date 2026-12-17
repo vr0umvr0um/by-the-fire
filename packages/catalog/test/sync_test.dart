@@ -460,6 +460,44 @@ void main() {
       },
     );
 
+    test('the tracks and the end of the credits of a series follow', () async {
+      const intro = '${CatalogSync.introEndPrefix}lost';
+      final a = device();
+      final tv = await addSource(a);
+      a.setTrackPreference(tv, 'mr. robot', audio: 'en', subtitle: 'fre');
+      a.setSetting(intro, '94');
+      final t0 = DateTime(2026, 12, 17, 10);
+      await sync(a, at: t0);
+
+      final b = device();
+      b.addSource(kind: SourceKind.m3u, name: 'autre', url: 'y'); // id shift
+      final first = await sync(b, at: t0.add(const Duration(minutes: 1)));
+      // The credits need no source; the tracks wait for theirs.
+      expect(b.setting(intro), '94');
+      final uid = b.pendingSourcesAfter(first).single.uid;
+      final tvB = await addSource(b, uid: uid);
+      await sync(b, at: t0.add(const Duration(minutes: 2)));
+      expect(tvB, isNot(tv));
+      expect(b.trackPreference(tvB, 'mr. robot')!.audio, 'en');
+      expect(b.trackPreference(tvB, 'mr. robot')!.subtitle, 'fre');
+
+      b.setTrackPreference(tvB, 'mr. robot', subtitle: TrackPreference.none);
+      b.setSetting(intro, '80');
+      await sync(b, at: t0.add(const Duration(minutes: 3)));
+      await sync(a, at: t0.add(const Duration(minutes: 4)));
+      expect(a.trackPreference(tv, 'mr. robot')!.audio, 'en');
+      expect(
+        a.trackPreference(tv, 'mr. robot')!.subtitle,
+        TrackPreference.none,
+      );
+      expect(a.setting(intro), '80');
+      // Agreed: nothing comes back.
+      for (final (i, s) in [b, a].indexed) {
+        final again = await sync(s, at: t0.add(Duration(minutes: 5 + i)));
+        expect(again.applied, 0);
+      }
+    });
+
     test('removing a source here leaves it on the other devices', () async {
       final a = device();
       final tv = await addSource(a);
