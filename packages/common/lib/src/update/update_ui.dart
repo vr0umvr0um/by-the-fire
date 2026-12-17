@@ -211,7 +211,7 @@ class UpdateSettingsTile extends ConsumerWidget {
             label: const Text('Nouveautés de cette version'),
             onPressed: () => showDialog<void>(
               context: context,
-              builder: (_) => _NotesDialog(target: target),
+              builder: (_) => ReleaseNotesDialog(target: target),
             ),
           ),
         const SizedBox(height: 4),
@@ -242,22 +242,24 @@ Future<void> showNotesAfterUpdate(
   if (seen == null || !context.mounted) return;
   await showDialog<void>(
     context: context,
-    builder: (_) => _NotesDialog(target: target),
+    builder: (_) => ReleaseNotesDialog(target: target),
   );
 }
 
 /// What changed in the installed version, read from its published release.
-class _NotesDialog extends ConsumerStatefulWidget {
-  const _NotesDialog({required this.target});
+class ReleaseNotesDialog extends ConsumerStatefulWidget {
+  const ReleaseNotesDialog({super.key, required this.target});
 
   final UpdateTarget target;
 
   @override
-  ConsumerState<_NotesDialog> createState() => _NotesDialogState();
+  ConsumerState<ReleaseNotesDialog> createState() => _ReleaseNotesDialogState();
 }
 
-class _NotesDialogState extends ConsumerState<_NotesDialog> {
-  late final _notes = ref.read(updaterProvider(widget.target)).notesOf();
+class _ReleaseNotesDialogState extends ConsumerState<ReleaseNotesDialog> {
+  late Future<String> _notes = _read();
+
+  Future<String> _read() => ref.read(updaterProvider(widget.target)).notesOf();
 
   @override
   Widget build(BuildContext context) {
@@ -268,8 +270,29 @@ class _NotesDialogState extends ConsumerState<_NotesDialog> {
         child: FutureBuilder<String>(
           future: _notes,
           builder: (context, snapshot) => switch (snapshot) {
-            AsyncSnapshot(hasError: true) => const Text(
-              'Impossible de lire les notes de version pour le moment.',
+            AsyncSnapshot(connectionState: ConnectionState.waiting) =>
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Center(child: CircularProgressIndicator()),
+              ),
+            AsyncSnapshot(hasError: true, :final error!) => Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Impossible de lire les notes de version.'),
+                const SizedBox(height: 8),
+                Text(
+                  updateErrorMessage(error),
+                  style: const TextStyle(color: BtfColors.blush),
+                ),
+                const SizedBox(height: 12),
+                FilledButton.tonal(
+                  onPressed: () => setState(() {
+                    _notes = _read();
+                  }),
+                  child: const Text('Réessayer'),
+                ),
+              ],
             ),
             AsyncSnapshot(hasData: true, :final data!) => SingleChildScrollView(
               child: Text(
@@ -278,10 +301,7 @@ class _NotesDialogState extends ConsumerState<_NotesDialog> {
                     : releaseNotesText(data),
               ),
             ),
-            _ => const Padding(
-              padding: EdgeInsets.all(16),
-              child: Center(child: CircularProgressIndicator()),
-            ),
+            _ => const SizedBox.shrink(),
           },
         ),
       ),

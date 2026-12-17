@@ -84,7 +84,7 @@ class UpdateController extends Notifier<UpdateState> {
       state = update == null ? UpdateUpToDate() : UpdateAvailable(update);
       return update;
     } on Object catch (e) {
-      state = UpdateFailed(_message(e));
+      state = UpdateFailed(updateErrorMessage(e));
       return null;
     }
   }
@@ -118,14 +118,16 @@ class UpdateController extends Notifier<UpdateState> {
       // update stays available.
       state = UpdateAvailable(update);
     } on Object catch (e) {
-      state = UpdateFailed(_message(e), update);
+      state = UpdateFailed(updateErrorMessage(e), update);
     }
   }
-
-  static String _message(Object e) => switch (e) {
-    UpdateException(:final message) => message,
-    SocketException() ||
-    HttpException() => 'Pas de connexion à GitHub. Réessaie plus tard.',
-    _ => 'Mise à jour impossible : $e',
-  };
 }
+
+/// What went wrong with GitHub or the installation, in words.
+String updateErrorMessage(Object e) => switch (e) {
+  UpdateException(:final message) => message,
+  SocketException() ||
+  HttpException() ||
+  TlsException() => 'Pas de connexion à GitHub. Réessaie plus tard.',
+  _ => 'Opération impossible : $e',
+};
