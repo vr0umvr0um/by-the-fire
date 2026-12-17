@@ -38,14 +38,25 @@ Future<T> _askTmdb<T>(
   }
 }
 
-/// The works of [sheet] the playlist has, the most popular first.
+/// The films or the series of [sheet] the playlist has, the newest first;
+/// undated ones at the end.
 List<CatalogItem> personWorks(
   CatalogStore store,
   int sourceId,
   TmdbPersonSheet sheet,
+  TmdbKind kind,
 ) {
+  final undated = DateTime(0);
+  final credits =
+      [
+        for (final c in sheet.credits)
+          if (c.kind == kind) c,
+      ]..sort(
+        (a, b) =>
+            (b.work.released ?? undated).compareTo(a.work.released ?? undated),
+      );
   final out = <CatalogItem>[];
-  for (final c in sheet.credits) {
+  for (final c in credits) {
     final item = store.itemForTmdb(sourceId, c.kind, c.work.id);
     if (item != null && !out.any((o) => o.groupKey == item.groupKey)) {
       out.add(item);
@@ -79,19 +90,43 @@ class PersonScreen extends ConsumerWidget {
     if (async.isLoading) {
       body = const Center(child: CircularProgressIndicator());
     } else if (async.value case final sheet? when source != null) {
-      final works = personWorks(
-        ref.watch(catalogStoreProvider),
-        source.id,
-        sheet,
-      );
+      final store = ref.watch(catalogStoreProvider);
+      final films = personWorks(store, source.id, sheet, TmdbKind.movie);
+      final series = personWorks(store, source.id, sheet, TmdbKind.tv);
+      List<Widget> section(
+        String label,
+        List<CatalogItem> works, {
+        bool autofocus = true,
+      }) => [
+        if (works.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: Text(
+              '$label · ${works.length}',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+          ),
+          PosterGrid(
+            count: works.length,
+            itemAt: (i) => works[i],
+            inList: true,
+            autofocus: autofocus,
+          ),
+        ],
+      ];
       body = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _Header(sheet: sheet, inPlaylist: works.length),
+          _Header(sheet: sheet, inPlaylist: films.length + series.length),
           Expanded(
-            child: works.isEmpty
+            child: films.isEmpty && series.isEmpty
                 ? message('Rien de $name dans ta playlist pour l’instant.')
-                : PosterGrid(count: works.length, itemAt: (i) => works[i]),
+                : ListView(
+                    children: [
+                      ...section('Films', films),
+                      ...section('Séries', series, autofocus: films.isEmpty),
+                    ],
+                  ),
           ),
         ],
       );

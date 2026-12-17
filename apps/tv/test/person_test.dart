@@ -80,17 +80,27 @@ void main() {
           'id': 124905,
           'title': 'Godzilla',
           'character': 'Joe Brody',
+          'release_date': '2014-05-14',
           'popularity': 20,
+        },
+        {
+          'media_type': 'movie',
+          'id': 27205,
+          'title': 'Inception',
+          'character': 'Le voisin',
+          'release_date': '2010-07-16',
+          'popularity': 90,
         },
       ],
     },
   });
 
-  test('an actor: what the playlist has of them, most popular first', () {
-    expect(
-      [for (final i in personWorks(store, source, cranston)) i.title],
-      ['Breaking Bad', 'Godzilla'],
-    );
+  test('an actor: films and series of the playlist, newest first', () {
+    List<String> titles(TmdbKind kind) => [
+      for (final i in personWorks(store, source, cranston, kind)) i.title,
+    ];
+    expect(titles(TmdbKind.movie), ['Godzilla', 'Inception']);
+    expect(titles(TmdbKind.tv), ['Breaking Bad']);
   });
 
   Widget app(Widget home, {TmdbSheet? sheet}) => ProviderScope(
@@ -110,8 +120,14 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(find.text('Bryan Cranston'), findsOneWidget);
-    expect(find.textContaining('2 dans ta playlist'), findsOneWidget);
-    expect(find.byType(PosterGrid), findsOneWidget);
+    expect(find.textContaining('3 dans ta playlist'), findsOneWidget);
+    expect(find.text('Films · 2'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Séries · 1'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.byType(PosterGrid), findsWidgets);
   });
 
   testWidgets('the search finds an actor and opens their page', (tester) async {
