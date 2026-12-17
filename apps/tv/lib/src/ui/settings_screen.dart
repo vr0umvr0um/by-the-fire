@@ -34,7 +34,6 @@ import 'works_screen.dart' show posterSizeKey;
 import 'playlist_editor_screen.dart';
 import 'source_transfer_screens.dart';
 import 'tmdb_settings.dart';
-import 'tracking_settings.dart';
 import 'watch_journal_screen.dart';
 
 /// Sources: refresh, choose the one shown, remove, add.
@@ -108,10 +107,6 @@ class SettingsScreen extends ConsumerWidget {
         const WatchSettingsTile(),
         const _PlaybackSettings(),
         const SizedBox(height: 32),
-        if (!ref.watch(formFactorProvider).isTv) ...[
-          const TrackingSettings(),
-          const SizedBox(height: 32),
-        ],
         LocalBackupTile(device: ref.watch(deviceNameProvider)),
         const SizedBox(height: 32),
         const UpdateSettingsTile(tvUpdates),

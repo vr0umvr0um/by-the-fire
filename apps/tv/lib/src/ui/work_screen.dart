@@ -1,5 +1,4 @@
 import 'package:btf_catalog/btf_catalog.dart';
-import 'package:btf_tracker/btf_tracker.dart' show showProvider;
 import 'package:btf_ui/btf_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -13,6 +12,7 @@ import '../data/following_episode.dart';
 import 'downloads_screen.dart';
 import 'edit_actions.dart';
 import 'focus_tile.dart';
+import 'followed_screen.dart' show readShow;
 import 'home_rows.dart' show CardRow, CardTile;
 import 'live_screen.dart';
 import 'person_screen.dart';
@@ -1149,9 +1149,7 @@ class _AllWatchedButton extends ConsumerWidget {
     final revision = ref.read(userDataRevisionProvider.notifier);
     final device = ref.read(deviceNameProvider);
     final tmdb = series.tmdb;
-    final show = tmdb == null
-        ? null
-        : await ref.read(showProvider(tmdb.id).future);
+    final show = tmdb == null ? null : await readShow(ref, tmdb.id);
     final now = DateTime.now();
     if (tmdb != null) {
       final states = store.watchStates(tmdb.id);

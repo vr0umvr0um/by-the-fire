@@ -1,8 +1,6 @@
-import 'dart:async';
 import 'dart:io';
 
 import 'package:btf_catalog/btf_catalog.dart';
-import 'package:btf_tracker/btf_tracker.dart' as tracker;
 import 'package:btf_ui/btf_ui.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -12,7 +10,6 @@ import 'package:media_kit/media_kit.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'src/data/providers.dart';
-import 'src/data/watch.dart';
 import 'src/platform/form_factor.dart';
 import 'src/ui/home_screen.dart';
 import 'src/ui/keyboard_help.dart';
@@ -34,29 +31,11 @@ Future<void> main() async {
         dbPathProvider.overrideWithValue(
           '${dir.path}${Platform.pathSeparator}catalog.db',
         ),
-        ...trackerOverrides,
       ],
       child: const ByTheFireTvApp(),
     ),
   );
 }
-
-/// The screens of the tracker, inside this app: the journal is signed as
-/// the player signs it, and « Regarder » opens the work here.
-final trackerOverrides = [
-  tracker.deviceNameProvider.overrideWith(
-    (ref) => ref.watch(deviceNameProvider),
-  ),
-  tracker.linkOpenerProvider.overrideWithValue((uri) async {
-    final route = watchLinkRoute(
-      RouteSettings(name: '${uri.path}?${uri.query}'),
-    );
-    final navigator = _navigator.currentState;
-    if (route == null || navigator == null) return false;
-    unawaited(navigator.push(route));
-    return true;
-  }),
-];
 
 /// Back to the previous screen (or closes the dialog in front).
 class BackIntent extends Intent {
