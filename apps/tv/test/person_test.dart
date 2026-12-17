@@ -109,6 +109,8 @@ void main() {
       catalogStoreProvider.overrideWithValue(store),
       personProvider.overrideWith((ref, id) async => cranston),
       tmdbSheetProvider.overrideWith((ref, key) async => sheet),
+      sagaProvider.overrideWith((ref, id) async => const []),
+      similarWorksProvider.overrideWith((ref, key) async => const []),
     ],
     child: MaterialApp(home: home),
   );

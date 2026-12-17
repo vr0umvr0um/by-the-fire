@@ -9,18 +9,18 @@ import 'works_screen.dart' show PosterGrid;
 /// An actor or a director, with the films and series TMDB knows of them;
 /// null offline or without a TMDB key.
 final personProvider = FutureProvider.autoDispose.family<TmdbPersonSheet?, int>(
-  (ref, id) => _askTmdb(ref, null, (client) => client.person(id)),
+  (ref, id) => askTmdb(ref, null, (client) => client.person(id)),
 );
 
 /// People of TMDB whose name matches; empty offline or without a TMDB key.
 final peopleSearchProvider = FutureProvider.autoDispose
     .family<List<TmdbPerson>, String>(
       (ref, query) =>
-          _askTmdb(ref, const [], (client) => client.searchPeople(query)),
+          askTmdb(ref, const [], (client) => client.searchPeople(query)),
     );
 
 /// [ask] in the user's language; [fallback] offline or without a key.
-Future<T> _askTmdb<T>(
+Future<T> askTmdb<T>(
   Ref ref,
   T fallback,
   Future<T> Function(TmdbClient client) ask,
