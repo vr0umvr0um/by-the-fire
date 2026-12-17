@@ -21,6 +21,37 @@ import 'tmdb_correction.dart';
 import 'vod_player_screen.dart';
 import 'works_screen.dart';
 
+/// What TMDB advises after a work, then the works like it; empty offline
+/// or without a TMDB key.
+final similarWorksProvider = FutureProvider.autoDispose
+    .family<List<TmdbCandidate>, (TmdbKind, int)>(
+      (ref, key) => askTmdb(ref, const [], (client) async {
+        final lists = await Future.wait([
+          client.recommendations(key.$1, key.$2),
+          client.similar(key.$1, key.$2),
+        ]);
+        return [...lists[0], ...lists[1]];
+      }),
+    );
+
+/// The films of a saga (TMDB id), in release order; empty offline or
+/// without a TMDB key.
+final sagaProvider = FutureProvider.autoDispose
+    .family<List<TmdbCandidate>, int>(
+      (ref, id) => askTmdb(ref, const [], (client) => client.collection(id)),
+    );
+
+/// The [works] the playlist has, in this order, once each.
+List<CatalogItem> worksInPlaylist(
+  CatalogStore store,
+  int sourceId,
+  TmdbKind kind,
+  Iterable<TmdbCandidate> works,
+) => [
+  for (final id in {for (final w in works) w.id})
+    ?store.itemForTmdb(sourceId, kind, id),
+];
+
 /// Detail of a movie or a series: every version (language, quality), and
 /// for a series its seasons and episodes.
 class WorkScreen extends ConsumerStatefulWidget {
@@ -211,6 +242,13 @@ class _WorkScreenState extends ConsumerState<WorkScreen> {
           const SizedBox(height: 24),
           ?body,
           if (sheet != null) _Cast(sheet.cast),
+          if (sheet != null && lead.tmdb != null)
+            _Related(
+              sourceId: source.id,
+              kind: _listKind(lead),
+              tmdbId: lead.tmdb!.id,
+              saga: sheet.collection,
+            ),
         ],
       ),
     );
@@ -349,6 +387,61 @@ class _Cast extends StatelessWidget {
               ),
             ),
           ),
+      ],
+    );
+  }
+}
+
+/// The saga of a film, then « Titres similaires »: what the playlist has.
+class _Related extends ConsumerWidget {
+  const _Related({
+    required this.sourceId,
+    required this.kind,
+    required this.tmdbId,
+    required this.saga,
+  });
+
+  final int sourceId;
+  final TmdbKind kind;
+  final int tmdbId;
+  final ({int id, String name})? saga;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final store = ref.watch(catalogStoreProvider);
+    final sagaFilms = saga == null
+        ? const <TmdbCandidate>[]
+        : ref.watch(sagaProvider(saga!.id)).value ?? const [];
+    final similar =
+        ref.watch(similarWorksProvider((kind, tmdbId))).value ?? const [];
+    final known = {tmdbId, for (final w in sagaFilms) w.id};
+    final width = ref.watch(formFactorProvider).isMobile ? 110.0 : 150.0;
+    Widget row(String title, Iterable<TmdbCandidate> works) {
+      final items = worksInPlaylist(store, sourceId, kind, works);
+      if (items.isEmpty) return const SizedBox.shrink();
+      return CardRow(
+        title: title,
+        cards: [
+          for (final item in items)
+            CardTile(
+              width: width,
+              image: Poster(url: item.poster, title: item.title),
+              title: item.renamed ? item.title : item.tmdb?.title ?? item.title,
+              line: (item.tmdb?.year ?? item.year)?.toString(),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => WorkScreen(item: item)),
+              ),
+            ),
+        ],
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (saga != null)
+          row(saga!.name, sagaFilms.where((w) => w.id != tmdbId)),
+        row('Titres similaires', similar.where((w) => !known.contains(w.id))),
       ],
     );
   }
