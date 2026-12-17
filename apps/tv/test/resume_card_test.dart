@@ -108,6 +108,55 @@ void main() {
     expect(find.text('Dark · S01E01'), findsOneWidget);
   });
 
+  testWidgets('on a phone, the title has more room than the image and '
+      '« Chercher » is whole', (tester) async {
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final store = (await tester.runAsync(playlist))!;
+    addTearDown(store.close);
+    final source = store.sources().single.id;
+    final lost = store.items(source, ContentKind.episode).first;
+    store.saveProgress(
+      PlaybackProgress(
+        sourceId: source,
+        kind: ContentKind.episode,
+        externalId: lost.externalId,
+        groupKey: lost.groupKey,
+        label: 'Lost · S01E01',
+        position: const Duration(minutes: 10),
+        duration: const Duration(minutes: 40),
+        updatedAt: DateTime(2026),
+      ),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          formFactorProvider.overrideWithValue(FormFactor.mobile),
+          catalogStoreProvider.overrideWithValue(store),
+        ],
+        child: const ByTheFireTvApp(),
+      ),
+    );
+    await tester.pump();
+    final title = tester.getRect(find.text('Reprendre')).left;
+    expect(title, lessThan(180));
+    final search = find.text('Chercher');
+    expect(
+      find.ancestor(
+        of: search,
+        matching: find.byWidgetPredicate(
+          (w) =>
+              w is SingleChildScrollView &&
+              w.scrollDirection == Axis.horizontal,
+        ),
+      ),
+      findsNothing,
+    );
+    expect(tester.getRect(search).right, lessThan(360));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('« Épisodes suivants » has only the series being watched', (
     tester,
   ) async {
