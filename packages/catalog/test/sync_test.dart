@@ -519,6 +519,46 @@ void main() {
       );
     });
 
+    test(
+      'only a refused renewal asks to sign in again, with its code',
+      () async {
+        var status = 401;
+        var answer = '{"error": "invalid_client"}';
+        final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        addTearDown(() => server.close(force: true));
+        server.listen((r) async {
+          r.response
+            ..statusCode = status
+            ..write(answer);
+          await r.response.close();
+        });
+        final auth = GoogleAuth(
+          const GoogleClient(id: 'id', secret: 'secret'),
+          accountsBase: 'http://127.0.0.1:${server.port}',
+        );
+        addTearDown(auth.close);
+        Matcher refusal(String code, {required bool signedOut}) => throwsA(
+          isA<GoogleException>()
+              .having((e) => e.message, 'message', contains(code))
+              .having((e) => e.signedOut, 'signedOut', signedOut),
+        );
+        await expectLater(
+          auth.accessToken('refresh'),
+          refusal('invalid_client', signedOut: true),
+        );
+        (status, answer) = (429, '{"error": "rate_limited"}');
+        await expectLater(
+          auth.accessToken('refresh'),
+          refusal('rate_limited', signedOut: false),
+        );
+        (status, answer) = (503, '');
+        await expectLater(
+          auth.accessToken('refresh'),
+          refusal('503', signedOut: false),
+        );
+      },
+    );
+
     test('sign-in polls go on through connection cuts', () async {
       google
         ..droppedPolls = 2
