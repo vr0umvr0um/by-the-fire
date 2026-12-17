@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/providers.dart';
 import 'edit_actions.dart';
 import 'focus_tile.dart';
+import 'watch_journal_screen.dart';
 import 'work_screen.dart';
 import 'works_screen.dart' show Poster, PosterGrid;
 
@@ -349,10 +350,25 @@ class _FollowedScreenState extends ConsumerState<FollowedScreen> {
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
-              child: Text(
-                'Ma liste',
-                style: Theme.of(context).textTheme.titleMedium
-                    ?.copyWith(color: BtfColors.rose),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Ma liste',
+                      style: Theme.of(context).textTheme.titleMedium
+                          ?.copyWith(color: BtfColors.rose),
+                    ),
+                  ),
+                  TextButton.icon(
+                    icon: const Icon(Icons.history),
+                    label: const Text('Historique'),
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const WatchJournalScreen(),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),

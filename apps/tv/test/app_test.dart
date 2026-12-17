@@ -1107,12 +1107,12 @@ void main() {
       await tester.tap(find.text('Réglages'));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
-        find.text('Voir le journal'),
+        find.text('Voir l’historique'),
         300,
         scrollable: find.byType(Scrollable).last,
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Voir le journal'));
+      await tester.tap(find.text('Voir l’historique'));
       await tester.pumpAndSettle();
       expect(find.text('Inception'), findsOneWidget);
       expect(find.textContaining('Vu le'), findsOneWidget);
@@ -1201,7 +1201,9 @@ void main() {
       expect(store.watchState(const WatchTarget.movie(27205)), isTrue);
     });
 
-    testWidgets('the journal can be cleared with the history', (tester) async {
+    testWidgets('the history page is emptied, the journal stays', (
+      tester,
+    ) async {
       final store = (await tester.runAsync(
         () => _storeWithChannels(3, extra: movies),
       ))!;
@@ -1220,12 +1222,18 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Effacer l’historique…'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Effacer aussi le journal de visionnage'));
+      await tester.tap(find.text('Vider aussi la page « Historique »'));
       await tester.pump();
       await tester.tap(find.text('Effacer'));
       await tester.pumpAndSettle();
-      expect(store.watchState(const WatchTarget.movie(27205)), isNull);
-      expect(store.watchHistory(), isEmpty);
+      expect(store.shownHistory(), isEmpty);
+      // Still watched, here and in the tracker.
+      expect(store.watchState(const WatchTarget.movie(27205)), isTrue);
+      expect(store.watchedHistory(), hasLength(1));
+      expect(
+        store.syncElements().values.keys.where((k) => k.contains('hidden')),
+        isEmpty,
+      );
     });
 
     testWidgets('search groups versions and shows languages', (tester) async {

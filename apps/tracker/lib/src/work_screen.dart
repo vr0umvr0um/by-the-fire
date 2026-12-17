@@ -412,6 +412,39 @@ Future<bool> markEpisodesAsked(
   return true;
 }
 
+/// [markEpisodesAsked], then says how many, with « Annuler ».
+Future<void> _markSeveral(
+  BuildContext context,
+  WidgetRef ref,
+  TmdbShow show,
+  List<ShowEpisode> episodes,
+) async {
+  final tracker = ref.read(trackerProvider);
+  final messenger = ScaffoldMessenger.of(context);
+  if (episodes.isNotEmpty &&
+      !await markEpisodesAsked(context, ref, show, episodes)) {
+    return;
+  }
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        content: Text(
+          episodes.length == 1
+              ? '1 épisode marqué vu'
+              : '${episodes.length} épisodes marqués vus',
+        ),
+        action: episodes.isEmpty
+            ? null
+            : SnackBarAction(
+                label: 'Annuler',
+                onPressed: () =>
+                    tracker.markEpisodes(show, episodes, watched: false),
+              ),
+      ),
+    );
+}
+
 class _Series extends ConsumerWidget {
   const _Series({required this.id, this.entry, this.candidate});
 
@@ -679,6 +712,10 @@ class _SeasonBrowserState extends ConsumerState<_SeasonBrowser> {
     final aired = season.episodes.where((e) => e.airedBy(now)).toList();
     final watched = season.episodes.where(seen).length;
     final all = aired.isNotEmpty && aired.every(seen);
+    final unseen = [
+      for (final e in show.episodes)
+        if (e.airedBy(now) && !seen(e)) e,
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -731,6 +768,18 @@ class _SeasonBrowserState extends ConsumerState<_SeasonBrowser> {
             ],
           ),
         ),
+        if (unseen.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 8, 8),
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: OutlinedButton.icon(
+                icon: const Icon(Icons.done_all),
+                label: const Text('Série entièrement vue'),
+                onPressed: () => _markSeveral(context, ref, show, unseen),
+              ),
+            ),
+          ),
         for (final e in season.episodes)
           _EpisodeCard(
             show: show,
@@ -873,39 +922,16 @@ class _EpisodeCardState extends ConsumerState<_EpisodeCard> {
     );
   }
 
-  Future<void> _upToHere() async {
-    final show = widget.show;
-    final now = widget.now;
-    final store = ref.read(catalogStoreProvider);
-    final tracker = ref.read(trackerProvider);
-    final episodes = store
-        .unwatchedUpTo(show, widget.episode)
-        .where((x) => x.airedBy(now))
-        .toList();
-    if (episodes.isNotEmpty &&
-        !await markEpisodesAsked(context, ref, show, episodes)) {
-      return;
-    }
-    if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            episodes.length == 1
-                ? '1 épisode marqué vu'
-                : '${episodes.length} épisodes marqués vus',
-          ),
-          action: episodes.isEmpty
-              ? null
-              : SnackBarAction(
-                  label: 'Annuler',
-                  onPressed: () =>
-                      tracker.markEpisodes(show, episodes, watched: false),
-                ),
-        ),
-      );
-  }
+  Future<void> _upToHere() => _markSeveral(
+    context,
+    ref,
+    widget.show,
+    ref
+        .read(catalogStoreProvider)
+        .unwatchedUpTo(widget.show, widget.episode)
+        .where((x) => x.airedBy(widget.now))
+        .toList(),
+  );
 }
 
 /// An episode's image, 16:9; blurred against spoilers.

@@ -5,8 +5,10 @@ import 'package:btf_tv/main.dart';
 import 'package:btf_tv/src/data/providers.dart';
 import 'package:btf_tv/src/platform/form_factor.dart';
 import 'package:btf_tv/src/ui/home_rows.dart';
+import 'package:btf_tv/src/ui/work_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   Future<CatalogStore> playlist() async {
@@ -183,4 +185,84 @@ void main() {
     );
     expect(watching()['Lost'], isFalse);
   });
+
+  for (final factor in [FormFactor.tv, FormFactor.desktop]) {
+    testWidgets('a whole series marked watched (${factor.name})', (
+      tester,
+    ) async {
+      final store = (await tester.runAsync(playlist))!;
+      addTearDown(store.close);
+      final source = store.sources().single.id;
+      final episodes = store.items(source, ContentKind.episode);
+      CatalogItem of(String title) =>
+          episodes.firstWhere((e) => e.title.contains(title));
+      store.setManualMatch([
+        of('Lost').groupKey,
+      ], const TmdbCandidate(id: 4607, title: 'Lost', originalTitle: 'Lost'));
+      // The third episode is not in the playlist, the fourth not out yet.
+      store.cacheShow(
+        TmdbShow.fromJson({
+          'id': 4607,
+          'name': 'Lost',
+          'seasons': [
+            {'season_number': 1},
+          ],
+          'season/1': {
+            'season_number': 1,
+            'episodes': [
+              for (final n in [1, 2, 3])
+                {'episode_number': n, 'air_date': '2004-09-2$n'},
+              {'episode_number': 4, 'air_date': '2999-01-01'},
+            ],
+          },
+        }),
+        language: 'fr',
+      );
+
+      Future<void> markAll(String title) async {
+        await tester.pumpWidget(
+          ProviderScope(
+            key: UniqueKey(),
+            overrides: [
+              formFactorProvider.overrideWithValue(factor),
+              catalogStoreProvider.overrideWithValue(store),
+            ],
+            child: MaterialApp(
+              home: WorkScreen(
+                item: store
+                    .items(source, ContentKind.episode)
+                    .firstWhere((e) => e.title.contains(title)),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.tap(find.text('Série entièrement vue'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Marquer vue'));
+        await tester.pumpAndSettle();
+        expect(find.text('Série entièrement vue'), findsNothing);
+      }
+
+      await markAll('Lost');
+      expect(store.watchedEpisodes(4607), {
+        for (final n in [1, 2, 3]) WatchTarget.episode(4607, 1, n),
+      });
+      expect(
+        store.libraryEntry(TmdbKind.tv, 4607)?.status,
+        LibraryStatus.following,
+      );
+
+      // Without a TMDB entry: kept in this playlist.
+      await markAll('Dark');
+      expect(
+        store
+            .progressOfWork(source, of('Dark').groupKey)
+            .values
+            .single
+            .finished,
+        isTrue,
+      );
+    });
+  }
 }

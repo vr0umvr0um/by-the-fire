@@ -10,6 +10,7 @@ import 'package:btf_tv/src/ui/followed_screen.dart';
 import 'package:btf_tv/src/ui/tracking_screen.dart';
 import 'package:btf_tv/src/ui/tracking_settings.dart';
 import 'package:btf_tv/src/ui/watch_link.dart';
+import 'package:btf_tv/src/ui/watch_journal_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -120,6 +121,23 @@ void main() {
     expect(find.byType(TrackingScreen), findsNothing);
     expect(find.text('Bibliothèque'), findsNothing);
   });
+
+  for (final factor in FormFactor.values) {
+    testWidgets('the history opens from « Suivie » (${factor.name})', (
+      tester,
+    ) async {
+      final store = await open(tester, factor);
+      store.logWatch(
+        const WatchTarget.movie(27205),
+        device: 'test',
+        title: 'Inception',
+      );
+      await tester.tap(find.byIcon(Icons.history));
+      await tester.pumpAndSettle();
+      expect(find.byType(WatchJournalScreen), findsOneWidget);
+      expect(find.text('Inception'), findsOneWidget);
+    });
+  }
 
   testWidgets('an empty list leads to the search, each time', (tester) async {
     await open(tester, FormFactor.mobile);
