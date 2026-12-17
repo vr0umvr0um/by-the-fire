@@ -13,6 +13,9 @@ const googleClient = GoogleClient(
   secret: String.fromEnvironment('GOOGLE_CLIENT_SECRET'),
 );
 
+/// [googleClient], replaced in the tests.
+final googleClientProvider = Provider<GoogleClient>((ref) => googleClient);
+
 class SyncStatus {
   const SyncStatus({
     this.available = false,
@@ -73,12 +76,21 @@ class SyncController extends Notifier<SyncStatus> {
   static const settle = Duration(seconds: 15);
   static const every = Duration(minutes: 10);
 
+  /// Offline, as when the app opens before the phone's network is back:
+  /// tried again after these, then at the usual pace.
+  static const offlineRetries = [
+    Duration(seconds: 5),
+    Duration(seconds: 20),
+    Duration(minutes: 1),
+  ];
+
   GoogleAuth? _auth;
   String? _refresh;
   Timer? _soon;
   Timer? _periodic;
   Completer<void>? _cancelSignIn;
   bool _again = false;
+  int _offlineTries = 0;
 
   @override
   SyncStatus build() {
@@ -88,7 +100,7 @@ class SyncController extends Notifier<SyncStatus> {
       _cancelSignIn?.complete();
       _auth?.close();
     });
-    if (!googleClient.isConfigured) return const SyncStatus();
+    if (!ref.read(googleClientProvider).isConfigured) return const SyncStatus();
     ref.listen(userDataRevisionProvider, (_, _) => _schedule());
     ref.listen(catalogRevisionProvider, (_, _) => _schedule());
     final lifecycle = AppLifecycleListener(
@@ -111,7 +123,8 @@ class SyncController extends Notifier<SyncStatus> {
     );
   }
 
-  GoogleAuth get _google => _auth ??= GoogleAuth(googleClient);
+  GoogleAuth get _google =>
+      _auth ??= GoogleAuth(ref.read(googleClientProvider));
 
   Future<void> _restore() async {
     _refresh = await ref.read(appSecretsProvider).googleRefreshToken();
@@ -194,6 +207,7 @@ class SyncController extends Notifier<SyncStatus> {
         drive,
         path: ref.read(dbPathProvider),
       ).run();
+      _offlineTries = 0;
       state = state.copyWith(
         running: false,
         refused: false,
@@ -210,6 +224,9 @@ class SyncController extends Notifier<SyncStatus> {
         refused: e.signedOut ? true : null,
         error: () => e.message,
       );
+      if (e.offline && _offlineTries < offlineRetries.length) {
+        _soon = Timer(offlineRetries[_offlineTries++], sync);
+      }
     } catch (_) {
       // Anything else (a bad file, a bug): never stuck « en cours », the
       // next change or the next ten minutes try again.
