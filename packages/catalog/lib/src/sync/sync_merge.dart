@@ -44,7 +44,9 @@ class SyncMerge {
 /// - [inScope]: whether this device can hold the element. Those of a source
 ///   it does not have are neither applied nor taken as deleted here.
 /// - [keepOnDelete]: elements a deletion elsewhere must not remove here
-///   (the sources: removing one on the TV leaves it on the computer).
+///   (the sources: removing one on the TV leaves it on the computer). A
+///   device may know of one without having it: its absence here is not a
+///   deletion, only [base] says so, as a deleted entry newer than [remote].
 ///
 /// An element missing from [remote] was lost by a write of another device
 /// at the same moment, not deleted (deletions are kept as entries without
@@ -67,13 +69,22 @@ SyncMerge mergeSync({
     }
   });
   base.forEach((key, entry) {
-    if (!entry.deleted && !local.containsKey(key) && inScope(key)) {
+    if (!entry.deleted &&
+        !local.containsKey(key) &&
+        inScope(key) &&
+        !keepOnDelete(key)) {
       changes[key] = SyncEntry(null, now);
     }
   });
 
   final merged = <String, SyncEntry>{...remote};
-  base.forEach((key, entry) => merged.putIfAbsent(key, () => entry));
+  base.forEach((key, entry) {
+    final shared = merged[key];
+    if (shared == null ||
+        (entry.deleted && entry.at > shared.at && keepOnDelete(key))) {
+      merged[key] = entry;
+    }
+  });
   changes.forEach((key, change) {
     final shared = merged[key];
     if (shared == null || change.at >= shared.at) merged[key] = change;
