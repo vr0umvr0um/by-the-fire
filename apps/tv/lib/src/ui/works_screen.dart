@@ -409,7 +409,15 @@ class PosterGrid extends ConsumerWidget {
     required this.itemAt,
     this.progressAt,
     this.controller,
+    this.inList = false,
+    this.autofocus = true,
   });
+
+  /// One section of a longer list, which does the scrolling.
+  final bool inList;
+
+  /// The first poster takes the focus (not on a phone).
+  final bool autofocus;
 
   /// Width of a poster: smaller on a phone, times the size chosen in the
   /// settings.
@@ -442,6 +450,8 @@ class PosterGrid extends ConsumerWidget {
     final width = tileWidth(context);
     return GridView.builder(
       controller: controller,
+      shrinkWrap: inList,
+      physics: inList ? const NeverScrollableScrollPhysics() : null,
       padding: const EdgeInsets.all(12),
       gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
         maxCrossAxisExtent: width,
@@ -467,7 +477,7 @@ class PosterGrid extends ConsumerWidget {
             final t? => store.watchState(t) ?? false,
             null => false,
           },
-          autofocus: i == 0 && !mobile,
+          autofocus: autofocus && i == 0 && !mobile,
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(builder: (_) => WorkScreen(item: item)),
           ),
