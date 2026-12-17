@@ -17,6 +17,7 @@ class SyncStatus {
   const SyncStatus({
     this.available = false,
     this.connected = false,
+    this.refused = false,
     this.running = false,
     this.code,
     this.last,
@@ -27,6 +28,9 @@ class SyncStatus {
   /// This build can synchronise.
   final bool available;
   final bool connected;
+
+  /// Connected here, but Google no longer accepts the access: sign in again.
+  final bool refused;
   final bool running;
 
   /// While signing in: the code to type on google.com/device.
@@ -39,6 +43,7 @@ class SyncStatus {
 
   SyncStatus copyWith({
     bool? connected,
+    bool? refused,
     bool? running,
     DeviceCode? Function()? code,
     DateTime? last,
@@ -47,6 +52,7 @@ class SyncStatus {
   }) => SyncStatus(
     available: available,
     connected: connected ?? this.connected,
+    refused: refused ?? this.refused,
     running: running ?? this.running,
     code: code == null ? this.code : code(),
     last: last ?? this.last,
@@ -133,7 +139,7 @@ class SyncController extends Notifier<SyncStatus> {
       if (token == null) return; // Cancelled.
       _refresh = token;
       await ref.read(appSecretsProvider).saveGoogleRefreshToken(token);
-      state = state.copyWith(connected: true, code: () => null);
+      state = state.copyWith(connected: true, refused: false, code: () => null);
       _periodic?.cancel();
       _periodic = Timer.periodic(every, (_) => sync());
       await sync();
@@ -156,15 +162,16 @@ class SyncController extends Notifier<SyncStatus> {
   }
 
   /// Stops synchronising here. What was shared stays in the Drive for the
-  /// other devices; the next connection starts over from it.
+  /// other devices. The base stays too: without it, the next connection
+  /// would date everything here from that moment and overwrite what the
+  /// other devices changed meanwhile.
   Future<void> disconnect() async {
     _soon?.cancel();
     _periodic?.cancel();
     _refresh = null;
     _google.forget();
     await ref.read(appSecretsProvider).saveGoogleRefreshToken(null);
-    ref.read(catalogStoreProvider).clearSyncBase();
-    state = SyncStatus(available: true, pending: 0, last: null);
+    state = SyncStatus(available: true, pending: state.pending);
   }
 
   Future<void> sync() async {
@@ -189,6 +196,7 @@ class SyncController extends Notifier<SyncStatus> {
       ).run();
       state = state.copyWith(
         running: false,
+        refused: false,
         last: DateTime.now(),
         pending: report.pending,
       );
@@ -197,8 +205,11 @@ class SyncController extends Notifier<SyncStatus> {
         ref.read(userDataRevisionProvider.notifier).bump();
       }
     } on GoogleException catch (e) {
-      state = state.copyWith(running: false, error: () => e.message);
-      if (e.signedOut) await _signedOut(e.message);
+      state = state.copyWith(
+        running: false,
+        refused: e.signedOut ? true : null,
+        error: () => e.message,
+      );
     } catch (_) {
       // Anything else (a bad file, a bug): never stuck « en cours », the
       // next change or the next ten minutes try again.
@@ -213,10 +224,5 @@ class SyncController extends Notifier<SyncStatus> {
       _again = false;
       _schedule();
     }
-  }
-
-  Future<void> _signedOut(String message) async {
-    await disconnect();
-    state = state.copyWith(error: () => message);
   }
 }

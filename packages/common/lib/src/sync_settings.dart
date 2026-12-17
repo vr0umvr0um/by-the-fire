@@ -88,6 +88,8 @@ class SyncSettingsTile extends ConsumerWidget {
           Text(
             status.running
                 ? 'Synchronisation…'
+                : status.refused
+                ? 'Synchronisation arrêtée.'
                 : status.last == null
                 ? 'Connecté.'
                 : 'Synchronisé à ${formatClock(status.last!)}.',
@@ -97,11 +99,18 @@ class SyncSettingsTile extends ConsumerWidget {
             spacing: 8,
             runSpacing: 8,
             children: [
-              FilledButton.tonalIcon(
-                icon: const Icon(Icons.sync),
-                label: const Text('Synchroniser maintenant'),
-                onPressed: status.running ? null : sync.sync,
-              ),
+              if (status.refused)
+                FilledButton.tonalIcon(
+                  icon: const Icon(Icons.login),
+                  label: const Text('Se reconnecter'),
+                  onPressed: sync.connect,
+                )
+              else
+                FilledButton.tonalIcon(
+                  icon: const Icon(Icons.sync),
+                  label: const Text('Synchroniser maintenant'),
+                  onPressed: status.running ? null : sync.sync,
+                ),
               OutlinedButton(
                 onPressed: () => _disconnect(context, ref),
                 child: const Text('Déconnecter'),

@@ -535,9 +535,6 @@ extension CatalogSync on CatalogStore {
     }
   }
 
-  /// Forgets the synchronisation (disconnected): the next one starts over.
-  void clearSyncBase() => db.execute('DELETE FROM sync_base');
-
   /// Sources of the other devices that are not on this one.
   List<PendingSource> pendingSources() {
     final here = _sourceUids().values.toSet();

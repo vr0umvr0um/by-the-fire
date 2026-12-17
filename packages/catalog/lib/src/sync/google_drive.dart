@@ -148,9 +148,14 @@ class GoogleAuth {
       'grant_type': 'refresh_token',
     });
     if (status != 200) {
+      final code = json['error'] ?? status;
+      // Too many requests or Google in trouble: the access itself holds.
+      if (status == 429 || status >= 500) {
+        throw GoogleException('Google ne répond pas pour l’instant ($code).');
+      }
       throw GoogleException(
-        'La connexion à Google a expiré : reconnecte-toi.',
-        signedOut: json['error'] == 'invalid_grant',
+        'Google refuse l’accès ($code) : reconnecte-toi.',
+        signedOut: true,
       );
     }
     return _keep(json);
