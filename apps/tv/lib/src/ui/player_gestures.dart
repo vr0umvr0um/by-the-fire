@@ -30,8 +30,9 @@ class ScreenBrightness {
   }
 }
 
-/// A phone's player: keeps the screen as it is held now (lying in bed),
-/// until pressed again or the player closes.
+/// A phone's player: turns the screen upright or sideways however the phone
+/// is held, or keeps it as it is now (lying in bed), until let go or the
+/// player closes.
 class OrientationLock extends StatefulWidget {
   const OrientationLock({super.key});
 
@@ -48,28 +49,53 @@ class _OrientationLockState extends State<OrientationLock> {
     super.dispose();
   }
 
-  void _toggle() {
-    final landscape =
-        MediaQuery.orientationOf(context) == Orientation.landscape;
+  void _hold({required bool landscape}) {
     SystemChrome.setPreferredOrientations(
-      _locked
-          ? const []
-          : landscape
+      landscape
           ? const [
               DeviceOrientation.landscapeLeft,
               DeviceOrientation.landscapeRight,
             ]
           : const [DeviceOrientation.portraitUp],
     );
-    setState(() => _locked = !_locked);
+    setState(() => _locked = true);
+  }
+
+  void _release() {
+    SystemChrome.setPreferredOrientations(const []);
+    setState(() => _locked = false);
   }
 
   @override
-  Widget build(BuildContext context) => IconButton(
-    tooltip: _locked ? 'Libérer l’orientation' : 'Verrouiller l’orientation',
-    icon: Icon(_locked ? Icons.screen_lock_rotation : Icons.screen_rotation),
-    onPressed: _toggle,
-  );
+  Widget build(BuildContext context) {
+    final landscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          tooltip: landscape
+              ? 'Passer à la verticale'
+              : 'Passer à l’horizontale',
+          icon: Icon(
+            landscape
+                ? Icons.stay_current_portrait
+                : Icons.stay_current_landscape,
+          ),
+          onPressed: () => _hold(landscape: !landscape),
+        ),
+        IconButton(
+          tooltip: _locked
+              ? 'Libérer l’orientation'
+              : 'Verrouiller l’orientation',
+          icon: Icon(
+            _locked ? Icons.screen_lock_rotation : Icons.screen_rotation,
+          ),
+          onPressed: _locked ? _release : () => _hold(landscape: landscape),
+        ),
+      ],
+    );
+  }
 }
 
 /// A phone's player in a pocket or a child's hands: once locked by a

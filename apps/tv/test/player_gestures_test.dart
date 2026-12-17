@@ -137,6 +137,38 @@ void main() {
     expect(asked.last, isEmpty); // Let go when the player closes.
   });
 
+  testWidgets('the screen turns upright or sideways, then is let go', (
+    tester,
+  ) async {
+    final asked = <Object?>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'SystemChrome.setPreferredOrientations') {
+          asked.add(call.arguments);
+        }
+        return null;
+      },
+    );
+    addTearDown(tester.view.reset);
+    tester.view.physicalSize = const Size(1080, 2400);
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: OrientationLock())),
+    );
+    await tester.tap(find.byTooltip('Passer à l’horizontale'));
+    expect(asked.last, [
+      'DeviceOrientation.landscapeLeft',
+      'DeviceOrientation.landscapeRight',
+    ]);
+    tester.view.physicalSize = const Size(2400, 1080);
+    await tester.pump();
+    await tester.tap(find.byTooltip('Passer à la verticale'));
+    expect(asked.last, ['DeviceOrientation.portraitUp']);
+    await tester.pump();
+    await tester.tap(find.byTooltip('Libérer l’orientation'));
+    expect(asked.last, isEmpty);
+  });
+
   testWidgets('sliding up on the left is the brightness', (tester) async {
     await tester.pumpWidget(player());
     final size = tester.getSize(find.byType(PlayerGestures));
