@@ -199,7 +199,26 @@ class _TrackerHomeState extends ConsumerState<TrackerHome> {
           SearchScreen(),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
+      bottomNavigationBar: _bottomBar(context),
+    );
+  }
+
+  /// « Bibliothèque » on one line at a fifth of a small phone's width.
+  Widget _bottomBar(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.1,
+      child: NavigationBar(
+        labelTextStyle: WidgetStateProperty.resolveWith(
+          (states) => TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w500,
+            letterSpacing: 0,
+            color: states.contains(WidgetState.selected)
+                ? colors.onSurface
+                : colors.onSurfaceVariant,
+          ),
+        ),
         selectedIndex: _tab,
         onDestinationSelected: ref.read(trackerTabProvider.notifier).show,
         destinations: const [
