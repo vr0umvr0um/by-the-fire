@@ -1,3 +1,5 @@
+import 'dart:math' show min;
+
 import 'package:btf_catalog/btf_catalog.dart';
 import 'package:btf_ui/btf_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -245,20 +247,18 @@ class HomeHeader extends ConsumerWidget {
       ref.read(userDataRevisionProvider.notifier).bump();
     }
 
-    Widget shortcut(IconData icon, String label, VoidCallback onTap) => Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: FocusTile(
-        onTap: onTap,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 20),
-            const SizedBox(width: 8),
-            Text(label),
-          ],
-        ),
-      ),
-    );
+    Widget shortcut(IconData icon, String label, VoidCallback onTap) =>
+        FocusTile(
+          onTap: onTap,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 20),
+              const SizedBox(width: 8),
+              Flexible(child: Text(label)),
+            ],
+          ),
+        );
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
@@ -306,9 +306,12 @@ class HomeHeader extends ConsumerWidget {
           Row(
             children: [
               Expanded(
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
+                // On two lines on a phone, never cut off.
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
                     children: [
                       if (recent.isNotEmpty)
                         shortcut(
@@ -762,16 +765,19 @@ class _ResumeCard extends StatelessWidget {
             ClipRRect(
               borderRadius: BorderRadius.circular(6),
               child: SizedBox(
-                width: 240,
-                height: 135,
-                child: backdrop == null
-                    ? Poster(url: item.poster, title: item.title)
-                    : Image.network(
-                        backdrop,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) =>
-                            Poster(url: item.poster, title: item.title),
-                      ),
+                // On a phone, most of the width goes to the title.
+                width: min(240, MediaQuery.sizeOf(context).width * 0.36),
+                child: AspectRatio(
+                  aspectRatio: 16 / 9,
+                  child: backdrop == null
+                      ? Poster(url: item.poster, title: item.title)
+                      : Image.network(
+                          backdrop,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) =>
+                              Poster(url: item.poster, title: item.title),
+                        ),
+                ),
               ),
             ),
             const SizedBox(width: 16),
