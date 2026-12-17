@@ -165,6 +165,50 @@ extension CatalogWorks on CatalogStore {
     [sourceId, kind.name],
   ).isNotEmpty;
 
+  /// Every entry of the films watched, or of the series with an episode
+  /// watched. The journal has the last word on the works it knows, the
+  /// playback positions on the others.
+  Set<int> seenItemIds(int sourceId, ContentKind kind) {
+    final movie = kind == ContentKind.movie;
+    return {
+      for (final r in db.select(
+        '''
+        WITH last AS (
+          SELECT tmdb_id, watched, ROW_NUMBER() OVER (
+            PARTITION BY target ORDER BY at DESC, id DESC) AS n
+          FROM watch_events WHERE target LIKE ?3
+        ), journal AS (
+          SELECT tmdb_id, MAX(watched) AS seen FROM last WHERE n = 1
+          GROUP BY tmdb_id
+        ), played AS (
+          SELECT p.group_key, m.tmdb_id FROM progress p
+          LEFT JOIN tmdb_matches m ON m.group_key = p.group_key
+          WHERE p.source_id = ?1 AND p.kind = ?4 AND p.duration_ms > 0
+            AND p.position_ms >= ?5 * p.duration_ms
+            AND (m.tmdb_id IS NULL
+              OR m.tmdb_id NOT IN (SELECT tmdb_id FROM journal))
+        ), seen AS (
+          SELECT m.group_key FROM journal j
+          JOIN tmdb_matches m ON m.tmdb_id = j.tmdb_id WHERE j.seen = 1
+          UNION SELECT group_key FROM played
+          UNION SELECT m.group_key FROM played p
+          JOIN tmdb_matches m ON m.tmdb_id = p.tmdb_id
+        )
+        SELECT i.id FROM seen CROSS JOIN items i
+          ON i.source_id = ?1 AND i.kind = ?2 AND i.group_key = seen.group_key
+        ''',
+        [
+          sourceId,
+          kind.name,
+          movie ? 'movie:%' : 'episode:%',
+          movie ? ContentKind.movie.name : ContentKind.episode.name,
+          PlaybackProgress.finishedAt,
+        ],
+      ))
+        r['id'] as int,
+    };
+  }
+
   /// Favorite works, most recently added first.
   List<int> favoriteWorkIds(int sourceId, ContentKind kind) => [
     for (final r in db.select(

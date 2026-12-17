@@ -416,6 +416,33 @@ final workIdsProvider = FutureProvider.autoDispose
       );
     });
 
+/// « Non vus » in the lists of films and series, for the time the app is
+/// open.
+final unseenOnlyProvider = NotifierProvider<UnseenOnly, bool>(UnseenOnly.new);
+
+class UnseenOnly extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void toggle() => state = !state;
+}
+
+/// [workIdsProvider], less the works seen when « Non vus » is on: marking
+/// one seen takes it out without computing the whole list again.
+final shownWorkIdsProvider = Provider.autoDispose
+    .family<AsyncValue<List<int>>, (int, ContentKind, String?)>((ref, key) {
+      final ids = ref.watch(workIdsProvider(key));
+      if (!ref.watch(unseenOnlyProvider)) return ids;
+      ref.watch(userDataRevisionProvider);
+      final seen = ref.watch(catalogStoreProvider).seenItemIds(key.$1, key.$2);
+      return ids.whenData(
+        (all) => [
+          for (final id in all)
+            if (!seen.contains(id)) id,
+        ],
+      );
+    });
+
 /// The visible categories of a source and their counts, for the channel,
 /// film and series menus: kept while only favorites, progress or recent
 /// channels change, read again when the catalog does (an edit of a

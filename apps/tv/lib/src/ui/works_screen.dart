@@ -130,7 +130,7 @@ class _WorkList extends ConsumerWidget {
         };
     }
     final ids = ref.watch(
-      workIdsProvider((sourceId, kind, category.categoryId)),
+      shownWorkIdsProvider((sourceId, kind, category.categoryId)),
     );
     final order = ref.watch(workOrderProvider);
     final setOrder = ref.read(workOrderProvider.notifier);
@@ -143,6 +143,18 @@ class _WorkList extends ConsumerWidget {
             FocusTile(
               onTap: setOrder.nextSort,
               child: Text('Tri : ${order.sort.label}'),
+            ),
+            FocusTile(
+              onTap: ref.read(unseenOnlyProvider.notifier).toggle,
+              child: Text(switch ((
+                ref.watch(unseenOnlyProvider),
+                kind == ContentKind.movie,
+              )) {
+                (false, true) => 'Vus et non vus',
+                (false, false) => 'Vues et non vues',
+                (true, true) => 'Non vus',
+                (true, false) => 'Jamais commencées',
+              }),
             ),
             FocusTile(
               onTap: setOrder.nextRating,
