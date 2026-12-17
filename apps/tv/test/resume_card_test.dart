@@ -4,6 +4,7 @@ import 'package:btf_catalog/btf_catalog.dart';
 import 'package:btf_tv/main.dart';
 import 'package:btf_tv/src/data/providers.dart';
 import 'package:btf_tv/src/platform/form_factor.dart';
+import 'package:btf_tv/src/ui/home_rows.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -103,5 +104,83 @@ void main() {
     // The other one stays within reach.
     expect(find.text('Continuer'), findsOneWidget);
     expect(find.text('Dark · S01E01'), findsOneWidget);
+  });
+
+  testWidgets('« Épisodes suivants » has only the series being watched', (
+    tester,
+  ) async {
+    final store = (await tester.runAsync(playlist))!;
+    addTearDown(store.close);
+    final source = store.sources().single.id;
+    final episodes = store.items(source, ContentKind.episode);
+
+    TmdbShow follow(int id, String title, LibraryStatus status) {
+      final item = episodes.firstWhere((e) => e.title.contains(title));
+      store.setManualMatch([
+        item.groupKey,
+      ], TmdbCandidate(id: id, title: title, originalTitle: title));
+      store.putInLibrary(
+        LibraryEntry(
+          kind: TmdbKind.tv,
+          tmdbId: id,
+          status: status,
+          title: title,
+          addedAt: DateTime(2026),
+        ),
+      );
+      final show = TmdbShow.fromJson({
+        'id': id,
+        'name': title,
+        'status': 'Ended',
+        'seasons': [
+          {'season_number': 1},
+        ],
+        'season/1': {
+          'season_number': 1,
+          'episodes': [
+            {'episode_number': 1, 'air_date': '2004-09-22'},
+            {'episode_number': 2, 'air_date': '2004-09-29'},
+          ],
+        },
+      });
+      store.cacheShow(show, language: 'fr');
+      return show;
+    }
+
+    Map<String, bool> watching() => {
+      for (final w in store.followedWorks(source)) w.entry.title: w.watching,
+    };
+
+    final lost = follow(4607, 'Lost', LibraryStatus.following);
+    follow(70523, 'Dark', LibraryStatus.following);
+    // « Je regarde », but nothing seen yet.
+    expect(watching(), {'Lost': false, 'Dark': false});
+    store.markEpisodes(lost, [lost.episodes.first], device: 'test');
+    expect(watching(), {'Lost': true, 'Dark': false});
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          formFactorProvider.overrideWithValue(FormFactor.desktop),
+          catalogStoreProvider.overrideWithValue(store),
+        ],
+        child: const ByTheFireTvApp(),
+      ),
+    );
+    await tester.pump();
+    final row = find.ancestor(
+      of: find.text('Épisodes suivants'),
+      matching: find.byType(CardRow),
+    );
+    expect(find.descendant(of: row, matching: find.text('Lost')), findsWidgets);
+    expect(find.descendant(of: row, matching: find.text('Dark')), findsNothing);
+
+    // Put back in « À voir »: no longer being watched.
+    store.putInLibrary(
+      store
+          .libraryEntry(TmdbKind.tv, 4607)!
+          .copyWith(status: LibraryStatus.watchlist),
+    );
+    expect(watching()['Lost'], isFalse);
   });
 }

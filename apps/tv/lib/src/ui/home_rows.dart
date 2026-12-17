@@ -512,7 +512,7 @@ class HomeRows extends ConsumerWidget {
           add(row, [
             for (final w in ref.watch(followedProvider))
               if ((w.item, w.next) case (final item?, final next?)
-                  when next.airedBy(now))
+                  when w.watching && next.airedBy(now))
                 work(item, line: next.code),
           ]);
         case HomeRow.onNow:

@@ -15,6 +15,7 @@ class FollowedWork {
     this.isNew = false,
     this.next,
     this.newEpisode = false,
+    this.watching = false,
   });
 
   final LibraryEntry entry;
@@ -33,6 +34,9 @@ class FollowedWork {
 
   /// For a series under way: an episode not seen came out lately.
   final bool newEpisode;
+
+  /// A series « Je regarde » with an episode seen already.
+  final bool watching;
 }
 
 /// « Suivie » (step 8): the list of the tracker app, matched to a source.
@@ -60,12 +64,15 @@ extension Followed on CatalogStore {
       if (entry.status == LibraryStatus.stopped) continue;
       ShowEpisode? next;
       var newEpisode = false;
+      var watching = false;
       if (entry.kind == TmdbKind.movie) {
         if (watchState(WatchTarget.movie(entry.tmdbId)) ?? false) continue;
       } else if (cachedShow(entry.tmdbId)?.show case final show?) {
         final progress = showProgress(show);
         if (progress.finished) continue;
         next = progress.next;
+        watching =
+            entry.status == LibraryStatus.following && progress.watched > 0;
         newEpisode =
             progress.watched > 0 &&
             next != null &&
@@ -82,6 +89,7 @@ extension Followed on CatalogStore {
           isNew: isNew,
           next: next,
           newEpisode: item != null && newEpisode,
+          watching: watching,
         ),
       );
     }
