@@ -356,37 +356,6 @@ class _Badge extends StatelessWidget {
   );
 }
 
-/// The summary of an episode not seen yet: hidden until asked for.
-class _Overview extends StatefulWidget {
-  const _Overview(this.text);
-
-  final String text;
-
-  @override
-  State<_Overview> createState() => _OverviewState();
-}
-
-class _OverviewState extends State<_Overview> {
-  bool _open = false;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      TextButton.icon(
-        style: TextButton.styleFrom(
-          padding: EdgeInsets.zero,
-          visualDensity: VisualDensity.compact,
-        ),
-        icon: Icon(_open ? Icons.expand_less : Icons.expand_more, size: 18),
-        label: Text(_open ? 'Masquer le résumé' : 'Résumé'),
-        onPressed: () => setState(() => _open = !_open),
-      ),
-      if (_open) Text(widget.text),
-    ],
-  );
-}
-
 /// Badges, facts and summary of the episode to watch next.
 List<Widget> _episodeDetails(TmdbShow show, ShowEpisode next, DateTime now) {
   final facts = episodeFacts(show, next, now);
@@ -405,7 +374,16 @@ List<Widget> _episodeDetails(TmdbShow show, ShowEpisode next, DateTime now) {
       ),
     if (aired && facts.isNotEmpty)
       Text(facts, style: const TextStyle(fontSize: 12, color: BtfColors.blush)),
-    if (aired && next.overview != null) _Overview(next.overview!),
+    if (aired && next.overview != null)
+      Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Text(
+          next.overview!,
+          maxLines: 4,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 12),
+        ),
+      ),
   ];
 }
 

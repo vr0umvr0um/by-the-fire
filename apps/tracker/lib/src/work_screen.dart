@@ -1,5 +1,3 @@
-import 'dart:ui' show ImageFilter;
-
 import 'package:btf_catalog/btf_catalog.dart';
 import 'package:btf_common/btf_common.dart';
 import 'package:btf_ui/btf_ui.dart';
@@ -793,9 +791,8 @@ class _SeasonBrowserState extends ConsumerState<_SeasonBrowser> {
   }
 }
 
-/// An episode: image, title, date, length and summary. Not seen yet, its
-/// image is blurred and its summary hidden until asked (no spoilers).
-class _EpisodeCard extends ConsumerStatefulWidget {
+/// An episode: image, title, date, length and summary.
+class _EpisodeCard extends ConsumerWidget {
   const _EpisodeCard({
     required this.show,
     required this.episode,
@@ -811,17 +808,10 @@ class _EpisodeCard extends ConsumerStatefulWidget {
   final bool special;
 
   @override
-  ConsumerState<_EpisodeCard> createState() => _EpisodeCardState();
-}
-
-class _EpisodeCardState extends ConsumerState<_EpisodeCard> {
-  bool _revealed = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final e = widget.episode;
-    final aired = e.airedBy(widget.now);
-    final open = widget.seen || _revealed;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final e = episode;
+    void upToHere() => _upToHere(context, ref);
+    final aired = e.airedBy(now);
     final tracker = ref.read(trackerProvider);
     final facts = [
       if (e.airDate == null)
@@ -831,12 +821,10 @@ class _EpisodeCardState extends ConsumerState<_EpisodeCard> {
       else
         'Le ${formatDay(e.airDate!)}',
       if (e.runtime != null && e.runtime! > 0) '${e.runtime} min',
-      if (widget.seen)
+      if (seen)
         if (ref
                 .read(catalogStoreProvider)
-                .lastWatched(
-                  WatchTarget.episode(widget.show.id, e.season, e.number),
-                )
+                .lastWatched(WatchTarget.episode(show.id, e.season, e.number))
             case final last?)
           'vu le ${formatDay(last)}',
     ].join(' · ');
@@ -844,8 +832,8 @@ class _EpisodeCardState extends ConsumerState<_EpisodeCard> {
       margin: const EdgeInsets.fromLTRB(16, 4, 16, 4),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onLongPress: widget.special || !aired ? null : _upToHere,
-        onSecondaryTap: widget.special || !aired ? null : _upToHere,
+        onLongPress: special || !aired ? null : upToHere,
+        onSecondaryTap: special || !aired ? null : upToHere,
         child: Padding(
           padding: const EdgeInsets.all(8),
           child: Row(
@@ -853,7 +841,7 @@ class _EpisodeCardState extends ConsumerState<_EpisodeCard> {
             children: [
               ClipRRect(
                 borderRadius: BorderRadius.circular(6),
-                child: _Still(e.stillUrl, width: 112, blurred: !open),
+                child: _Still(e.stillUrl, width: 112),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -872,46 +860,33 @@ class _EpisodeCardState extends ConsumerState<_EpisodeCard> {
                       ),
                     ),
                     if (e.overview != null)
-                      open
-                          ? Padding(
-                              padding: const EdgeInsets.only(top: 4),
-                              child: Text(
-                                e.overview!,
-                                maxLines: 4,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontSize: 12),
-                              ),
-                            )
-                          : TextButton(
-                              style: TextButton.styleFrom(
-                                padding: EdgeInsets.zero,
-                                visualDensity: VisualDensity.compact,
-                              ),
-                              onPressed: () => setState(() => _revealed = true),
-                              child: const Text('Voir le résumé'),
-                            ),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          e.overview!,
+                          maxLines: 4,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ),
                   ],
                 ),
               ),
               Column(
                 children: [
                   Checkbox(
-                    value: widget.seen,
-                    onChanged: aired || widget.seen
+                    value: seen,
+                    onChanged: aired || seen
                         ? (v) => v ?? false
-                              ? markEpisodesAsked(context, ref, widget.show, [
-                                  e,
-                                ])
-                              : tracker.markEpisodes(widget.show, [
-                                  e,
-                                ], watched: false)
+                              ? markEpisodesAsked(context, ref, show, [e])
+                              : tracker.markEpisodes(show, [e], watched: false)
                         : null,
                   ),
-                  if (!widget.special && aired)
+                  if (!special && aired)
                     IconButton(
                       tooltip: 'Tout vu jusqu’ici',
                       icon: const Icon(Icons.done_all, size: 20),
-                      onPressed: _upToHere,
+                      onPressed: upToHere,
                     ),
                 ],
               ),
@@ -922,25 +897,24 @@ class _EpisodeCardState extends ConsumerState<_EpisodeCard> {
     );
   }
 
-  Future<void> _upToHere() => _markSeveral(
+  Future<void> _upToHere(BuildContext context, WidgetRef ref) => _markSeveral(
     context,
     ref,
-    widget.show,
+    show,
     ref
         .read(catalogStoreProvider)
-        .unwatchedUpTo(widget.show, widget.episode)
-        .where((x) => x.airedBy(widget.now))
+        .unwatchedUpTo(show, episode)
+        .where((x) => x.airedBy(now))
         .toList(),
   );
 }
 
-/// An episode's image, 16:9; blurred against spoilers.
+/// An episode's image, 16:9.
 class _Still extends StatelessWidget {
-  const _Still(this.url, {required this.width, this.blurred = false});
+  const _Still(this.url, {required this.width});
 
   final String? url;
   final double width;
-  final bool blurred;
 
   @override
   Widget build(BuildContext context) {
@@ -956,16 +930,7 @@ class _Still extends StatelessWidget {
             fit: BoxFit.cover,
             errorBuilder: (_, _, _) => fallback,
           );
-    return SizedBox(
-      width: width,
-      height: width * 9 / 16,
-      child: blurred && url != null
-          ? ImageFiltered(
-              imageFilter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-              child: image,
-            )
-          : image,
-    );
+    return SizedBox(width: width, height: width * 9 / 16, child: image);
   }
 }
 
