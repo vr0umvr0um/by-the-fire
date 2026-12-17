@@ -654,6 +654,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                               fullscreen: isFullscreen,
                               onFullscreen: desktop ? toggleFullscreen : null,
                               onSmall: desktop ? toggleSmall : null,
+                              orientationLock: mobile && !desktop,
                             ),
                           ),
                         ),
@@ -793,6 +794,7 @@ class _InfoOverlay extends StatelessWidget {
     this.fullscreen = false,
     this.onFullscreen,
     this.onSmall,
+    this.orientationLock = false,
   });
 
   final CatalogItem? item;
@@ -822,6 +824,9 @@ class _InfoOverlay extends StatelessWidget {
 
   /// Null where the window cannot shrink (TV, phone).
   final VoidCallback? onSmall;
+
+  /// On a phone: upright or sideways.
+  final bool orientationLock;
 
   @override
   Widget build(BuildContext context) {
@@ -917,6 +922,7 @@ class _InfoOverlay extends StatelessWidget {
           icon: const Icon(Icons.picture_in_picture_alt),
           onPressed: onSmall,
         ),
+      if (orientationLock) const OrientationLock(),
       if (onFullscreen != null)
         IconButton(
           tooltip: fullscreen ? 'Quitter le plein écran' : 'Plein écran',
@@ -959,7 +965,14 @@ class _InfoOverlay extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       Row(children: info),
-                      Row(mainAxisSize: MainAxisSize.min, children: buttons),
+                      // A bit smaller rather than cut on an upright phone.
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: buttons,
+                        ),
+                      ),
                     ],
                   )
                 : Row(children: [...info, ...buttons]),
