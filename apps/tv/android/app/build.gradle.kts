@@ -18,15 +18,12 @@ if (keystorePropertiesFile.exists()) {
 
 android {
     namespace = "app.bythefire.tv"
-    // flutter_local_notifications 23 compiles against Android 37.
-    compileSdk = 37
+    compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-        // Scheduled notifications (flutter_local_notifications) use java.time.
-        isCoreLibraryDesugaringEnabled = true
     }
 
     defaultConfig {
@@ -70,7 +67,6 @@ flutter {
 }
 
 dependencies {
-    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     // FileProvider: hands a downloaded update to the system installer.
     implementation("androidx.core:core:1.13.1")
     // The video player of Android (VideoPlayers.kt): ExoPlayer, HLS, and

@@ -164,7 +164,6 @@ class MainActivity : FlutterActivity() {
                     }
                     "openInSmartTube" -> result.success(openInSmartTube(call.argument<String>("url")!!))
                     "onWifi" -> result.success(onWifi())
-                    "trackerInstalled" -> result.success(trackerInstalled())
                     "recognizeSpeech" -> recognizeSpeech(result)
                     "leavePlayback" -> {
                         leavePlayback()
@@ -173,14 +172,6 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
-    }
-
-    /** By The Fire Tracker beside this app: it shows the episode reminders. */
-    private fun trackerInstalled(): Boolean = try {
-        packageManager.getPackageInfo("app.bythefire.tracker", 0)
-        true
-    } catch (_: PackageManager.NameNotFoundException) {
-        false
     }
 
     /** On Wi-Fi or cable, through a VPN too; false on mobile data or offline. */

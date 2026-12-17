@@ -59,6 +59,31 @@ Future<bool> refreshFollowedShows(WidgetRef ref) async {
   return changed;
 }
 
+/// The episodes of a series: those kept, read again when old; null when
+/// TMDB cannot be reached and nothing is kept.
+Future<TmdbShow?> readShow(WidgetRef ref, int id) async {
+  final store = ref.read(catalogStoreProvider);
+  final language = ref.read(preferredLanguagesProvider).first;
+  final kept = store.cachedShow(id);
+  if (kept != null &&
+      DateTime.now().difference(kept.fetchedAt) < _showRefresh) {
+    return kept.show;
+  }
+  final key = await ref.read(tmdbControllerProvider.notifier).key();
+  if (key == null) return kept?.show;
+  final client = TmdbClient(key, language: language, retries: 1);
+  try {
+    final show = await client.show(id);
+    if (show == null) return kept?.show;
+    store.cacheShow(show, language: language);
+    return show;
+  } on Object {
+    return kept?.show;
+  } finally {
+    client.close();
+  }
+}
+
 /// How « Suivie » is narrowed: each pair of chips is one choice (or none).
 class FollowedFilter {
   const FollowedFilter({
@@ -174,10 +199,7 @@ List<FollowedWork> filterFollowed(
 /// « Suivie »: what the user wants to watch, from the tracker app or added
 /// here. What the playlist has opens at once; the rest waits, greyed.
 class FollowedScreen extends ConsumerStatefulWidget {
-  const FollowedScreen({super.key, this.title = true});
-
-  /// « Ma liste » above; without it under a tab of that name.
-  final bool title;
+  const FollowedScreen({super.key});
 
   @override
   ConsumerState<FollowedScreen> createState() => _FollowedScreenState();
@@ -346,32 +368,31 @@ class _FollowedScreenState extends ConsumerState<FollowedScreen> {
     final width = PosterGrid.tileWidth(context);
     return CustomScrollView(
       slivers: [
-        if (widget.title)
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Ma liste',
-                      style: Theme.of(context).textTheme.titleMedium
-                          ?.copyWith(color: BtfColors.rose),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Ma liste',
+                    style: Theme.of(context).textTheme.titleMedium
+                        ?.copyWith(color: BtfColors.rose),
+                  ),
+                ),
+                TextButton.icon(
+                  icon: const Icon(Icons.history),
+                  label: const Text('Historique'),
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const WatchJournalScreen(),
                     ),
                   ),
-                  TextButton.icon(
-                    icon: const Icon(Icons.history),
-                    label: const Text('Historique'),
-                    onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const WatchJournalScreen(),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
+        ),
         if (all.isEmpty)
           const SliverToBoxAdapter(
             child: Padding(

@@ -18,8 +18,6 @@ import 'player_screen.dart';
 import 'search_screen.dart';
 import 'settings_screen.dart';
 import 'source_transfer_screens.dart';
-import 'tracking_screen.dart';
-import 'tracking_settings.dart';
 import 'works_screen.dart';
 
 /// Main screen: side rail on TV and Windows, bottom bar on phones.
@@ -59,7 +57,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       ref.read(guideControllerProvider.notifier).refreshStale();
       ref.read(syncControllerProvider); // Synchronises from now on.
       unawaited(runWeeklyBackup(ref));
-      unawaited(startReminders(ref));
       _resumeLastChannel();
       _warnSubscription();
       if (mounted) await checkForUpdate(context, ref, tvUpdates);
@@ -130,10 +127,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           _tab = _searchTab;
         }),
       ),
-      1 =>
-        ref.watch(formFactorProvider).isTv
-            ? const FollowedScreen()
-            : const TrackingScreen(),
+      1 => const FollowedScreen(),
       2 => const LiveScreen(),
       3 => const WorksScreen(series: false),
       4 => const WorksScreen(series: true),
