@@ -516,8 +516,9 @@ class NowNextList extends ConsumerWidget {
   }
 }
 
-/// Language and quality tags of an entry.
-Iterable<Widget> itemTags(CatalogItem item) sync* {
+/// Language and quality tags of an entry. Without [resolution], the one its
+/// name announces is left out: the player knows the real one.
+Iterable<Widget> itemTags(CatalogItem item, {bool resolution = true}) sync* {
   for (final l in item.audio) {
     yield InfoTag(languageLabel(l));
   }
@@ -525,6 +526,7 @@ Iterable<Widget> itemTags(CatalogItem item) sync* {
     yield InfoTag('ST ${languageLabel(l)}');
   }
   for (final q in item.quality) {
+    if (!resolution && const {'4K', 'FHD', 'HD', 'SD'}.contains(q)) continue;
     yield InfoTag(q, strong: true);
   }
 }

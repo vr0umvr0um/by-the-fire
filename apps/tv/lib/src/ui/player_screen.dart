@@ -146,7 +146,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// summary and what comes next.
   bool _full = false;
 
-  /// Read again each time the bar shows: the stream may be known by then.
+  /// Read again each time the bar shows, and once the picture is known.
   Future<StreamDetails>? _details;
   Timer? _overlayTimer;
   String? _status;
@@ -203,6 +203,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         _player.stream.buffering.listen((buffering) {
           if (!mounted || _retryTimer?.isActive == true) return;
           setState(() => _status = buffering ? 'Chargement…' : null);
+        }),
+      )
+      ..add(
+        _player.stream.height.listen((_) {
+          if (mounted) setState(() => _details = _player.details());
         }),
       );
     holdMediaKeys(_onMediaKey);
@@ -799,7 +804,7 @@ class _InfoOverlay extends StatelessWidget {
 
   final CatalogItem? item;
 
-  /// For the badges (4K, 5.1, 50 i/s).
+  /// For the badges (Full HD, 5.1, 50 i/s).
   final Future<StreamDetails>? details;
 
   /// With the programme's summary and the next one.
@@ -860,7 +865,10 @@ class _InfoOverlay extends StatelessWidget {
                 future: details,
                 builder: (context, snapshot) => Wrap(
                   children: [
-                    ...itemTags(item),
+                    ...itemTags(
+                      item,
+                      resolution: snapshot.data?.quality == null,
+                    ),
                     for (final b in snapshot.data?.badges ?? const <String>[])
                       InfoTag(b, strong: true),
                   ],

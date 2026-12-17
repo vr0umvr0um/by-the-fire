@@ -931,6 +931,10 @@ class _VodOverlay extends StatelessWidget {
         final position = player.state.position;
         final duration = player.state.duration;
         final max = duration.inMilliseconds.toDouble();
+        final quality = StreamDetails(
+          width: player.state.width,
+          height: player.state.height,
+        ).quality;
         return Column(
           children: [
             ExcludeFocus(
@@ -948,6 +952,10 @@ class _VodOverlay extends StatelessWidget {
             Row(
               children: [
                 Text(formatPlayTime(position)),
+                if (quality != null) ...[
+                  const SizedBox(width: 12),
+                  InfoTag(quality, strong: true),
+                ],
                 const Spacer(),
                 Text(
                   duration == Duration.zero

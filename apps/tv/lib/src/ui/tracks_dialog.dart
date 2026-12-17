@@ -93,7 +93,7 @@ class TracksDialog extends StatelessWidget {
           ),
         );
         return AlertDialog(
-          title: const Text('Options'),
+          title: _Title(player),
           content: SizedBox(
             width: 420,
             child: ListView(
@@ -312,6 +312,27 @@ class _Toggle extends StatelessWidget {
         ),
         const SizedBox(width: 12),
         Expanded(child: Text(label)),
+      ],
+    ),
+  );
+}
+
+/// « Options », then the badges of what plays (Full HD, 5.1, 50 i/s).
+class _Title extends StatelessWidget {
+  const _Title(this.player);
+
+  final Playback player;
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<StreamDetails>(
+    future: player.details(),
+    builder: (context, snapshot) => Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        const Text('Options'),
+        const SizedBox(width: 12),
+        for (final b in snapshot.data?.badges ?? const <String>[])
+          InfoTag(b, strong: true),
       ],
     ),
   );

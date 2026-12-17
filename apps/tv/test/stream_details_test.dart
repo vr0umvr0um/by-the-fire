@@ -1,7 +1,48 @@
 import 'package:btf_tv/src/player/playback.dart';
+import 'package:btf_tv/src/ui/tracks_dialog.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+class _FakeStream extends Fake implements PlayerStream {
+  @override
+  Stream<Track> get track => const Stream.empty();
+}
+
+class _FakePlayback extends Fake implements Playback {
+  @override
+  PlayerState get state => const PlayerState();
+  @override
+  final PlayerStream stream = _FakeStream();
+  @override
+  Future<StreamDetails> details() async =>
+      const StreamDetails(width: 1920, height: 1080, channels: 6);
+}
 
 void main() {
+  testWidgets('the badges stand in the title of the track choice', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(home: TracksDialog(player: _FakePlayback())),
+      ),
+    );
+    await tester.pump();
+    for (final badge in ['Full HD', '5.1']) {
+      expect(
+        find.descendant(
+          of: find.ancestor(
+            of: find.text('Options'),
+            matching: find.byType(Wrap),
+          ),
+          matching: find.text(badge),
+        ),
+        findsOneWidget,
+      );
+    }
+  });
+
   test('the stream lines name codecs, sizes and rates in French', () {
     const details = StreamDetails(
       width: 1920,
@@ -36,7 +77,21 @@ void main() {
     expect(const StreamDetails(audio: 'aac', width: 1920).audioOnly, isFalse);
   });
 
-  test('badges: 4K, 5.1 or 7.1, a high frame rate', () {
+  test('the picture quality, black bands cut off or not', () {
+    String? quality(int width, int height) =>
+        StreamDetails(width: width, height: height).quality;
+    expect(quality(3840, 1600), '4K');
+    expect(quality(1920, 1080), 'Full HD');
+    expect(quality(1916, 796), 'Full HD');
+    expect(quality(1440, 1080), 'Full HD');
+    expect(quality(1280, 720), 'HD');
+    expect(quality(1280, 536), 'HD');
+    expect(quality(720, 576), 'SD');
+    expect(quality(0, 0), isNull);
+    expect(const StreamDetails().quality, isNull);
+  });
+
+  test('badges: the quality, 5.1 or 7.1, a high frame rate', () {
     expect(
       const StreamDetails(
         width: 3840,
@@ -57,7 +112,7 @@ void main() {
         fps: 25,
         channels: 2,
       ).badges,
-      isEmpty,
+      ['Full HD'],
     );
   });
 }
