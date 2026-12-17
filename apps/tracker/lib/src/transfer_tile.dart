@@ -19,7 +19,7 @@ class FileTransfer {
     final files = await FilePicker.pickFiles(
       dialogTitle: 'Fichiers à importer',
       type: FileType.custom,
-      allowedExtensions: const ['json', 'csv', 'zip'],
+      allowedExtensions: const ['json'],
     );
     return {for (final f in files) f.name: await f.readAsBytes()};
   }
@@ -75,7 +75,7 @@ String importSummary(TrackerImportReport r) {
   return 'Importé : $added.$skipped';
 }
 
-/// Import (an export of this app, or of Trakt) and export (JSON, CSV).
+/// Import (a JSON export of this app) and export (JSON, CSV).
 class TransferTile extends ConsumerStatefulWidget {
   const TransferTile({super.key});
 
@@ -163,10 +163,9 @@ class _TransferTileState extends ConsumerState<TransferTile> {
       Text('Import et export', style: Theme.of(context).textTheme.titleLarge),
       const SizedBox(height: 8),
       const Text(
-        'Importe un export de WeTrakr (son zip), de Trakt (les fichiers '
-        'JSON, ou leur zip) ou de By The Fire Tracker : les épisodes et '
-        'films vus et ta liste. Ce qui est déjà là n’est pas compté deux '
-        'fois.',
+        'Importe un export JSON de By The Fire Tracker : les épisodes et '
+        'films vus, ta bibliothèque, tes notes et tes favoris. Ce qui est '
+        'déjà là n’est pas compté deux fois.',
       ),
       const SizedBox(height: 8),
       FilledButton.tonalIcon(
