@@ -886,6 +886,37 @@ void main() {
       expect(store.favoriteWorkIds(source.id, ContentKind.movie), hasLength(1));
     });
 
+    testWidgets('« Non vus » leaves out a film as soon as it is watched', (
+      tester,
+    ) async {
+      final store = (await tester.runAsync(
+        () => _storeWithChannels(3, extra: movies),
+      ))!;
+      addTearDown(store.close);
+      await tester.pumpWidget(_app(store, FormFactor.desktop));
+      await tester.pump();
+      await tester.tap(find.text('Films'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Vus et non vus'));
+      await tester.pumpAndSettle();
+      expect(find.text('2 films'), findsOneWidget);
+
+      await tester.tap(find.text('Alien').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Modifier'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Marquer comme vu'));
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.text('1 film'), findsOneWidget);
+      expect(find.text('Alien'), findsNothing);
+
+      await tester.tap(find.text('Non vus'));
+      await tester.pumpAndSettle();
+      expect(find.text('2 films'), findsOneWidget);
+    });
+
     testWidgets('back from a work, the focus is on its poster again', (
       tester,
     ) async {

@@ -129,6 +129,70 @@ void main() {
     expect(store.workIds(sourceId, ContentKind.movie, genre: 8), isEmpty);
   });
 
+  test('the works seen: the journal first, else the position', () {
+    List<String> unseen() {
+      final seen = store.seenItemIds(sourceId, ContentKind.movie);
+      return titles([
+        for (final id in store.workIds(sourceId, ContentKind.movie))
+          if (!seen.contains(id)) id,
+      ]);
+    }
+
+    CatalogItem of(String title) => store
+        .items(sourceId, ContentKind.movie)
+        .firstWhere((i) => i.title == title);
+    void played(String title, int minutes) => store.saveProgress(
+      PlaybackProgress(
+        sourceId: sourceId,
+        kind: ContentKind.movie,
+        externalId: of(title).externalId,
+        groupKey: of(title).groupKey,
+        position: Duration(minutes: minutes),
+        duration: const Duration(minutes: 100),
+        updatedAt: DateTime(2026),
+      ),
+    );
+
+    expect(unseen(), ['Inception', 'Dune', 'Alien']);
+    // Begun is not seen.
+    played('Alien', 40);
+    expect(unseen(), ['Inception', 'Dune', 'Alien']);
+    played('Alien', 95);
+    expect(unseen(), ['Inception', 'Dune']);
+
+    store.setManualMatch([
+      of('Dune').groupKey,
+    ], const TmdbCandidate(id: 438631, title: 'Dune', originalTitle: 'Dune'));
+    const dune = WatchTarget.movie(438631);
+    // An episode of a series with the same TMDB id is another work.
+    store.logWatch(const WatchTarget.episode(438631, 1, 1), device: 'pc');
+    expect(unseen(), ['Inception', 'Dune']);
+    store.logWatch(dune, device: 'pc', at: DateTime(2026, 1, 1));
+    expect(unseen(), ['Inception']);
+    // Taken back, whatever the position says.
+    played('Dune', 95);
+    store.logWatch(
+      dune,
+      device: 'pc',
+      watched: false,
+      at: DateTime(2026, 1, 2),
+    );
+    expect(unseen(), ['Inception', 'Dune']);
+  });
+
+  test('a series is seen from its first episode watched', () {
+    store.db.execute("UPDATE items SET kind = 'series'");
+    final dune = store
+        .items(sourceId, ContentKind.series)
+        .firstWhere((i) => i.title == 'Dune');
+    store.setManualMatch([
+      dune.groupKey,
+    ], const TmdbCandidate(id: 90228, title: 'Dune', originalTitle: 'Dune'));
+    expect(store.seenItemIds(sourceId, ContentKind.series), isEmpty);
+    store.logWatch(const WatchTarget.episode(90228, 1, 1), device: 'pc');
+    expect(store.seenItemIds(sourceId, ContentKind.series), contains(dune.id));
+  });
+
   test('works sorted from A to Z, accents aside', () {
     store.db.execute("UPDATE items SET title = 'Été' WHERE title = 'Dune'");
     expect(
