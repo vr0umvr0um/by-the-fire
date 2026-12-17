@@ -168,12 +168,24 @@ class StreamDetails {
   /// A radio: the sound is known and there is no picture.
   bool get audioOnly => audio != null && video == null && (width ?? 0) == 0;
 
-  /// What stands out, for the player's bar: « 4K », « 5.1 » or « 7.1 »,
-  /// « 50 i/s » and above.
+  /// « 4K », « Full HD », « HD » or « SD »; null until the picture is known.
+  /// Either side is enough, with some margin: a film often comes without
+  /// its black bands (1916 × 796 is Full HD).
+  String? get quality {
+    final w = width ?? 0, h = height ?? 0;
+    if (w <= 0 || h <= 0) return null;
+    if (w >= 3600 || h >= 2100) return '4K';
+    if (w >= 1800 || h >= 1060) return 'Full HD';
+    if (w >= 1200 || h >= 700) return 'HD';
+    return 'SD';
+  }
+
+  /// For the player's bar: the quality, « 5.1 » or « 7.1 », « 50 i/s » and
+  /// above.
   List<String> get badges {
     final f = fps;
     return [
-      if ((width ?? 0) >= 3840 || (height ?? 0) >= 2160) '4K',
+      ?quality,
       if (channels == 6) '5.1',
       if (channels == 8) '7.1',
       if (f != null && f >= 48) '${f.round()} i/s',
