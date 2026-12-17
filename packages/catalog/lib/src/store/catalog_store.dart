@@ -1,6 +1,7 @@
 import 'package:sqlite3/sqlite3.dart';
 
 import '../model.dart';
+import '../sync/catalog_sync.dart' show syncKey;
 
 /// Local catalog database (SQLite). One file per device; it can always be
 /// rebuilt from the providers, so it is never synchronised.
@@ -594,8 +595,20 @@ class CatalogStore {
 
   /// Removes a source and everything imported from it.
   void removeSource(int sourceId) {
+    final uid = db.select('SELECT uid FROM sources WHERE id = ?', [
+      sourceId,
+    ]).firstOrNull?['uid'];
     db.execute('BEGIN');
     try {
+      // Tells the next synchronisation: a source missing here is otherwise
+      // one this device never had.
+      db.execute(
+        'UPDATE sync_base SET value = NULL, at = MAX(at + 1, ?) WHERE key = ?',
+        [
+          DateTime.now().millisecondsSinceEpoch,
+          syncKey('source', [uid]),
+        ],
+      );
       db.execute(
         'DELETE FROM items_fts WHERE rowid IN '
         '(SELECT id FROM items WHERE source_id = ?)',

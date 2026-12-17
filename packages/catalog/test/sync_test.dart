@@ -525,6 +525,30 @@ void main() {
       expect(a.pendingSources().single.uid, uid);
     });
 
+    test('a source a device never had is not taken as removed', () async {
+      final a = device();
+      await addSource(a);
+      await sync(a);
+      // The tracker has no source at all.
+      final tracker = device();
+      final uid = tracker.pendingSourcesAfter(await sync(tracker)).single.uid;
+      for (final s in [tracker, a, tracker]) {
+        expect((await sync(s)).uploaded, isFalse);
+      }
+      expect(tracker.pendingSources().single.uid, uid);
+    });
+
+    test('a source removed from every device leaves the list', () async {
+      final a = device();
+      final tv = await addSource(a);
+      await sync(a);
+      final b = device();
+      expect((await sync(b)).pending, 1);
+      a.removeSource(tv);
+      await sync(a);
+      expect((await sync(b)).pending, 0);
+      expect((await sync(a)).pending, 0);
+    });
     test('a refusal says why, in Google’s words', () async {
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       addTearDown(() => server.close(force: true));
