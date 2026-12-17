@@ -251,12 +251,23 @@ extension WatchJournal on CatalogStore {
     return out;
   }
 
-  /// The journal, most recent first.
+  /// The journal, most recent first; the whole of it with a [limit] of -1.
   List<WatchEvent> watchHistory({int limit = 200, int offset = 0}) => _events(
     db.select(
       'SELECT * FROM watch_events ORDER BY at DESC, id DESC '
       'LIMIT ? OFFSET ?',
       [limit, offset],
+    ),
+  );
+
+  /// Every watch that still counts (not taken back since), most recent
+  /// first.
+  List<WatchEvent> watchedHistory() => _events(
+    db.select(
+      'SELECT * FROM watch_events e WHERE watched = 1 AND NOT EXISTS ('
+      'SELECT 1 FROM watch_events b WHERE b.target = e.target '
+      'AND b.watched = 0 AND (b.at, b.id) > (e.at, e.id)) '
+      'ORDER BY at DESC, id DESC',
     ),
   );
 
@@ -287,9 +298,21 @@ extension WatchJournal on CatalogStore {
   void deleteWatch(String id) =>
       db.execute('DELETE FROM watch_events WHERE id = ?', [id]);
 
-  /// Forgets the whole journal: everything is « pas vu » again, on every
-  /// device after the next synchronisation.
-  void clearWatchJournal() => db.execute('DELETE FROM watch_events');
+  /// [watchHistory] without what came before the last [hideHistory].
+  List<WatchEvent> shownHistory() {
+    final since = int.tryParse(setting('history.hiddenUntil') ?? '') ?? 0;
+    return [
+      for (final e in watchHistory(limit: -1))
+        if (e.at.millisecondsSinceEpoch > since) e,
+    ];
+  }
+
+  /// Empties the history shown on this device. The journal is shared with
+  /// the tracker and the other devices: nothing is deleted from it.
+  void hideHistory() => setSetting(
+    'history.hiddenUntil',
+    '${DateTime.now().millisecondsSinceEpoch}',
+  );
 
   List<WatchEvent> _events(Iterable<Row> rows) => [
     for (final r in rows)

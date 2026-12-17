@@ -56,7 +56,7 @@ class WatchSettingsTile extends ConsumerWidget {
         const SizedBox(height: 12),
         FilledButton.tonalIcon(
           icon: const Icon(Icons.history),
-          label: const Text('Voir le journal'),
+          label: const Text('Voir l’historique'),
           onPressed: () => Navigator.of(context).push(
             MaterialPageRoute<void>(builder: (_) => const WatchJournalScreen()),
           ),
@@ -72,7 +72,7 @@ class WatchSettingsTile extends ConsumerWidget {
   }
 
   Future<void> _clearHistory(BuildContext context, WidgetRef ref) async {
-    var journal = false;
+    var history = false;
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -88,12 +88,12 @@ class WatchSettingsTile extends ConsumerWidget {
               ),
               CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
-                value: journal,
-                onChanged: (on) => setState(() => journal = on ?? false),
-                title: const Text('Effacer aussi le journal de visionnage'),
+                value: history,
+                onChanged: (on) => setState(() => history = on ?? false),
+                title: const Text('Vider aussi la page « Historique »'),
                 subtitle: const Text(
-                  'Films et épisodes repassent en « pas vu », dans le '
-                  'Tracker aussi.',
+                  'Dans cette app, sur cet appareil. Le Tracker garde tout, '
+                  'et ce que tu as vu reste marqué « vu ».',
                 ),
               ),
             ],
@@ -116,7 +116,7 @@ class WatchSettingsTile extends ConsumerWidget {
     final store = ref.read(catalogStoreProvider)
       ..forgetAllChannels()
       ..clearAllProgress();
-    if (journal) store.clearWatchJournal();
+    if (history) store.hideHistory();
     ref.read(recentChannelsRevisionProvider.notifier).bump();
     ref.read(userDataRevisionProvider.notifier).bump();
     if (context.mounted) {
@@ -134,9 +134,9 @@ class WatchJournalScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     ref.watch(userDataRevisionProvider);
     final store = ref.watch(catalogStoreProvider);
-    final events = store.watchHistory(limit: 500);
+    final events = store.shownHistory();
     return Scaffold(
-      appBar: AppBar(title: const Text('Journal de visionnage')),
+      appBar: AppBar(title: const Text('Historique')),
       body: events.isEmpty
           ? const Center(
               child: Padding(

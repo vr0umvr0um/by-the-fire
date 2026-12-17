@@ -55,6 +55,22 @@ void main() {
     expect(store.watchHistory().map((e) => e.device), ['PC', 'TV', 'TV']);
   });
 
+  test('the history leaves out what was taken back', () {
+    const matrix = WatchTarget.movie(603);
+    const alien = WatchTarget.movie(348);
+    store.logWatch(matrix, device: 'TV', at: DateTime(2026, 5, 1));
+    store.logWatch(alien, device: 'TV', at: DateTime(2026, 5, 2));
+    store.logWatch(
+      matrix,
+      device: 'TV',
+      watched: false,
+      at: DateTime(2026, 5, 3),
+    );
+    expect(store.watchedHistory().map((e) => e.target), [alien]);
+    store.logWatch(matrix, device: 'TV', at: DateTime(2026, 5, 4));
+    expect(store.watchedHistory().map((e) => e.target), [matrix, alien]);
+  });
+
   test('episodes of a series, journals merged without duplicates', () {
     store.logWatch(const WatchTarget.episode(1399, 1, 1), device: 'TV');
     store.logWatch(const WatchTarget.episode(1399, 1, 2), device: 'TV');

@@ -1,4 +1,5 @@
 import 'package:btf_catalog/btf_catalog.dart';
+import 'package:btf_tracker/btf_tracker.dart' show showProvider;
 import 'package:btf_ui/btf_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -929,6 +930,7 @@ class _XtreamSeries extends ConsumerWidget {
             ),
             const SizedBox(height: 16),
           ],
+          _AllWatchedButton(series: current, entries: queue, isWatched: seen),
           if (seasons.length > 1) ...[
             Wrap(
               spacing: 8,
@@ -1047,6 +1049,11 @@ class _M3uEpisodes extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _SectionTitle('${episodes.length} épisodes'),
+        _AllWatchedButton(
+          series: versions.first,
+          entries: queue,
+          isWatched: watchedOf,
+        ),
         for (final (i, e) in episodes.indexed)
           _EpisodeTile(
             code: episodeCode(e),
@@ -1084,6 +1091,119 @@ class _M3uEpisodes extends ConsumerWidget {
           ),
       ],
     );
+  }
+}
+
+/// « Série entièrement vue »: every episode at once, those TMDB knows and
+/// the playlist lacks included. Gone once everything is watched.
+class _AllWatchedButton extends ConsumerWidget {
+  const _AllWatchedButton({
+    required this.series,
+    required this.entries,
+    required this.isWatched,
+  });
+
+  final CatalogItem series;
+  final List<VodEntry> entries;
+  final bool Function(VodEntry) isWatched;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (entries.every(isWatched)) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: OutlinedButton.icon(
+          icon: const Icon(Icons.done_all),
+          label: const Text('Série entièrement vue'),
+          onPressed: () => _mark(context, ref),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _mark(BuildContext context, WidgetRef ref) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Série entièrement vue ?'),
+        content: const Text(
+          'Tous les épisodes déjà sortis seront marqués comme vus.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            autofocus: true,
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Marquer vue'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !context.mounted) return;
+    final store = ref.read(catalogStoreProvider);
+    final revision = ref.read(userDataRevisionProvider.notifier);
+    final device = ref.read(deviceNameProvider);
+    final tmdb = series.tmdb;
+    final show = tmdb == null
+        ? null
+        : await ref.read(showProvider(tmdb.id).future);
+    final now = DateTime.now();
+    if (tmdb != null) {
+      final states = store.watchStates(tmdb.id);
+      final title = tmdb.title ?? series.title;
+      store
+        ..mergeWatchEvents([
+          for (final t in {
+            for (final q in entries) ?q.watch,
+            for (final e in show?.episodes ?? const <ShowEpisode>[])
+              if (e.airedBy(now))
+                WatchTarget.episode(tmdb.id, e.season, e.number),
+          })
+            if (states[t] != true)
+              newWatchEvent(
+                t,
+                device: device,
+                title:
+                    '$title · S${twoDigits(t.season!)}'
+                    'E${twoDigits(t.episode!)}',
+                at: now,
+              ),
+        ])
+        ..followSeries(
+          tmdb.id,
+          title: title,
+          originalTitle: tmdb.originalTitle,
+          year: tmdb.year,
+          poster: tmdb.poster,
+        );
+    }
+    // The position: the only trace without a TMDB entry, else only to take
+    // an episode begun out of « Continuer ».
+    final saved = store.progressOfWork(series.sourceId, series.groupKey);
+    for (final q in entries) {
+      if (q.watch != null && !(saved[q.externalId]?.resumable ?? false)) {
+        continue;
+      }
+      store.saveProgress(
+        PlaybackProgress(
+          sourceId: q.sourceId,
+          kind: q.kind,
+          externalId: q.externalId,
+          groupKey: q.groupKey,
+          label: [q.title, ?q.subtitle].join(' · '),
+          parentId: q.parentId,
+          position: const Duration(minutes: 1),
+          duration: const Duration(minutes: 1),
+          updatedAt: now,
+        ),
+      );
+    }
+    revision.bump();
   }
 }
 

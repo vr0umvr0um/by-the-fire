@@ -581,6 +581,61 @@ void main() {
     expect(box.onChanged, isNull);
   });
 
+  testWidgets('a whole series marked watched, undone, and the history', (
+    tester,
+  ) async {
+    follow();
+    await start(tester);
+    await tester.tap(find.byTooltip('Historique'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Rien de vu'), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+
+    Future<void> markAll() async {
+      await tester.scrollUntilVisible(
+        find.text('Série entièrement vue'),
+        100,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(find.text('Série entièrement vue'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Série entièrement vue'));
+      await tester.pumpAndSettle();
+      await today(tester);
+    }
+
+    await tester.tap(find.text('Breaking Bad'));
+    await tester.pumpAndSettle();
+    await markAll();
+    // The episode to come is left out.
+    expect(store.watchedEpisodes(1396).length, 4);
+    expect(find.text('4 épisodes marqués vus'), findsOneWidget);
+    expect(find.text('Série entièrement vue'), findsNothing);
+
+    await tester.tap(find.text('Annuler'));
+    await tester.pumpAndSettle();
+    expect(store.watchedEpisodes(1396), isEmpty);
+    await markAll();
+
+    store.logWatch(
+      const WatchTarget.movie(603),
+      device: 'test',
+      title: 'Matrix',
+      at: DateTime(2020, 3, 1, 12),
+    );
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Historique'));
+    await tester.pumpAndSettle();
+    expect(find.text('4 épisodes · S01E01 à S02E01'), findsOneWidget);
+    expect(find.text('Matrix'), findsOneWidget);
+    expect(find.text('1er mars 2020'), findsOneWidget);
+    await tester.tap(find.text('4 épisodes · S01E01 à S02E01'));
+    await tester.pumpAndSettle();
+    expect(find.text('2008 · 4/5 épisodes vus'), findsOneWidget);
+  });
+
   testWidgets('status and removal from the series screen', (tester) async {
     follow();
     await start(tester);

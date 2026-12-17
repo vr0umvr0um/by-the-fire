@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'followed_screen.dart';
+import 'watch_journal_screen.dart';
 
 /// « Suivie » on the phone and the PC: the list, and the screens of the
 /// tracker. Android TV keeps [FollowedScreen] alone.
@@ -60,6 +61,11 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
                     Tab(text: 'Bibliothèque'),
                   ],
                 ),
+              ),
+              IconButton(
+                tooltip: 'Historique',
+                icon: const Icon(Icons.history),
+                onPressed: () => _open(const WatchJournalScreen()),
               ),
               IconButton(
                 tooltip: 'Statistiques',

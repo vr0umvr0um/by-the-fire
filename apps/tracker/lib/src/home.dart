@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'data.dart';
 import 'for_you_screen.dart';
+import 'history_screen.dart';
 import 'library_screen.dart';
 import 'notifications.dart';
 import 'search_screen.dart';
@@ -160,6 +161,13 @@ class _TrackerHomeState extends ConsumerState<TrackerHome> {
         ),
         actions: [
           const SyncIndicator(),
+          IconButton(
+            tooltip: 'Historique',
+            icon: const Icon(Icons.history),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const HistoryScreen()),
+            ),
+          ),
           IconButton(
             tooltip: 'Statistiques',
             icon: const Icon(Icons.insights),
