@@ -602,6 +602,10 @@ class CatalogStore {
         [sourceId],
       );
       db.execute('DELETE FROM sources WHERE id = ?', [sourceId]);
+      // SQLite gives the id of the last source again to the next one.
+      db.execute('DELETE FROM settings WHERE key LIKE ?', [
+        'tracks.$sourceId.%',
+      ]);
       db.execute('COMMIT');
     } catch (_) {
       db.execute('ROLLBACK');

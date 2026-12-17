@@ -4,7 +4,7 @@ import 'catalog_store.dart';
 import '../tracking/watch_journal.dart';
 
 /// The audio and subtitle languages chosen for a work (a series: every
-/// episode plays with them). Kept on this device only.
+/// episode plays with them). Shared with the other devices.
 class TrackPreference {
   const TrackPreference({this.audio, this.subtitle});
 
@@ -36,6 +36,12 @@ extension TrackPreferences on CatalogStore {
   static String _key(int sourceId, String groupKey) =>
       'tracks.$sourceId.$groupKey';
 
+  /// The source and the work of a setting written here; null for another.
+  static (int, String)? parseKey(String key) {
+    final m = RegExp(r'^tracks\.(\d+)\.(.+)$', dotAll: true).firstMatch(key);
+    return m == null ? null : (int.parse(m[1]!), m[2]!);
+  }
+
   TrackPreference? trackPreference(int sourceId, String groupKey) =>
       TrackPreference.fromJson(setting(_key(sourceId, groupKey)));
 
@@ -51,8 +57,18 @@ extension TrackPreferences on CatalogStore {
       audio: audio ?? old?.audio,
       subtitle: subtitle ?? old?.subtitle,
     );
-    setSetting(_key(sourceId, groupKey), jsonEncode(next.toJson()));
+    saveTrackPreference(sourceId, groupKey, next);
   }
+
+  /// Both choices as they are; null forgets them.
+  void saveTrackPreference(
+    int sourceId,
+    String groupKey,
+    TrackPreference? preference,
+  ) => setSetting(
+    _key(sourceId, groupKey),
+    preference == null ? null : jsonEncode(preference.toJson()),
+  );
 }
 
 /// The index of the track in [languages] that matches [wanted] (same code,

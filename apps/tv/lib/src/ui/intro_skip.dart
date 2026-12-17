@@ -1,8 +1,8 @@
 import 'package:btf_catalog/btf_catalog.dart';
 
 /// IPTV streams do not say where the opening credits end: marked once by
-/// hand, it holds for every episode of the series (on this device).
-String _key(String groupKey) => 'tv.intro.$groupKey';
+/// hand, it holds for every episode of the series, on every device.
+String _key(String groupKey) => '${CatalogSync.introEndPrefix}$groupKey';
 
 Duration? introEndOf(CatalogStore store, String groupKey) {
   final seconds = int.tryParse(store.setting(_key(groupKey)) ?? '');
