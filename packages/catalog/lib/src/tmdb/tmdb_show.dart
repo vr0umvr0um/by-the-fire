@@ -33,7 +33,7 @@ class ShowEpisode {
   /// Minutes.
   final int? runtime;
 
-  /// What happens in it (hidden until seen, against spoilers).
+  /// What happens in it.
   final String? overview;
 
   /// TMDB image of the episode (`/abc.jpg`).
