@@ -1091,20 +1091,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(files.saved.keys.last, endsWith('-csv.zip'));
 
-    // A Trakt history with one movie.
+    // The export of another device, with one movie.
     files.toPick = {
-      'history.json': utf8.encode(
-        jsonEncode([
-          {
-            'id': 1,
-            'watched_at': '2024-05-02T21:00:00.000Z',
-            'type': 'movie',
-            'movie': {
+      'other.json': utf8.encode(
+        jsonEncode({
+          'format': trackerExportFormat,
+          'journal': [
+            {
+              'id': 'other-1',
+              'type': 'movie',
+              'tmdb': 603,
+              'at': '2024-05-02T21:00:00.000Z',
               'title': 'Matrix',
-              'ids': {'tmdb': 603},
             },
-          },
-        ]),
+          ],
+        }),
       ),
     };
     await tester.tap(find.text('Importer…'));
@@ -1121,7 +1122,7 @@ void main() {
     files.toPick = {'x.json': utf8.encode('[1]')};
     await tester.tap(find.text('Importer…'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Rien d’importé : 1 élément'), findsOneWidget);
+    expect(find.text('« x.json » n’est pas un export connu.'), findsOneWidget);
   });
 
   test('import summaries', () {
