@@ -108,6 +108,75 @@ void main() {
     expect(find.text('Dark · S01E01'), findsOneWidget);
   });
 
+  testWidgets('a long press takes a work out of « Continuer » only, until '
+      'it is played again', (tester) async {
+    final store = (await tester.runAsync(playlist))!;
+    addTearDown(store.close);
+    final source = store.sources().single.id;
+    final episodes = store.items(source, ContentKind.episode);
+    void played(String title, DateTime at) {
+      final ep = episodes.firstWhere((e) => e.title.contains(title));
+      store.saveProgress(
+        PlaybackProgress(
+          sourceId: source,
+          kind: ContentKind.episode,
+          externalId: ep.externalId,
+          groupKey: ep.groupKey,
+          label: '$title · S01E01',
+          position: const Duration(minutes: 10),
+          duration: const Duration(minutes: 40),
+          updatedAt: at,
+        ),
+      );
+    }
+
+    Future<void> home() async {
+      await tester.pumpWidget(
+        ProviderScope(
+          key: UniqueKey(),
+          overrides: [
+            formFactorProvider.overrideWithValue(FormFactor.desktop),
+            catalogStoreProvider.overrideWithValue(store),
+          ],
+          child: const ByTheFireTvApp(),
+        ),
+      );
+      await tester.pump();
+    }
+
+    Future<void> remove(String on) async {
+      await tester.ensureVisible(find.text(on));
+      await tester.pumpAndSettle();
+      await tester.longPress(find.text(on));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Retirer de « Continuer »'));
+      await tester.pumpAndSettle();
+    }
+
+    played('Dark', DateTime(2026, 12, 14));
+    played('Lost', DateTime(2026, 12, 15));
+    await home();
+    // Lost in the large card, Dark in the row.
+    await remove('Dark · S01E01');
+    expect(find.text('Continuer'), findsNothing);
+    expect(find.text('Lost · S01E01'), findsOneWidget);
+    await remove('Reprendre');
+    expect(find.text('Reprendre'), findsNothing);
+    // Both stay in « En cours », where they were left.
+    expect(store.continueWatching(source).map((p) => p.position.inMinutes), [
+      10,
+      10,
+    ]);
+
+    // Still out at the next start; back once played.
+    await home();
+    expect(find.text('Reprendre'), findsNothing);
+    played('Dark', DateTime(2026, 12, 16));
+    await home();
+    expect(find.text('Dark · S01E01'), findsOneWidget);
+    expect(find.text('Lost · S01E01'), findsNothing);
+  });
+
   testWidgets('on a phone, the title has more room than the image and '
       '« Chercher » is whole', (tester) async {
     tester.view.physicalSize = const Size(360, 780);

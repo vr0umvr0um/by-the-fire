@@ -10,6 +10,7 @@ import '../data/guide.dart';
 import '../data/providers.dart';
 import '../data/reminders.dart';
 import '../data/source_account.dart';
+import 'edit_actions.dart';
 import 'focus_tile.dart';
 import 'followed_screen.dart' show followedProvider;
 import 'live_screen.dart' show ChannelLogo;
@@ -360,6 +361,17 @@ class HomeHeader extends ConsumerWidget {
   }
 }
 
+/// Followed by the source and the group key of a work: the date of its last
+/// position when it was taken out of « Continuer ». Played again, it is back.
+const _leftPrefix = 'tv.home.left.';
+
+String _leftKey(PlaybackProgress p) =>
+    '$_leftPrefix${p.sourceId}.${p.groupKey}';
+
+bool _left(CatalogStore store, PlaybackProgress p) =>
+    p.updatedAt.millisecondsSinceEpoch <=
+    (int.tryParse(store.setting(_leftKey(p)) ?? '') ?? -1);
+
 /// The last work played that has a sequel: where it was left, or the next
 /// episode out when the last one is finished (then without progress).
 (CatalogItem, String?, PlaybackProgress?)? _resumed(
@@ -370,6 +382,7 @@ class HomeHeader extends ConsumerWidget {
   DateTime now,
 ) {
   for (final p in store.lastPlayed(sourceId)) {
+    if (_left(store, p)) continue;
     final item = workOf(p);
     if (item == null) continue;
     if (p.resumable) return (item, p.label, p);
@@ -420,7 +433,12 @@ class HomeRows extends ConsumerWidget {
         .push(MaterialPageRoute<void>(builder: (_) => WorkScreen(item: item)));
     // Keyed by what they show: when a row changes (a channel played moves
     // first), the focus stays on its card.
-    Widget work(CatalogItem item, {String? line, double? progress}) => CardTile(
+    Widget work(
+      CatalogItem item, {
+      String? line,
+      double? progress,
+      VoidCallback? onLongPress,
+    }) => CardTile(
       key: ValueKey(item.id),
       width: width,
       image: Poster(url: item.poster, title: item.title),
@@ -429,11 +447,27 @@ class HomeRows extends ConsumerWidget {
       progress: progress,
       onFocused: () => onFocus(item),
       onTap: () => open(item),
+      onLongPress: onLongPress,
     );
+    void startedActions(CatalogItem item) =>
+        showActions(context, item.tmdb?.title ?? item.title, [
+          EditAction(Icons.playlist_remove, 'Retirer de « Continuer »', () {
+            // Its versions may have been started under several names.
+            for (final p in store.lastPlayed(source.id)) {
+              if (workOf(p)?.id != item.id) continue;
+              store.setSetting(
+                _leftKey(p),
+                '${p.updatedAt.millisecondsSinceEpoch}',
+              );
+            }
+            ref.read(userDataRevisionProvider.notifier).bump();
+          }),
+        ]);
 
     final started = [
       for (final p in store.continueWatching(source.id))
-        if (workOf(p) case final item?) (p, item),
+        if (!_left(store, p))
+          if (workOf(p) case final item?) (p, item),
     ];
     final showResume = homeRows(store)
         .any((r) => r.$1 == HomeRow.resume && r.$2);
@@ -501,6 +535,7 @@ class HomeRows extends ConsumerWidget {
                 autofocus: first && !mobile,
                 onFocused: () => onFocus(item),
                 onTap: () => open(item),
+                onLongPress: () => startedActions(item),
               ),
             );
             first = false;
@@ -509,7 +544,12 @@ class HomeRows extends ConsumerWidget {
           add(row, [
             for (final (p, item) in started)
               if (item.id != resume?.$1.id)
-                work(item, line: p.label, progress: p.fraction),
+                work(
+                  item,
+                  line: p.label,
+                  progress: p.fraction,
+                  onLongPress: () => startedActions(item),
+                ),
           ]);
         case HomeRow.nextEpisodes:
           add(row, [
@@ -671,6 +711,7 @@ class CardTile extends StatelessWidget {
     required this.image,
     required this.title,
     required this.onTap,
+    this.onLongPress,
     this.onFocused,
     this.line,
     this.progress,
@@ -686,6 +727,7 @@ class CardTile extends StatelessWidget {
   final String? line;
   final double? progress;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
   final VoidCallback? onFocused;
 
   @override
@@ -694,6 +736,7 @@ class CardTile extends StatelessWidget {
     child: FocusTile(
       padding: const EdgeInsets.all(4),
       onTap: onTap,
+      onLongPress: onLongPress,
       onFocused: onFocused,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -733,6 +776,7 @@ class _ResumeCard extends StatelessWidget {
     required this.label,
     required this.progress,
     required this.onTap,
+    required this.onLongPress,
     required this.onFocused,
     this.autofocus = false,
   });
@@ -743,6 +787,7 @@ class _ResumeCard extends StatelessWidget {
   /// Null for the next episode, not started.
   final PlaybackProgress? progress;
   final VoidCallback onTap;
+  final VoidCallback onLongPress;
   final VoidCallback onFocused;
   final bool autofocus;
 
@@ -758,6 +803,7 @@ class _ResumeCard extends StatelessWidget {
       child: FocusTile(
         autofocus: autofocus,
         onTap: onTap,
+        onLongPress: onLongPress,
         onFocused: onFocused,
         padding: const EdgeInsets.all(8),
         child: Row(
