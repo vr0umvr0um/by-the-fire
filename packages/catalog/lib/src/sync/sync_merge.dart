@@ -39,7 +39,9 @@ class SyncMerge {
 /// - [local]: the elements on this device now, by key.
 /// - [base]: the state agreed at the last synchronisation. An element that
 ///   differs from it changed here since (at [now], or at [localTimes] when
-///   the element has its own date, as playback progress does).
+///   the element has its own date, as playback progress does). Empty (first
+///   synchronisation, or a base lost by an older version), nothing says when
+///   an undated element changed: [remote] wins for those it knows.
 /// - [remote]: the shared state, read from the other devices' file.
 /// - [inScope]: whether this device can hold the element. Those of a source
 ///   it does not have are neither applied nor taken as deleted here.
@@ -64,7 +66,9 @@ SyncMerge mergeSync({
   // What changed here since the last synchronisation.
   final changes = <String, SyncEntry>{};
   local.forEach((key, value) {
-    if (base[key]?.value != value) {
+    final undated =
+        base.isEmpty && remote.containsKey(key) && !localTimes.containsKey(key);
+    if (base[key]?.value != value && !undated) {
       changes[key] = SyncEntry(value, localTimes[key] ?? now);
     }
   });
