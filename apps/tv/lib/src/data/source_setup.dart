@@ -111,14 +111,6 @@ class SourceSetup {
     }
 
     final GuideSettings guide;
-    final String? proxy;
-    try {
-      proxy = parseProxy(cleanAddress(draft.proxy ?? ''));
-    } on FormatException {
-      throw const SourceSetupException(
-        'Proxy invalide : il faut adresse:port, sans identifiant.',
-      );
-    }
 
     try {
       if (draft.kind == SourceKind.xtream) {
@@ -151,7 +143,6 @@ class SourceSetup {
           retries: 1,
           userAgent: headers['User-Agent']!,
           referer: headers['Referer'],
-          proxy: proxy,
         );
         try {
           await client.accountInfo();
@@ -164,7 +155,7 @@ class SourceSetup {
         } on Exception catch (e) {
           throw SourceSetupException(
             'Serveur injoignable : ${unreachableReason(e)}. '
-            'Vérifie l’adresse${proxy == null ? '' : ' et le proxy'}.',
+            'Vérifie l’adresse.',
           );
         } finally {
           client.close();
@@ -202,7 +193,6 @@ class SourceSetup {
           userAgent: draft.userAgent,
           referer: draft.referer,
         )
-        ..setSourceProxy(id, proxy)
         ..setSourceLiveHls(
           id,
           draft.kind == SourceKind.xtream && draft.liveHls,
@@ -249,7 +239,6 @@ class SourceSetup {
     final store = ref.read(catalogStoreProvider);
     final userAgent = store.sourceUserAgent(source.id);
     final referer = store.sourceReferer(source.id);
-    final proxy = store.sourceProxy(source.id);
     final guide = await secrets.guide(source.id);
     if (source.kind == SourceKind.xtream) {
       final c = await secrets.xtream(source.id);
@@ -265,7 +254,6 @@ class SourceSetup {
         guideFull: guide.full,
         userAgent: userAgent,
         referer: referer,
-        proxy: proxy,
         liveHls: store.sourceLiveHls(source.id),
       );
     }
@@ -279,7 +267,6 @@ class SourceSetup {
       guideUrl: guide.url,
       userAgent: userAgent,
       referer: referer,
-      proxy: proxy,
     );
   }
 }

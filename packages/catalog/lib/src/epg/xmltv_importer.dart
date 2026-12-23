@@ -76,11 +76,7 @@ class XmltvImporter {
       onProgress?.call(kept);
     }
 
-    final http =
-        _http ??
-        (HttpClient()
-          ..connectionTimeout = _timeout
-          ..through(store.sourceProxy(sourceId)));
+    final http = _http ?? (HttpClient()..connectionTimeout = _timeout);
     try {
       await for (final record in readXmltv(await _open(http))) {
         switch (record) {
@@ -173,11 +169,10 @@ Future<String?> m3uGuideUrl(
   String location, {
   HttpClient? httpClient,
   Map<String, String> headers = const {'User-Agent': defaultUserAgent},
-  String? proxy,
 }) async {
   final uri = Uri.tryParse(location);
   final remote = uri != null && (uri.scheme == 'http' || uri.scheme == 'https');
-  final http = httpClient ?? (HttpClient()..through(proxy));
+  final http = httpClient ?? HttpClient();
   try {
     Stream<List<int>> bytes;
     if (remote) {

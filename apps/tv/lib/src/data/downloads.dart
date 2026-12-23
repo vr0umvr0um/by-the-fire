@@ -338,11 +338,12 @@ class Downloads extends Notifier<Map<String, Download>> {
     try {
       final url = await ref.read(downloadUrlProvider)(e);
       if (url == null) throw const FileSystemException('no address');
-      final store = ref.read(catalogStoreProvider);
       final client = _client ??= HttpClient();
-      client.through(store.sourceProxy(e.sourceId));
       final request = await client.getUrl(url);
-      store.customSourceHeaders(e.sourceId).forEach(request.headers.set);
+      ref
+          .read(catalogStoreProvider)
+          .customSourceHeaders(e.sourceId)
+          .forEach(request.headers.set);
       final had = await part.exists() ? await part.length() : 0;
       if (had > 0) request.headers.set(HttpHeaders.rangeHeader, 'bytes=$had-');
       final response = await request.close();
