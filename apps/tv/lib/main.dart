@@ -19,7 +19,8 @@ import 'src/ui/watch_link.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  MediaKit.ensureInitialized();
+  // Android plays with ExoPlayer: its APK carries no libmpv.
+  if (Platform.isWindows) MediaKit.ensureInitialized();
   final formFactor = await detectFormFactor();
   final dir = await getApplicationSupportDirectory();
   await dir.create(recursive: true);
