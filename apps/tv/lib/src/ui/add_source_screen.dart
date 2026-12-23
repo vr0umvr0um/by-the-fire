@@ -37,7 +37,6 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
   final _guideUrl = TextEditingController();
   final _userAgent = TextEditingController();
   final _referer = TextEditingController();
-  final _proxy = TextEditingController();
   bool _guideFull = false;
   bool _liveHls = false;
   bool _busy = false;
@@ -65,7 +64,6 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
     _liveHls = store.sourceLiveHls(source.id);
     _userAgent.text = store.sourceUserAgent(source.id) ?? '';
     _referer.text = store.sourceReferer(source.id) ?? '';
-    _proxy.text = store.sourceProxy(source.id) ?? '';
     if (store.hasOwnGuideShift(source.id)) {
       _shiftHours = store.guideShift(source.id).inHours;
     }
@@ -100,7 +98,6 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
       _guideUrl,
       _userAgent,
       _referer,
-      _proxy,
     ]) {
       c.dispose();
     }
@@ -146,7 +143,6 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
               guideFull: _guideFull,
               userAgent: _userAgent.text,
               referer: _referer.text,
-              proxy: _proxy.text,
               liveHls: _liveHls,
             ),
             editing: _editing,
@@ -295,12 +291,6 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
               _field(
                 _referer,
                 'Referer (facultatif)',
-                keyboard: TextInputType.url,
-              ),
-              _field(
-                _proxy,
-                'Proxy HTTP (facultatif)',
-                hint: 'adresse:port, ex. 192.168.1.20:8080',
                 keyboard: TextInputType.url,
               ),
               // Kept per source: shown once the source exists.

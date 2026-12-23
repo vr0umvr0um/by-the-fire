@@ -53,17 +53,7 @@ class MpvPlayback implements Playback {
     String url, {
     Duration? start,
     Map<String, String> headers = const {},
-    String? proxy,
-  }) async {
-    final native = _player.platform;
-    if (native is NativePlayer) {
-      await native.setProperty(
-        'http-proxy',
-        proxy == null ? '' : 'http://$proxy',
-      );
-    }
-    await _player.open(Media(url, start: start, httpHeaders: headers));
-  }
+  }) => _player.open(Media(url, start: start, httpHeaders: headers));
 
   @override
   Future<void> play() => _player.play();

@@ -230,7 +230,6 @@ class GuideController extends Notifier<Map<int, GuideStatus>> {
         : m3uGuideUrl(
             m3u,
             headers: ref.read(catalogStoreProvider).sourceHeaders(source.id),
-            proxy: ref.read(catalogStoreProvider).sourceProxy(source.id),
           );
   }
 

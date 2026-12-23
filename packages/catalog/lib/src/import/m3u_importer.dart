@@ -125,8 +125,7 @@ class M3uImporter {
   Future<Stream<List<int>>> _open() async {
     final uri = Uri.tryParse(location);
     if (uri != null && (uri.scheme == 'http' || uri.scheme == 'https')) {
-      final http =
-          _http ?? (HttpClient()..through(store.sourceProxy(sourceId)));
+      final http = _http ?? HttpClient();
       final request = await http.getUrl(uri);
       store.sourceHeaders(sourceId).forEach(request.headers.set);
       final response = await request.close();
