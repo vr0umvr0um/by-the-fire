@@ -83,20 +83,23 @@ extension PlaylistAvailability on CatalogStore {
     return out;
   }
 
-  /// The work [tmdbId] in [sourceId] (its first version, an episode for a
-  /// series), for « Regarder » in the tracker; null when absent.
+  /// The work [tmdbId] in [sourceId] (the version its page shows first, an
+  /// episode for a series); null when absent.
   CatalogItem? itemForTmdb(int sourceId, TmdbKind kind, int tmdbId) {
-    final rows = db.select(
+    final versions = db.select(
       // From the TMDB id: the source may have tens of thousands of items.
-      'SELECT i.id AS id, MIN(COALESCE(ie.position, i.position)) AS p '
+      '$itemSelect WHERE i.id IN (SELECT i.id '
       'FROM tmdb_matches m CROSS JOIN items i ON i.group_key = m.group_key '
       '$editJoins '
       'WHERE i.source_id = ? AND m.tmdb_id = ? AND $visibleItem AND '
-      "i.kind ${kind == TmdbKind.movie ? "= 'movie'" : "IN ('series', 'episode')"} "
-      'GROUP BY m.tmdb_id',
+      "i.kind ${kind == TmdbKind.movie ? "= 'movie'" : "IN ('series', 'episode')"})",
       [sourceId, tmdbId],
     );
-    if (rows.isEmpty || rows.first['id'] == null) return null;
-    return itemsByIds([rows.first['id'] as int]).firstOrNull;
+    final first = orderVersions(
+      versions.map(CatalogItem.fromRow),
+      preferredLanguages,
+    ).firstOrNull;
+    // Again by its id: it may borrow the poster of another version.
+    return first == null ? null : itemsByIds([first.id]).firstOrNull;
   }
 }

@@ -264,4 +264,42 @@ void main() {
     expect(store.itemsByIds(many).single.id, id);
     expect(store.followedWorks(source).single.available, isTrue);
   });
+
+  test('a work TMDB knows comes in the preferred language', () async {
+    final store = CatalogStore.inMemory()..preferredLanguages = ['fr'];
+    addTearDown(store.close);
+    final source = store.addSource(kind: SourceKind.m3u, name: 'T', url: 'x');
+    final dir = await Directory.systemTemp.createTemp('btf');
+    addTearDown(() => dir.delete(recursive: true));
+    final file = File('${dir.path}/list.m3u');
+    await file.writeAsString(
+      [
+        '#EXTM3U',
+        '#EXTINF:-1 group-title="DE | FILME",DE | Kampf der Titanen',
+        'http://x/movie/1.mkv',
+        '#EXTINF:-1 group-title="FR | FILMS",FR | Le Choc des Titans',
+        'http://x/movie/2.mkv',
+      ].join('\n'),
+    );
+    await M3uImporter(
+      store: store,
+      sourceId: source,
+      location: file.path,
+    ).run();
+    for (final item in store.items(source, ContentKind.movie)) {
+      store.setManualMatch(
+        [item.groupKey],
+        TmdbCandidate(
+          id: 18823,
+          title: item.title,
+          originalTitle: 'Clash of the Titans',
+        ),
+      );
+    }
+    String title() => store.itemForTmdb(source, TmdbKind.movie, 18823)!.title;
+    expect(title(), 'Le Choc des Titans');
+    // Without a preference, the provider's order.
+    store.preferredLanguages = const [];
+    expect(title(), 'Kampf der Titanen');
+  });
 }
