@@ -125,13 +125,19 @@ String _notes(AvailableUpdate update) {
 String releaseNotesText(String markdown) => markdown
     // GitHub's link to the code changes means nothing to the user.
     .replaceAll(RegExp(r'^.*Full Changelog.*$', multiLine: true), '')
+    // What changes nothing for the user, down to the next commit.
+    .replaceAll(
+      RegExp(
+        r'^#+\s*(?:chore|refactor|docs|test|style|ci|build)(?:\([^)]*\))?:'
+        r'.*(?:\r?\n(?!#).*)*',
+        multiLine: true,
+      ),
+      '',
+    )
     .replaceAll(RegExp(r'^#+\s*', multiLine: true), '')
     // The type of a commit (« fix: », « feat(tv): »).
     .replaceAllMapped(
-      RegExp(
-        r'^(?:feat|fix|chore|refactor|perf|docs|test)(?:\([^)]*\))?: *(.)',
-        multiLine: true,
-      ),
+      RegExp(r'^(?:feat|fix|perf)(?:\([^)]*\))?: *(.)', multiLine: true),
       (m) => m[1]!.toUpperCase(),
     )
     .replaceAll(RegExp(r'\*\*|__|`'), '')

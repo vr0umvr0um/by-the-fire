@@ -64,6 +64,21 @@ void main() {
     );
   });
 
+  test('technical commits are left out, with their details', () {
+    expect(
+      releaseNotesText(
+        '### chore: bump file_picker 13.6.3\n\n'
+        '- détail du commit\n\nEncore un détail.\n\n'
+        '### fix: afficher les images\n\nDétail utile.\n\n'
+        '### refactor(tv): découper le guide\n\n'
+        '### Chorégraphie : un titre sans type',
+      ),
+      'Afficher les images\n\nDétail utile.\n\n'
+      'Chorégraphie : un titre sans type',
+    );
+    expect(releaseNotesText('### chore: bump flutter\n'), '');
+  });
+
   testWidgets('the remote scrolls the notes of the version', (tester) async {
     await tester.pumpWidget(
       ProviderScope(
