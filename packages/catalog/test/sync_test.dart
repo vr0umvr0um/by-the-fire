@@ -208,6 +208,26 @@ void main() {
       expect(m.merged['source']!.value, v('tv'));
       expect(m.merged.containsKey('old'), isFalse);
     });
+
+    test('without a base, the shared file wins over what it knows', () {
+      final m = mergeSync(
+        local: {'gone': v(1), 'old': v(2), 'mine': v(3), 'played': v(4)},
+        localTimes: {'played': 25},
+        base: {},
+        remote: {
+          'gone': SyncEntry(null, 10),
+          'old': SyncEntry(v(9), 10),
+          'played': SyncEntry(v(8), 20),
+        },
+        now: 30,
+      );
+      expect(m.apply, {'gone': null, 'old': v(9)});
+      expect(m.merged['gone'], SyncEntry(null, 10));
+      expect(m.merged['old'], SyncEntry(v(9), 10));
+      expect(m.merged['mine'], SyncEntry(v(3), 30));
+      // It has its own date: the latest still wins.
+      expect(m.merged['played'], SyncEntry(v(4), 25));
+    });
   });
 
   group('two devices', () {
@@ -459,6 +479,33 @@ void main() {
         expect(b.watchState(inception), isTrue);
       },
     );
+
+    test('a device that lost its base brings back nothing deleted', () async {
+      const inception = WatchTarget.movie(27205);
+      const heat = WatchTarget.movie(949);
+      final a = device();
+      final watch = a.logWatch(inception, device: 'pc', title: 'Inception');
+      a.setRating(TmdbKind.movie, 27205, 6);
+      final t0 = DateTime(2026, 12, 15, 10);
+      await sync(a, at: t0);
+      final box = device();
+      await sync(box, at: t0.add(const Duration(minutes: 1)));
+
+      // Signed out by a version that forgot the base.
+      box.saveSyncBase({});
+      box.logWatch(heat, device: 'TV', title: 'Heat');
+      a.deleteWatch(watch.id);
+      a.setRating(TmdbKind.movie, 27205, 9);
+      await sync(a, at: t0.add(const Duration(days: 2)));
+
+      await sync(box, at: t0.add(const Duration(days: 8)));
+      await sync(a, at: t0.add(const Duration(days: 8, minutes: 1)));
+      for (final s in [box, a]) {
+        expect(s.watches(inception), isEmpty);
+        expect(s.rating(TmdbKind.movie, 27205), 9);
+        expect(s.watches(heat), hasLength(1));
+      }
+    });
 
     test('the tracks and the end of the credits of a series follow', () async {
       const intro = '${CatalogSync.introEndPrefix}lost';
