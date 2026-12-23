@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'data.dart';
 import 'person_screen.dart';
+import 'work_screen.dart';
 
 /// Bumped when running times or genres arrive from TMDB.
 final factsRevisionProvider = NotifierProvider<CatalogRevision, int>(
@@ -223,6 +224,34 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
     ],
   ];
 
+  /// The works of [kind] rated 7 or more, the best first.
+  List<Widget> _bestRated(String label, TmdbKind kind, TextTheme text) {
+    final store = ref.read(catalogStoreProvider);
+    final ratings = store.ratings(kind);
+    final best = [
+      for (final (id, title) in likedWorks(store, kind))
+        if (ratings[id] case final rating?) (id, title, rating),
+    ].take(10);
+    if (best.isEmpty) return const [];
+    return [
+      const SizedBox(height: 28),
+      Text(label, style: text.titleMedium),
+      const SizedBox(height: 4),
+      for (final (id, title, rating) in best)
+        ListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          title: Text(title),
+          trailing: Text('$rating/10'),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => WorkScreen(kind: kind, id: id, title: title),
+            ),
+          ),
+        ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = ref.watch(statsProvider(_year));
@@ -327,6 +356,18 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                 ],
                 if (s.minutes > 0) ..._rhythm(s, text),
                 ..._tops(context, s, text),
+                if (_year == null) ...[
+                  ..._bestRated(
+                    'Tes séries les mieux notées',
+                    TmdbKind.tv,
+                    text,
+                  ),
+                  ..._bestRated(
+                    'Tes films les mieux notés',
+                    TmdbKind.movie,
+                    text,
+                  ),
+                ],
                 const SizedBox(height: 16),
                 Text(
                   '${s.seriesStarted} séries commencées, '

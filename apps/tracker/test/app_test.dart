@@ -1171,6 +1171,49 @@ void main() {
     expect(find.byType(PersonScreen), findsOneWidget);
   });
 
+  testWidgets('statistics: the best rated, best first, open their sheet', (
+    tester,
+  ) async {
+    follow();
+    for (final (id, title, rating) in [
+      (2, 'Alien', 8),
+      (3, 'Dune', 10),
+      (4, 'Bof', 4),
+    ]) {
+      store.putInLibrary(
+        LibraryEntry(
+          kind: TmdbKind.movie,
+          tmdbId: id,
+          status: LibraryStatus.watchlist,
+          title: title,
+          addedAt: DateTime(2026),
+        ),
+      );
+      store.setRating(TmdbKind.movie, id, rating);
+    }
+    store.logWatch(const WatchTarget.movie(3), device: 'TV');
+    await start(tester);
+    await tester.tap(find.byTooltip('Statistiques'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('8/10'),
+      100,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Tes films les mieux notés'), findsOneWidget);
+    expect(find.text('Tes séries les mieux notées'), findsNothing);
+    expect(find.text('Bof'), findsNothing);
+    expect(
+      tester.getTopLeft(find.text('10/10')).dy,
+      lessThan(tester.getTopLeft(find.text('8/10')).dy),
+    );
+    await tester.ensureVisible(find.text('Alien'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Alien'));
+    await tester.pumpAndSettle();
+    expect(find.byType(WorkScreen), findsOneWidget);
+  });
+
   testWidgets('statistics: empty, then counts and series', (tester) async {
     await start(tester);
     await tester.tap(find.byTooltip('Statistiques'));
