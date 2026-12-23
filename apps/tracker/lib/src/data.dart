@@ -214,8 +214,11 @@ class Tracker {
     _changed();
   }
 
+  /// Takes a work out of the library, with its watch history.
   void remove(TmdbKind kind, int id) {
-    _store.removeFromLibrary(kind, id);
+    _store
+      ..removeFromLibrary(kind, id)
+      ..deleteWatchesOf(kind, id);
     _changed();
   }
 

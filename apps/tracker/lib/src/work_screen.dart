@@ -443,6 +443,42 @@ Future<void> _markSeveral(
     );
 }
 
+/// Removes a work and its history; asks first when it was [seen], since
+/// that cannot be undone.
+Future<void> _remove(
+  BuildContext context,
+  Tracker tracker,
+  TmdbKind kind,
+  int id, {
+  required bool seen,
+}) async {
+  if (seen) {
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(
+          kind == TmdbKind.tv ? 'Retirer cette série ?' : 'Retirer ce film ?',
+        ),
+        content: const Text(
+          'Son historique de visionnage sera supprimé sur tous tes appareils.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Retirer'),
+          ),
+        ],
+      ),
+    );
+    if (sure != true) return;
+  }
+  tracker.remove(kind, id);
+}
+
 class _Series extends ConsumerWidget {
   const _Series({required this.id, this.entry, this.candidate});
 
@@ -548,7 +584,13 @@ class _Series extends ConsumerWidget {
                 TextButton.icon(
                   icon: const Icon(Icons.bookmark_remove_outlined),
                   label: const Text('Retirer'),
-                  onPressed: () => tracker.remove(TmdbKind.tv, id),
+                  onPressed: () => _remove(
+                    context,
+                    tracker,
+                    TmdbKind.tv,
+                    id,
+                    seen: watched.isNotEmpty,
+                  ),
                 ),
               if (show != null &&
                   round == null &&
@@ -990,7 +1032,13 @@ class _Movie extends ConsumerWidget {
                 OutlinedButton.icon(
                   icon: const Icon(Icons.bookmark_added),
                   label: const Text('Dans ma liste'),
-                  onPressed: () => tracker.remove(TmdbKind.movie, id),
+                  onPressed: () => _remove(
+                    context,
+                    tracker,
+                    TmdbKind.movie,
+                    id,
+                    seen: days.isNotEmpty,
+                  ),
                 ),
               FilledButton.tonalIcon(
                 icon: const Icon(Icons.check),
@@ -1012,6 +1060,13 @@ class _Movie extends ConsumerWidget {
                 TextButton(
                   onPressed: () => tracker.markMovie(id, title, watched: false),
                   child: const Text('Pas vu finalement'),
+                ),
+              if (entry == null && days.isNotEmpty)
+                TextButton.icon(
+                  icon: const Icon(Icons.bookmark_remove_outlined),
+                  label: const Text('Retirer'),
+                  onPressed: () =>
+                      _remove(context, tracker, TmdbKind.movie, id, seen: true),
                 ),
               if (days.isNotEmpty)
                 TextButton.icon(

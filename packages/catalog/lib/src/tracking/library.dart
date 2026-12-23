@@ -204,6 +204,16 @@ extension TrackerLibrary on CatalogStore {
     [kind.name, tmdbId],
   );
 
+  /// Forgets every watch of a movie, or of the episodes of a series, here
+  /// and, through the synchronisation, everywhere.
+  void deleteWatchesOf(TmdbKind kind, int tmdbId) {
+    db.execute('DELETE FROM watch_events WHERE tmdb_id = ? AND target LIKE ?', [
+      tmdbId,
+      kind == TmdbKind.tv ? 'episode:%' : 'movie:%',
+    ]);
+    if (kind == TmdbKind.tv) setRewatchRound(tmdbId, null);
+  }
+
   /// Movies watched, most recent first.
   List<SeenMovie> seenMovies() {
     final last = <int, ({bool watched, DateTime at, String? title})>{};
