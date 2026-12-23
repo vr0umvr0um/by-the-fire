@@ -14,6 +14,7 @@ import 'package:btf_tracker/src/transfer_tile.dart';
 import 'package:btf_tracker/src/up_next_screen.dart';
 import 'package:btf_tracker/src/data.dart';
 import 'package:btf_tracker/src/library_screen.dart';
+import 'package:btf_tracker/src/work_screen.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -1493,6 +1494,59 @@ void main() {
     await tester.pumpAndSettle();
     expect(store.libraryEntry(TmdbKind.movie, 238), isNotNull);
     expect(find.text('Dans ma liste'), findsOneWidget);
+  });
+
+  testWidgets('a film or a series removed takes its history with it', (
+    tester,
+  ) async {
+    follow();
+    const episode = WatchTarget.episode(1396, 1, 1);
+    const film = WatchTarget.movie(238);
+    // The same TMDB number, for a film: not the series removed.
+    const other = WatchTarget.movie(1396);
+    store.logWatch(episode, device: 'TV', title: 'Breaking Bad · S01E01');
+    store.logWatch(other, device: 'TV', title: 'Autre');
+    store.logWatch(film, device: 'TV', title: 'Le Parrain');
+    store.setRewatchRound(1396, 2);
+
+    Future<void> open(TmdbKind kind, int id) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          key: UniqueKey(),
+          overrides: [
+            catalogStoreProvider.overrideWithValue(store),
+            tmdbKeyProvider.overrideWith((ref) async => null),
+          ],
+          child: MaterialApp(
+            home: WorkScreen(kind: kind, id: id, title: 'Titre'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Retirer'));
+      await tester.pumpAndSettle();
+    }
+
+    await open(TmdbKind.tv, 1396);
+    await tester.tap(find.text('Annuler'));
+    await tester.pumpAndSettle();
+    expect(store.libraryEntry(TmdbKind.tv, 1396), isNotNull);
+    expect(store.watchState(episode), isTrue);
+
+    await open(TmdbKind.tv, 1396);
+    await tester.tap(find.text('Retirer').last);
+    await tester.pumpAndSettle();
+    expect(store.libraryEntry(TmdbKind.tv, 1396), isNull);
+    expect(store.watchState(episode), isNull);
+    expect(store.rewatchRound(1396), isNull);
+    expect(store.watchState(other), isTrue);
+
+    // Seen without being in the list: it can be removed all the same.
+    await open(TmdbKind.movie, 238);
+    await tester.tap(find.text('Retirer').last);
+    await tester.pumpAndSettle();
+    expect(store.watchState(film), isNull);
+    expect(find.text('Retirer'), findsNothing);
   });
 
   testWidgets('a film: a date it was seen on is deleted', (tester) async {
