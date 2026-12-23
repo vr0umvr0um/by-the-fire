@@ -7,7 +7,7 @@ Deux applications Flutter qui partagent le même code de base :
 | **By The Fire TV** : lecteur IPTV (M3U, Xtream Codes) | Windows, Android, Android TV | `apps/tv` |
 | **By The Fire Tracker** : suivi de séries et de films | Android | `apps/tracker` |
 
-Lecteur uniquement : aucun contenu n'est fourni. Le plan complet est dans [PLAN.md](PLAN.md).
+Lecteur uniquement : aucun contenu n'est fourni.
 
 ## Télécharger
 
