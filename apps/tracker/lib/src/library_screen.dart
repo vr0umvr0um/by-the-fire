@@ -45,15 +45,15 @@ class LibraryFilter {
       (minRating == null || (rating != null && rating >= minRating!));
 }
 
+/// Without case nor accents, to compare and search titles.
+String _fold(String title) => foldDiacritics(title.toLowerCase());
+
 /// Whether [entry] answers [query] (title or original title, accents and
 /// case ignored).
 bool libraryMatches(LibraryEntry entry, String query) {
-  final q = foldDiacritics(query.trim().toLowerCase());
+  final q = _fold(query.trim());
   if (q.isEmpty) return true;
-  return [
-    entry.title,
-    ?entry.originalTitle,
-  ].any((t) => foldDiacritics(t.toLowerCase()).contains(q));
+  return [entry.title, ?entry.originalTitle].any((t) => _fold(t).contains(q));
 }
 
 /// [entries] in the order of [sort]; [ratings], [lastSeen] (last time
@@ -66,8 +66,7 @@ List<LibraryEntry> sortLibrary(
   Map<int, int> minutesLeft = const {},
 }) {
   int byTitle(LibraryEntry a, LibraryEntry b) =>
-      foldDiacritics(a.title.toLowerCase())
-          .compareTo(foldDiacritics(b.title.toLowerCase()));
+      _fold(a.title).compareTo(_fold(b.title));
   final out = [...entries];
   switch (sort) {
     case LibrarySort.added:
@@ -137,7 +136,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final seenIds = {for (final m in seen) m.tmdbId};
     final tvRatings = store.ratings(TmdbKind.tv);
     final movieRatings = store.ratings(TmdbKind.movie);
-    final q = foldDiacritics(_query.trim().toLowerCase());
+    Map<int, int> ratingsOf(TmdbKind kind) =>
+        kind == TmdbKind.tv ? tvRatings : movieRatings;
+    final q = _fold(_query.trim());
     final available = ref.watch(availabilityProvider);
     final inPlaylist = _inPlaylist && available.isNotEmpty;
     final filter = _filter;
@@ -146,7 +147,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         (filter.isEmpty ||
             filter.matches(
               year: year,
-              rating: (kind == TmdbKind.tv ? tvRatings : movieRatings)[id],
+              rating: ratingsOf(kind)[id],
               genres: filter.genre == null
                   ? null
                   : store.cachedFacts(kind, id)?.genres,
@@ -173,7 +174,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 e,
           ],
           _sort,
-          kind == TmdbKind.tv ? tvRatings : movieRatings,
+          ratingsOf(kind),
           lastSeen: kind == TmdbKind.tv ? tvSeen : movieSeen,
           minutesLeft: kind == TmdbKind.tv
               ? {
@@ -182,6 +183,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 }
               : const {},
         );
+    // A film may have the TMDB id of a series: no progress for films.
+    Widget card(LibraryEntry e) => _EntryCard(
+      e,
+      progress: e.kind == TmdbKind.tv ? progress[e.tmdbId] : null,
+      rating: ratingsOf(e.kind)[e.tmdbId],
+      now: now,
+    );
     bool finished(LibraryEntry e) => progress[e.tmdbId]?.finished ?? false;
     // Following, all that is out is seen: waiting for the next episode.
     bool upToDate(LibraryEntry e) => switch (progress[e.tmdbId]) {
@@ -227,15 +235,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final entries = {for (final e in library) (e.kind, e.tmdbId): e};
     List<Widget> favorites(TmdbKind kind) => [
       for (final f in store.trackerFavorites(kind: kind))
-        if (shown(kind, f.tmdbId) &&
-            (q.isEmpty || foldDiacritics(f.title.toLowerCase()).contains(q)))
+        if (shown(kind, f.tmdbId) && (q.isEmpty || _fold(f.title).contains(q)))
           switch (entries[(kind, f.tmdbId)]) {
-            final e? => _EntryCard(
-              e,
-              progress: progress[e.tmdbId],
-              rating: store.ratings(kind)[e.tmdbId],
-              now: now,
-            ),
+            final e? => card(e),
             null => _PosterCard(
               kind: kind,
               id: f.tmdbId,
@@ -247,8 +249,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     ];
     final seenShown = [
       for (final m in seen)
-        if ((q.isEmpty ||
-                foldDiacritics((m.title ?? '').toLowerCase()).contains(q)) &&
+        if ((q.isEmpty || _fold(m.title ?? '').contains(q)) &&
             shown(
               TmdbKind.movie,
               m.tmdbId,
@@ -256,21 +257,21 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             ))
           m,
     ];
-    if (_sort == LibrarySort.lastSeen) {
-      seenShown.sort((a, b) => b.at.compareTo(a.at));
-    }
-    if (_sort == LibrarySort.title) {
-      seenShown.sort(
-        (a, b) =>
-            foldDiacritics((a.title ?? '').toLowerCase())
-                .compareTo(foldDiacritics((b.title ?? '').toLowerCase())),
-      );
-    } else if (_sort == LibrarySort.rating) {
-      seenShown.sort(
-        (a, b) => (movieRatings[b.tmdbId] ?? 0).compareTo(
-          movieRatings[a.tmdbId] ?? 0,
-        ),
-      );
+    switch (_sort) {
+      case LibrarySort.lastSeen:
+        seenShown.sort((a, b) => b.at.compareTo(a.at));
+      case LibrarySort.title:
+        seenShown.sort(
+          (a, b) => _fold(a.title ?? '').compareTo(_fold(b.title ?? '')),
+        );
+      case LibrarySort.rating:
+        seenShown.sort(
+          (a, b) => (movieRatings[b.tmdbId] ?? 0).compareTo(
+            movieRatings[a.tmdbId] ?? 0,
+          ),
+        );
+      case LibrarySort.added || LibrarySort.year || LibrarySort.timeLeft:
+        break;
     }
     final searching = q.isNotEmpty;
     EmptyState? filteredOut(String none) => searching
@@ -291,77 +292,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       length: 2,
       child: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 4, 0),
-            child: Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _search,
-                    onChanged: (v) => setState(() => _query = v),
-                    textInputAction: TextInputAction.search,
-                    decoration: InputDecoration(
-                      isDense: true,
-                      prefixIcon: const Icon(Icons.search),
-                      hintText: 'Chercher dans ma bibliothèque',
-                      suffixIcon: _query.isEmpty
-                          ? null
-                          : IconButton(
-                              tooltip: 'Effacer',
-                              icon: const Icon(Icons.close),
-                              onPressed: () => setState(() {
-                                _search.clear();
-                                _query = '';
-                              }),
-                            ),
-                    ),
-                  ),
-                ),
-                if (available.isNotEmpty)
-                  IconButton(
-                    tooltip: 'Dans ma playlist',
-                    isSelected: inPlaylist,
-                    icon: const Icon(Icons.live_tv_outlined),
-                    selectedIcon: const Icon(
-                      Icons.live_tv,
-                      color: BtfColors.rose,
-                    ),
-                    onPressed: () => setState(() => _inPlaylist = !_inPlaylist),
-                  ),
-                IconButton(
-                  tooltip: 'Filtrer',
-                  isSelected: !_filter.isEmpty,
-                  icon: const Icon(Icons.filter_list),
-                  selectedIcon: const Icon(
-                    Icons.filter_list,
-                    color: BtfColors.rose,
-                  ),
-                  onPressed: () => _chooseFilter(
-                    context,
-                    store,
-                    library,
-                    seen,
-                    current: () => _filter,
-                    apply: (f) => setState(() => _filter = f),
-                  ),
-                ),
-                PopupMenuButton<LibrarySort>(
-                  tooltip: 'Trier',
-                  icon: const Icon(Icons.sort),
-                  initialValue: _sort,
-                  onSelected: (s) => setState(() => _sort = s),
-                  itemBuilder: (_) => [
-                    for (final s in LibrarySort.values)
-                      CheckedPopupMenuItem(
-                        value: s,
-                        checked: s == _sort,
-                        child: Text(s.label),
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          ),
+          _toolbar(library, seen, store, available.isNotEmpty),
           const TabBar(
             tabs: [
               Tab(text: 'Séries'),
@@ -394,18 +325,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                         ('Terminées', done),
                         ('Arrêtées', stopped),
                       ])
-                        (
-                          title,
-                          [
-                            for (final e in entries)
-                              _EntryCard(
-                                e,
-                                progress: progress[e.tmdbId],
-                                rating: tvRatings[e.tmdbId],
-                                now: now,
-                              ),
-                          ],
-                        ),
+                        (title, [for (final e in entries) card(e)]),
                     ],
                   ),
                 ),
@@ -424,17 +344,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                         ),
                     sections: [
                       ('Favoris', favorites(TmdbKind.movie)),
-                      (
-                        'À voir',
-                        [
-                          for (final e in moviesToWatch)
-                            _EntryCard(
-                              e,
-                              rating: movieRatings[e.tmdbId],
-                              now: now,
-                            ),
-                        ],
-                      ),
+                      ('À voir', [for (final e in moviesToWatch) card(e)]),
                       (
                         'Vus',
                         [
@@ -453,17 +363,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                             ),
                         ],
                       ),
-                      (
-                        'Abandonnés',
-                        [
-                          for (final e in moviesStopped)
-                            _EntryCard(
-                              e,
-                              rating: movieRatings[e.tmdbId],
-                              now: now,
-                            ),
-                        ],
-                      ),
+                      ('Abandonnés', [for (final e in moviesStopped) card(e)]),
                     ],
                   ),
                 ),
@@ -474,6 +374,78 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       ),
     );
   }
+
+  /// The search field, then the playlist, filter and sort buttons.
+  Widget _toolbar(
+    List<LibraryEntry> library,
+    List<SeenMovie> seen,
+    CatalogStore store,
+    bool hasPlaylist,
+  ) => Padding(
+    padding: const EdgeInsets.fromLTRB(12, 8, 4, 0),
+    child: Row(
+      children: [
+        Expanded(
+          child: TextField(
+            controller: _search,
+            onChanged: (v) => setState(() => _query = v),
+            textInputAction: TextInputAction.search,
+            decoration: InputDecoration(
+              isDense: true,
+              prefixIcon: const Icon(Icons.search),
+              hintText: 'Chercher dans ma bibliothèque',
+              suffixIcon: _query.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'Effacer',
+                      icon: const Icon(Icons.close),
+                      onPressed: () => setState(() {
+                        _search.clear();
+                        _query = '';
+                      }),
+                    ),
+            ),
+          ),
+        ),
+        if (hasPlaylist)
+          IconButton(
+            tooltip: 'Dans ma playlist',
+            isSelected: _inPlaylist,
+            icon: const Icon(Icons.live_tv_outlined),
+            selectedIcon: const Icon(Icons.live_tv, color: BtfColors.rose),
+            onPressed: () => setState(() => _inPlaylist = !_inPlaylist),
+          ),
+        IconButton(
+          tooltip: 'Filtrer',
+          isSelected: !_filter.isEmpty,
+          icon: const Icon(Icons.filter_list),
+          selectedIcon: const Icon(Icons.filter_list, color: BtfColors.rose),
+          onPressed: () => _chooseFilter(
+            context,
+            store,
+            library,
+            seen,
+            current: () => _filter,
+            apply: (f) => setState(() => _filter = f),
+          ),
+        ),
+        PopupMenuButton<LibrarySort>(
+          tooltip: 'Trier',
+          icon: const Icon(Icons.sort),
+          initialValue: _sort,
+          onSelected: (s) => setState(() => _sort = s),
+          itemBuilder: (_) => [
+            for (final s in LibrarySort.values)
+              CheckedPopupMenuItem(
+                value: s,
+                checked: s == _sort,
+                child: Text(s.label),
+              ),
+          ],
+        ),
+      ],
+    ),
+  );
 }
 
 /// Genre, decade and lowest rating, chosen in a sheet; every change is
