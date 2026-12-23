@@ -11,7 +11,7 @@ Lecteur uniquement : aucun contenu n'est fourni. Le plan complet est dans [PLAN.
 
 ## Télécharger
 
-Le code est privé. Les fichiers à installer sont publics, dans les [releases du dépôt `by-the-fire-releases`](https://github.com/vr0umvr0um/by-the-fire-releases/releases) :
+Les fichiers à installer sont dans les [releases du dépôt `by-the-fire-releases`](https://github.com/vr0umvr0um/by-the-fire-releases/releases) :
 
 - `ByTheFireTV-<version>-windows-setup.exe` : installateur Windows.
 - `ByTheFireTV-<version>-windows-portable.zip` : version Windows sans installation.

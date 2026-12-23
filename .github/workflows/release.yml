@@ -153,8 +153,7 @@ jobs:
           gh release create "$GITHUB_REF_NAME" "${args[@]}" dist/*
 
       - name: Publish in the public releases repository
-        # The code is private; the files to install are public there, and
-        # the apps look for their updates there. RELEASES_TOKEN: a token
+        # The apps look for their updates there. RELEASES_TOKEN: a token
         # allowed to write the contents of that repository only.
         env:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
