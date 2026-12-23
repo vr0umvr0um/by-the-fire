@@ -108,8 +108,8 @@ void main() {
     expect(find.text('Dark · S01E01'), findsOneWidget);
   });
 
-  testWidgets('a long press takes a work out of « Continuer » only, until '
-      'it is played again', (tester) async {
+  testWidgets('a long press takes a work out of « Continuer » and « En '
+      'cours », until it is played again', (tester) async {
     final store = (await tester.runAsync(playlist))!;
     addTearDown(store.close);
     final source = store.sources().single.id;
@@ -155,6 +155,18 @@ void main() {
 
     played('Dark', DateTime(2026, 12, 14));
     played('Lost', DateTime(2026, 12, 15));
+    final seen = episodes.lastWhere((e) => e.title.contains('Lost'));
+    store.saveProgress(
+      PlaybackProgress(
+        sourceId: source,
+        kind: ContentKind.episode,
+        externalId: seen.externalId,
+        groupKey: seen.groupKey,
+        position: const Duration(minutes: 40),
+        duration: const Duration(minutes: 40),
+        updatedAt: DateTime(2026, 12, 13),
+      ),
+    );
     await home();
     // Lost in the large card, Dark in the row.
     await remove('Dark · S01E01');
@@ -162,11 +174,9 @@ void main() {
     expect(find.text('Lost · S01E01'), findsOneWidget);
     await remove('Reprendre');
     expect(find.text('Reprendre'), findsNothing);
-    // Both stay in « En cours », where they were left.
-    expect(store.continueWatching(source).map((p) => p.position.inMinutes), [
-      10,
-      10,
-    ]);
+    // Out of « En cours » too; the episode seen to the end stays seen.
+    expect(store.continueWatching(source), isEmpty);
+    expect(store.lastPlayed(source).single.finished, isTrue);
 
     // Still out at the next start; back once played.
     await home();

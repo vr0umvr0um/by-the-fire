@@ -362,7 +362,8 @@ class HomeHeader extends ConsumerWidget {
 }
 
 /// Followed by the source and the group key of a work: the date of its last
-/// position when it was taken out of « Continuer ». Played again, it is back.
+/// position when it was taken out of « Continuer ». Without it, the next
+/// episode of a series would still be offered. Played again, it is back.
 const _leftPrefix = 'tv.home.left.';
 
 String _leftKey(PlaybackProgress p) =>
@@ -449,20 +450,29 @@ class HomeRows extends ConsumerWidget {
       onTap: () => open(item),
       onLongPress: onLongPress,
     );
-    void startedActions(CatalogItem item) =>
-        showActions(context, item.tmdb?.title ?? item.title, [
-          EditAction(Icons.playlist_remove, 'Retirer de « Continuer »', () {
-            // Its versions may have been started under several names.
-            for (final p in store.lastPlayed(source.id)) {
-              if (workOf(p)?.id != item.id) continue;
-              store.setSetting(
-                _leftKey(p),
-                '${p.updatedAt.millisecondsSinceEpoch}',
-              );
+    void startedActions(CatalogItem item) => showActions(
+      context,
+      item.tmdb?.title ?? item.title,
+      [
+        EditAction(Icons.playlist_remove, 'Retirer de « Continuer »', () {
+          // Its versions may have been started under several names.
+          for (final p in store.lastPlayed(source.id)) {
+            if (workOf(p)?.id != item.id) continue;
+            store.setSetting(
+              _leftKey(p),
+              '${p.updatedAt.millisecondsSinceEpoch}',
+            );
+            // Out of « En cours » too; what was seen to the end stays.
+            for (final saved
+                in store.progressOfWork(p.sourceId, p.groupKey).values) {
+              if (saved.finished) continue;
+              store.clearProgress(saved.sourceId, saved.kind, saved.externalId);
             }
-            ref.read(userDataRevisionProvider.notifier).bump();
-          }),
-        ]);
+          }
+          ref.read(userDataRevisionProvider.notifier).bump();
+        }),
+      ],
+    );
 
     final started = [
       for (final p in store.continueWatching(source.id))
