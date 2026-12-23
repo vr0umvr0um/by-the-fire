@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import '../tracking/watch_journal.dart';
 import 'catalog_store.dart';
 
@@ -18,6 +20,13 @@ extension SourceHeaders on CatalogStore {
     setSetting('source.referer.$sourceId', clean(referer));
   }
 
+  /// The HTTP proxy every request of the source goes through
+  /// (`host:port`); null: none.
+  String? sourceProxy(int sourceId) => setting('source.proxy.$sourceId');
+
+  void setSourceProxy(int sourceId, String? proxy) =>
+      setSetting('source.proxy.$sourceId', proxy);
+
   /// Xtream: live channels asked for in HLS (`.m3u8`) rather than MPEG-TS,
   /// for providers whose TS streams stall.
   bool sourceLiveHls(int sourceId) => setting('source.hls.$sourceId') == 'true';
@@ -35,6 +44,29 @@ extension SourceHeaders on CatalogStore {
   /// The headers of the catalog and guide requests of the source.
   Map<String, String> sourceHeaders(int sourceId) =>
       httpHeaders(sourceUserAgent(sourceId), sourceReferer(sourceId));
+}
+
+/// `host:port` from what the user typed, with or without `http://`; null
+/// when empty. A login is refused: it would be kept in the database.
+String? parseProxy(String? text) {
+  final typed = text?.trim() ?? '';
+  if (typed.isEmpty) return null;
+  final uri = Uri.parse(typed.contains('://') ? typed : 'http://$typed');
+  if (uri.scheme != 'http' ||
+      uri.host.isEmpty ||
+      uri.userInfo.isNotEmpty ||
+      !RegExp(r':\d+/?$').hasMatch(typed)) {
+    throw const FormatException('proxy');
+  }
+  final host = uri.host.contains(':') ? '[${uri.host}]' : uri.host;
+  return '$host:${uri.port}';
+}
+
+extension ProxiedClient on HttpClient {
+  /// Everything through [proxy], never around it; null: the system's way.
+  void through(String? proxy) => findProxy = proxy == null
+      ? HttpClient.findProxyFromEnvironment
+      : (_) => 'PROXY $proxy';
 }
 
 Map<String, String> httpHeaders(String? userAgent, String? referer) => {

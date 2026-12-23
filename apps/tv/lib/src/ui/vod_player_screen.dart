@@ -374,6 +374,7 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
       url.toString(),
       start: start,
       headers: _store.customSourceHeaders(entry.sourceId),
+      proxy: _store.sourceProxy(entry.sourceId),
     );
   }
 

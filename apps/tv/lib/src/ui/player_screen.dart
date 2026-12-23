@@ -280,6 +280,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     await _player.open(
       url.toString(),
       headers: _store.customSourceHeaders(item.sourceId),
+      proxy: _store.sourceProxy(item.sourceId),
     );
     // Once a stream has played for a while, a later cut starts a fresh
     // series of reconnection attempts.

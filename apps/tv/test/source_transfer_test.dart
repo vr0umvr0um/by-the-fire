@@ -15,6 +15,7 @@ const _draft = SourceDraft(
   password: 'motdepasse',
   guideFull: true,
   userAgent: 'VLC/3.0.20',
+  proxy: '192.168.1.20:8080',
   liveHls: true,
 );
 

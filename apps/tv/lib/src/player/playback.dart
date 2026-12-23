@@ -29,11 +29,13 @@ abstract class Playback {
   /// (no background of its own).
   bool get behind;
 
-  /// [headers]: User-Agent and Referer of the source, if set.
+  /// [headers]: User-Agent and Referer of the source, if set; [proxy]: its
+  /// HTTP proxy (`host:port`).
   Future<void> open(
     String url, {
     Duration? start,
     Map<String, String> headers = const {},
+    String? proxy,
   });
   Future<void> play();
   Future<void> pause();

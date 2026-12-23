@@ -112,6 +112,39 @@ void main() {
     expect(store.sources(), isEmpty);
   });
 
+  test('the proxy is kept as host:port, a login in it is refused', () async {
+    final store = CatalogStore.inMemory();
+    addTearDown(store.close);
+    final c = container(_FlakyVault(0), store);
+    final id = store.addSource(kind: SourceKind.m3u, name: 'T', url: 'x');
+    await c.read(sourceSecretsProvider).saveM3u(id, '/tmp/list.m3u');
+    store.setSourceProxy(id, '192.168.1.20:8080');
+    final sent = await c
+        .read(sourceSetupProvider)
+        .draftOf(store.sources().single);
+    expect(sent!.proxy, '192.168.1.20:8080');
+
+    await expectLater(
+      c
+          .read(sourceSetupProvider)
+          .save(
+            const SourceDraft(
+              kind: SourceKind.m3u,
+              m3u: '/tmp/autre.m3u',
+              proxy: 'moi:secret@proxy.test:8080',
+            ),
+          ),
+      throwsA(
+        isA<SourceSetupException>().having(
+          (e) => e.message,
+          'message',
+          allOf(startsWith('Proxy invalide'), isNot(contains('secret'))),
+        ),
+      ),
+    );
+    expect(store.sources(), hasLength(1));
+  });
+
   test('the User-Agent of a source goes with it to another device', () async {
     final store = CatalogStore.inMemory();
     addTearDown(store.close);

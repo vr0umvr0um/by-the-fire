@@ -186,6 +186,7 @@ class ExoPlayback implements Playback {
     String url, {
     Duration? start,
     Map<String, String> headers = const {},
+    String? proxy,
   }) {
     _state = _state.copyWith(
       position: start ?? Duration.zero,
@@ -199,6 +200,7 @@ class ExoPlayback implements Playback {
       'url': url,
       'start': start?.inMilliseconds ?? 0,
       'headers': headers,
+      'proxy': proxy,
     });
   }
 
