@@ -152,10 +152,22 @@ class VideoPlayers(private val activity: Activity, messenger: BinaryMessenger) :
         entry.player.setVideoSurfaceView(view)
         box?.visibility = View.VISIBLE
         fit()
+        keepAwake()
     }
 
     private fun hide() {
         box?.visibility = View.GONE
+        keepAwake()
+    }
+
+    /**
+     * The screen stays on while something plays (ExoPlayer leaves that to
+     * the app); paused, ended or failed, the device may sleep.
+     */
+    private fun keepAwake() {
+        val player = shown?.player
+        surface?.keepScreenOn = player != null && player.playWhenReady &&
+            (player.playbackState == Player.STATE_BUFFERING || player.playbackState == Player.STATE_READY)
     }
 
     /** The picture as large as it goes in the screen, its shape kept. */
@@ -348,6 +360,7 @@ class VideoPlayers(private val activity: Activity, messenger: BinaryMessenger) :
         }
 
         private fun sendState() {
+            if (shown === this) keepAwake()
             val duration = player.duration
             send(
                 this,
