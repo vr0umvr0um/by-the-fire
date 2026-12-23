@@ -389,9 +389,10 @@ class _ReleaseNotesDialogState extends ConsumerState<ReleaseNotesDialog> {
               ],
             ),
             AsyncSnapshot(hasData: true, :final data!) => _NotesText(
-              releaseNotesText(data).isEmpty
-                  ? 'Pas de notes pour cette version.'
-                  : releaseNotesText(data),
+              switch (releaseNotesText(data)) {
+                '' => 'Pas de notes pour cette version.',
+                final notes => notes,
+              },
             ),
             _ => const SizedBox.shrink(),
           },
