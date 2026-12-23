@@ -90,6 +90,16 @@ class MpvPlayback implements Playback {
     }
   }
 
+  @override
+  Future<void> setPassthrough(bool on) async {
+    final native = _player.platform;
+    if (native is NativePlayer) {
+      await native
+          .setProperty('audio-spdif', on ? 'ac3,eac3,dts' : '')
+          .catchError((_) {});
+    }
+  }
+
   Future<String?> _get(String property) async {
     final native = _player.platform;
     if (native is! NativePlayer) return null;

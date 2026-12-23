@@ -50,6 +50,10 @@ abstract class Playback {
   /// it to the device.
   Future<void> setDeinterlace(bool on);
 
+  /// Dolby and DTS sent as they are to the amplifier; mpv only, ExoPlayer
+  /// does it by itself when the HDMI output says it can.
+  Future<void> setPassthrough(bool on);
+
   /// What plays: codecs, picture, bit rates; empty until known.
   Future<StreamDetails> details();
 
