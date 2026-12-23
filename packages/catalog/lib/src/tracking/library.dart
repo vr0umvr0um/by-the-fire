@@ -135,7 +135,7 @@ class CalendarEpisode {
 final _decodedShows =
     Expando<Map<int, ({TmdbShow show, DateTime fetchedAt})>>();
 
-/// The tracker's library (step 8): « À voir » and series followed; and
+/// The tracker's library: « À voir » and series followed; and
 /// the TMDB descriptions of series kept for offline use.
 extension TrackerLibrary on CatalogStore {
   List<LibraryEntry> library({TmdbKind? kind, LibraryStatus? status}) => [

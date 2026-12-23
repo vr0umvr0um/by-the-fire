@@ -21,7 +21,6 @@ class TrackerImportReport {
   /// Items without a TMDB id or not understood.
   int skipped = 0;
 
-  /// Files read.
   int files = 0;
 
   bool get isEmpty =>
@@ -41,7 +40,7 @@ class TrackerImportException implements Exception {
   String toString() => message;
 }
 
-/// Export and import of the tracker's data (step 8.4): the library and
+/// Export and import of the tracker's data: the library and
 /// the whole journal, as JSON (complete, can be imported again) and CSV
 /// (to read in a spreadsheet); import of that JSON.
 extension TrackerTransfer on CatalogStore {

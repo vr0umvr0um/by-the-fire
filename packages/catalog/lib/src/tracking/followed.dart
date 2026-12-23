@@ -39,7 +39,7 @@ class FollowedWork {
   final bool watching;
 }
 
-/// « Suivie » (step 8): the list of the tracker app, matched to a source.
+/// « Suivie »: the list of the tracker app, matched to a source.
 extension Followed on CatalogStore {
   /// How long « Nouveau » and « Nouvel épisode » stay.
   static const newFor = Duration(days: 14);

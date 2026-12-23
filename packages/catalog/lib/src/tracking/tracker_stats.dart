@@ -19,7 +19,7 @@ class MonthStats {
   int minutes = 0;
 }
 
-/// What the journal says about the user's watching (step 8.5).
+/// What the journal says about the user's watching.
 class TrackerStats {
   /// Episodes and movies watched, rewatches included.
   int episodes = 0;

@@ -386,8 +386,6 @@ extension CatalogBrowse on CatalogStore {
     ];
   }
 
-  /// Number of entries of a kind, in one category or in all of them.
-  /// Hidden entries count only with [includeHidden].
   /// Whether [sourceId] has at least one entry of [kind]: stops at the
   /// first, where [itemCount] goes through them all.
   bool hasItems(int sourceId, ContentKind kind, {bool includeHidden = false}) =>
@@ -398,6 +396,8 @@ extension CatalogBrowse on CatalogStore {
         [sourceId, kind.name],
       ).isNotEmpty;
 
+  /// Number of entries of a kind, in one category or in all of them.
+  /// Hidden entries count only with [includeHidden].
   int itemCount(
     int sourceId,
     ContentKind kind, {

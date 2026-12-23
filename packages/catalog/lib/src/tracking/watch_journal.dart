@@ -92,7 +92,7 @@ WatchEvent newWatchEvent(
   title: title,
 );
 
-/// Journal of what was watched (step 6), and small settings.
+/// Journal of what was watched, and small settings.
 extension WatchJournal on CatalogStore {
   /// Share of a movie or an episode to watch before it counts as watched.
   static const defaultThreshold = 0.9;

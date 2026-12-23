@@ -1,4 +1,3 @@
-/// Kinds of catalog entries.
 enum ContentKind {
   live,
   movie,

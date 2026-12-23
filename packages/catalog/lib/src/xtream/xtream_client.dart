@@ -113,7 +113,6 @@ class XtreamCredentials {
   }
 }
 
-/// Error returned by an Xtream server.
 class XtreamException implements Exception {
   XtreamException(this.message, {this.statusCode});
   final String message;
@@ -209,7 +208,6 @@ class XtreamClient {
         await _object(_api('get_series_info', {'series_id': seriesId})),
       );
 
-  /// Details of one movie.
   Future<MovieDetails> movieInfo(String movieId) async => MovieDetails.fromJson(
     await _object(_api('get_vod_info', {'vod_id': movieId})),
   );

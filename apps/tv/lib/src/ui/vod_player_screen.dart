@@ -69,8 +69,7 @@ class VodEntry {
 /// s), OK or space pause, up-down show the bar, menu (or T) tracks, N next
 /// episode (also offered 10 s after an episode ends), F full screen
 /// (Windows). Options: tracks (remembered for the series), speed, sleep
-/// timer. The position is saved as you watch
-/// and offered again next time.
+/// timer. The position is saved as you watch and offered again next time.
 class VodPlayerScreen extends ConsumerStatefulWidget {
   const VodPlayerScreen({
     super.key,

@@ -555,7 +555,7 @@ class _SourceCard extends ConsumerWidget {
         icon: const Icon(Icons.network_check),
         onPressed: () => _test(context, ref),
       ),
-    // Step 9: to the TV or the PC, by its QR code.
+    // To the TV or the PC, by its QR code.
     if (ref.watch(formFactorProvider).isMobile)
       IconButton(
         style: _actionStyle,

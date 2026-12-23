@@ -117,7 +117,6 @@ class TmdbCandidate {
   final double popularity;
 }
 
-/// One person of the cast.
 class TmdbCastMember {
   const TmdbCastMember({
     required this.name,
@@ -803,7 +802,6 @@ class TmdbSearchHit {
   final TmdbPerson? person;
 }
 
-/// A genre of films or series.
 class TmdbGenre {
   const TmdbGenre({required this.id, required this.name});
 

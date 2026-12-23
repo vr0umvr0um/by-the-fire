@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import '../model.dart';
 
-/// One playlist entry.
 class M3uEntry {
   const M3uEntry({
     required this.name,

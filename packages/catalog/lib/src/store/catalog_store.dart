@@ -305,7 +305,7 @@ class CatalogStore {
     ''');
   }
 
-  /// Synchronisation between devices (step 7): sources and custom groups
+  /// Synchronisation between devices: sources and custom groups
   /// get an identity shared by every device, and the state last agreed with
   /// the others is kept, to tell what changed here since.
   void _createV7() {
@@ -330,7 +330,7 @@ class CatalogStore {
     ''');
   }
 
-  /// The tracker's library (step 8): works followed or to watch, chosen
+  /// The tracker's library: works followed or to watch, chosen
   /// from TMDB whatever the playlists; and the TMDB descriptions of series
   /// (seasons, episodes, air dates), kept to work offline.
   void _createV8() {

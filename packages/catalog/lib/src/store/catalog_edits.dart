@@ -28,8 +28,6 @@ class CustomGroup {
 /// moved categories and entries, custom groups and manual TMDB matches.
 /// Every edit returns an [Undo].
 extension CatalogEdits on CatalogStore {
-  // --- Categories ----------------------------------------------------------
-
   /// Renames a category; a null or empty [name] restores the provider's.
   Undo renameCategory(
     int sourceId,
@@ -121,8 +119,6 @@ extension CatalogEdits on CatalogStore {
       undoItems();
     };
   }
-
-  // --- Entries -------------------------------------------------------------
 
   /// Renames entries (every version of a work, say); a null or empty
   /// [name] restores the provider's title.
@@ -232,8 +228,6 @@ extension CatalogEdits on CatalogStore {
               .first
               .columnAt(0)
           as int;
-
-  // --- Custom groups -------------------------------------------------------
 
   List<CustomGroup> customGroups(ContentKind kind) => [
     for (final r in db.select(
@@ -401,8 +395,6 @@ extension CatalogEdits on CatalogStore {
     return undo;
   }
 
-  // --- TMDB ----------------------------------------------------------------
-
   /// Sets the TMDB match of works by hand ([match] null: "no TMDB entry").
   /// The automatic matching never changes it afterwards.
   Undo setManualMatch(Iterable<String> groupKeys, TmdbCandidate? match) {
@@ -460,8 +452,6 @@ extension CatalogEdits on CatalogStore {
     'SELECT 1 FROM tmdb_matches WHERE group_key = ? AND manual = 1',
     [groupKey],
   ).isNotEmpty;
-
-  // --- Helpers -------------------------------------------------------------
 
   static const _editKey = ['source_id', 'kind', 'external_id'];
   static const _memberKey = ['group_id', 'source_id', 'kind', 'external_id'];

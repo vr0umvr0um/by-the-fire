@@ -190,7 +190,7 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
                     'n’y sont jamais envoyés : saisis-les ici.',
                   ),
                 ),
-              // Step 9: the phone sends it; nothing to type with the remote.
+              // The phone sends it; nothing to type with the remote.
               if (_editing == null &&
                   !ref.watch(formFactorProvider).isMobile) ...[
                 OutlinedButton.icon(

@@ -46,7 +46,6 @@ class MovieDetails {
   final int? tmdbId;
 }
 
-/// One episode of an Xtream series.
 class SeriesEpisode {
   const SeriesEpisode({
     required this.id,

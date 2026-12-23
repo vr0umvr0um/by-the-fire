@@ -27,7 +27,7 @@ class PendingSource {
   final String? server;
 }
 
-/// The elements shared between devices (step 7), as small JSON values by
+/// The elements shared between devices, as small JSON values by
 /// key: the list of sources (without credentials), the personal layer
 /// over the playlists, custom groups, favorites, playback progress, the
 /// watch journal, manual TMDB matches, the tracker's library, ratings and

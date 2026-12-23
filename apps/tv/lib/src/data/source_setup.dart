@@ -66,7 +66,7 @@ String unreachableReason(Object error) {
 final sourceSetupProvider = Provider<SourceSetup>(SourceSetup.new);
 
 /// Checks a source, keeps its secrets in the device's vault, then starts
-/// its import: from the form, or as the phone sent it (step 9).
+/// its import: from the form, or as the phone sent it.
 class SourceSetup {
   SourceSetup(this.ref);
 

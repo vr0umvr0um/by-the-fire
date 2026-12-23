@@ -7,7 +7,7 @@ import 'package:btf_catalog/btf_catalog.dart';
 import 'package:cryptography/cryptography.dart';
 
 /// A source as the user gives it: what the form holds, or what the phone
-/// sends (step 9). Holds secrets: never logged, never in the database.
+/// sends. Holds secrets: never logged, never in the database.
 class SourceDraft {
   const SourceDraft({
     required this.kind,

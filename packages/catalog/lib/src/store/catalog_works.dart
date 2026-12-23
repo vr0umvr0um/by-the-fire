@@ -310,8 +310,6 @@ extension CatalogWorks on CatalogStore {
       r['external_id'] as String: r['name'] as String,
   };
 
-  // --- Playback progress -------------------------------------------------
-
   void saveProgress(PlaybackProgress p) => db.execute(
     '''
     INSERT INTO progress (source_id, kind, external_id, group_key, label,
@@ -403,8 +401,6 @@ extension CatalogWorks on CatalogStore {
     duration: Duration(milliseconds: r['duration_ms']! as int),
     updatedAt: DateTime.fromMillisecondsSinceEpoch(r['updated_at']! as int),
   );
-
-  // --- Favorites -----------------------------------------------------------
 
   /// [key] is the group key of a movie or series, or the external id of a
   /// channel.

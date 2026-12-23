@@ -174,14 +174,14 @@ class TitleParser {
         )
         .trim();
 
-    // 1. Flags anywhere.
+    // Flags anywhere.
     s = s.replaceAllMapped(_flag, (m) {
       final lang = flagCountries[_flagToCountry(m[0]!)];
       if (lang != null) acc.audio.add(lang);
       return ' ';
     });
 
-    // 2. Bracket and pipe groups made only of tags: "[VOSTFR]", "|FR|".
+    // Bracket and pipe groups made only of tags: "[VOSTFR]", "|FR|".
     // "IN| TELUGU| Title": the language named says more than the country
     // code before it (India is not only Hindi).
     String? countryOnly;
@@ -198,7 +198,7 @@ class TitleParser {
       });
     }
 
-    // 3. Leading prefixes: "FR - ", "4K-FR | ", "NETFLIX: ".
+    // Leading prefixes: "FR - ", "4K-FR | ", "NETFLIX: ".
     for (var i = 0; i < 4; i++) {
       final m = _prefix.firstMatch(s);
       if (m == null) break;
@@ -208,7 +208,7 @@ class TitleParser {
       s = s.substring(m.end);
     }
 
-    // 4. Episode marker: "Show S01E02 …" → title "Show".
+    // Episode marker: "Show S01E02 …" → title "Show".
     final ep = _episode.firstMatch(s);
     if (ep != null) {
       acc.season = int.parse(ep[1]!);
@@ -217,7 +217,7 @@ class TitleParser {
       if (before.isNotEmpty) s = before;
     }
 
-    // 5. Trailing tags: "… 2019 VOSTFR 4K".
+    // Trailing tags: "… 2019 VOSTFR 4K".
     var tokens = s.trim().split(_spaces);
     final allCaps = s.toUpperCase() == s;
     while (tokens.length > 1) {
@@ -242,7 +242,6 @@ class TitleParser {
     }
     s = tokens.join(' ');
 
-    // 6. Clean up.
     var title = s.replaceAll(_spaces, ' ').replaceAll(_edgeJunk, '').trim();
     if (title.isEmpty) title = name.trim();
 

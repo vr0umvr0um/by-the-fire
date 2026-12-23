@@ -17,7 +17,7 @@ class PlaylistVersion {
   final List<String> languages;
 }
 
-/// « Disponible dans ta playlist » (step 8.5): the IPTV tells which works
+/// « Disponible dans ta playlist »: the IPTV tells which works
 /// of the library its playlists have, and in which languages; the index
 /// travels with the synchronisation, so the tracker shows it.
 ///
