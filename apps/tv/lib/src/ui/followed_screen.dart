@@ -424,11 +424,9 @@ class _FollowedScreenState extends ConsumerState<FollowedScreen> {
             SliverPadding(
               padding: const EdgeInsets.all(12),
               sliver: SliverGrid.builder(
-                gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+                gridDelegate: PosterGridDelegate(
                   maxCrossAxisExtent: width,
-                  mainAxisExtent: width * 1.5 + 64,
-                  crossAxisSpacing: 8,
-                  mainAxisSpacing: 8,
+                  caption: 64,
                 ),
                 itemCount: works.length,
                 itemBuilder: (context, i) => _FollowedTile(work: works[i]),
@@ -497,42 +495,45 @@ class _FollowedTile extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(6),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Opacity(
-                    opacity: work.available ? 1 : 0.35,
-                    child: Poster(
-                      url: item?.poster ?? entry.posterUrl,
-                      title: entry.title,
+          Flexible(
+            child: AspectRatio(
+              aspectRatio: 2 / 3,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Opacity(
+                      opacity: work.available ? 1 : 0.35,
+                      child: Poster(
+                        url: item?.poster ?? entry.posterUrl,
+                        title: entry.title,
+                      ),
                     ),
-                  ),
-                  if (badge != null)
-                    Align(
-                      alignment: Alignment.topLeft,
-                      child: Container(
-                        margin: const EdgeInsets.all(4),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: BtfColors.violet,
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Text(
-                          badge,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: Colors.white,
+                    if (badge != null)
+                      Align(
+                        alignment: Alignment.topLeft,
+                        child: Container(
+                          margin: const EdgeInsets.all(4),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: BtfColors.violet,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(
+                            badge,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: Colors.white,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'colors.dart';
+import 'poster_grid_delegate.dart';
 
 /// Grey shapes where the content will be, gently pulsing, while it loads:
 /// the screen keeps its layout instead of a lone spinner.
@@ -64,12 +65,7 @@ class SkeletonPosterGrid extends StatelessWidget {
     child: GridView.builder(
       padding: const EdgeInsets.all(12),
       physics: const NeverScrollableScrollPhysics(),
-      gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-        maxCrossAxisExtent: width,
-        mainAxisExtent: width * 1.5 + 48,
-        crossAxisSpacing: 8,
-        mainAxisSpacing: 8,
-      ),
+      gridDelegate: PosterGridDelegate(maxCrossAxisExtent: width),
       itemCount: count,
       itemBuilder: (context, _) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
