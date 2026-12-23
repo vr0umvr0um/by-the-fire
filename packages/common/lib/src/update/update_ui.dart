@@ -1,5 +1,6 @@
 import 'package:btf_catalog/btf_catalog.dart';
 import 'package:btf_ui/btf_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -43,7 +44,7 @@ class _UpdateDialog extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(updateControllerProvider(target));
     final busy = state is UpdateDownloading || state is UpdateInstalling;
-    return AlertDialog(
+    return _NotesDialog(
       title: Text('Version ${update.version} disponible'),
       content: SizedBox(
         width: 460,
@@ -56,11 +57,9 @@ class _UpdateDialog extends ConsumerWidget {
               const SizedBox(height: 12),
               ConstrainedBox(
                 constraints: const BoxConstraints(maxHeight: 200),
-                child: SingleChildScrollView(
-                  child: Text(
-                    notes,
-                    style: const TextStyle(color: BtfColors.blush),
-                  ),
+                child: _NotesText(
+                  notes,
+                  style: const TextStyle(color: BtfColors.blush),
                 ),
               ),
             ],
@@ -127,6 +126,14 @@ String releaseNotesText(String markdown) => markdown
     // GitHub's link to the code changes means nothing to the user.
     .replaceAll(RegExp(r'^.*Full Changelog.*$', multiLine: true), '')
     .replaceAll(RegExp(r'^#+\s*', multiLine: true), '')
+    // The type of a commit (« fix: », « feat(tv): »).
+    .replaceAllMapped(
+      RegExp(
+        r'^(?:feat|fix|chore|refactor|perf|docs|test)(?:\([^)]*\))?: *(.)',
+        multiLine: true,
+      ),
+      (m) => m[1]!.toUpperCase(),
+    )
     .replaceAll(RegExp(r'\*\*|__|`'), '')
     .replaceAll(RegExp(r'\[([^\]]+)\]\([^)]+\)'), r'$1')
     // A commit message is wrapped at 72 columns: a line that goes on the
@@ -138,6 +145,87 @@ String releaseNotesText(String markdown) => markdown
     )
     .replaceAll(RegExp(r'\n{3,}'), '\n\n')
     .trim();
+
+/// A dialog whose [_NotesText] scrolls with the up and down arrows: on a TV
+/// the focus stays on the buttons, a text never has it.
+class _NotesDialog extends StatefulWidget {
+  const _NotesDialog({
+    required this.title,
+    required this.content,
+    required this.actions,
+  });
+
+  final Widget title;
+  final Widget content;
+  final List<Widget> actions;
+
+  @override
+  State<_NotesDialog> createState() => _NotesDialogState();
+}
+
+class _NotesDialogState extends State<_NotesDialog> {
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    final step = switch (event.logicalKey) {
+      LogicalKeyboardKey.arrowDown => 120.0,
+      LogicalKeyboardKey.arrowUp => -120.0,
+      _ => 0.0,
+    };
+    if (step == 0 ||
+        event is KeyUpEvent ||
+        !_scroll.hasClients ||
+        _scroll.position.maxScrollExtent == 0) {
+      return KeyEventResult.ignored;
+    }
+    _scroll.animateTo(
+      (_scroll.offset + step).clamp(0, _scroll.position.maxScrollExtent),
+      duration: const Duration(milliseconds: 120),
+      curve: Curves.easeOut,
+    );
+    return KeyEventResult.handled;
+  }
+
+  @override
+  Widget build(BuildContext context) => Focus(
+    canRequestFocus: false,
+    skipTraversal: true,
+    onKeyEvent: _onKey,
+    child: PrimaryScrollController(
+      controller: _scroll,
+      child: AlertDialog(
+        title: widget.title,
+        content: widget.content,
+        actions: widget.actions,
+      ),
+    ),
+  );
+}
+
+/// The bar is always there when the text goes on below.
+class _NotesText extends StatelessWidget {
+  const _NotesText(this.text, {this.style});
+
+  final String text;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) => Scrollbar(
+    controller: PrimaryScrollController.of(context),
+    thumbVisibility: true,
+    child: SingleChildScrollView(
+      primary: true,
+      padding: const EdgeInsets.only(right: 12),
+      child: Text(text, style: style),
+    ),
+  );
+}
 
 /// "à 22h13" today, else "le 03/12".
 String _when(DateTime t) {
@@ -263,7 +351,7 @@ class _ReleaseNotesDialogState extends ConsumerState<ReleaseNotesDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
+    return _NotesDialog(
       title: Text('Version $currentVersion'),
       content: SizedBox(
         width: 520,
@@ -294,12 +382,10 @@ class _ReleaseNotesDialogState extends ConsumerState<ReleaseNotesDialog> {
                 ),
               ],
             ),
-            AsyncSnapshot(hasData: true, :final data!) => SingleChildScrollView(
-              child: Text(
-                releaseNotesText(data).isEmpty
-                    ? 'Pas de notes pour cette version.'
-                    : releaseNotesText(data),
-              ),
+            AsyncSnapshot(hasData: true, :final data!) => _NotesText(
+              releaseNotesText(data).isEmpty
+                  ? 'Pas de notes pour cette version.'
+                  : releaseNotesText(data),
             ),
             _ => const SizedBox.shrink(),
           },
