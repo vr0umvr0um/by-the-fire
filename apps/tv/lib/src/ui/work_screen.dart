@@ -1047,7 +1047,8 @@ class _XtreamSeries extends ConsumerWidget {
               code: e.code,
               title: titleOf(e),
               plot: tmdbOf(e)?.overview ?? e.plot,
-              image: e.image ?? tmdbOf(e)?.stillUrl,
+              // TMDB first: the provider's address is often dead.
+              image: tmdbOf(e)?.stillUrl ?? e.image,
               duration: e.duration,
               progress: saved[e.id],
               watched: isWatched(journal, entryOf(e).watch, saved[e.id]),
