@@ -237,9 +237,7 @@ class _ForYouScreenState extends ConsumerState<ForYouScreen> {
       );
       final works = fresh(found.value ?? const []);
       body = found.isLoading
-          ? const SliverFillRemaining(
-              child: Center(child: CircularProgressIndicator()),
-            )
+          ? const SliverFillRemaining(child: SkeletonPosterGrid(width: 120))
           : works.isEmpty
           ? const SliverFillRemaining(
               child: Center(child: Text('Rien de nouveau ici.')),
@@ -269,7 +267,7 @@ class _ForYouScreenState extends ConsumerState<ForYouScreen> {
     } else if (data == null) {
       body = SliverFillRemaining(
         child: async.isLoading
-            ? const Center(child: CircularProgressIndicator())
+            ? const SkeletonPosterGrid(width: 120)
             : const EmptyState(
                 icon: Icons.cloud_off,
                 title: 'Rien à proposer pour l’instant.',

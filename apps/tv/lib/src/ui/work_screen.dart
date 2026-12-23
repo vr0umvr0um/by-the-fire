@@ -624,7 +624,7 @@ class _Header extends StatelessWidget {
       child: AspectRatio(
         aspectRatio: 2 / 3,
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(6),
           child: Poster(url: item.poster, title: item.title),
         ),
       ),
@@ -647,7 +647,11 @@ class _SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: 8),
-    child: Text(text, style: Theme.of(context).textTheme.titleMedium),
+    child: Text(
+      text,
+      style: Theme.of(context).textTheme.titleMedium
+          ?.copyWith(color: BtfColors.rose),
+    ),
   );
 }
 

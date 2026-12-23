@@ -308,7 +308,7 @@ class _ChannelListState extends ConsumerState<ChannelList> {
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: BtfColors.dusk.withValues(alpha: 0.9),
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
                   letter,

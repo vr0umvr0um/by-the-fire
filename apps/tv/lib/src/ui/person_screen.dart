@@ -88,7 +88,9 @@ class PersonScreen extends ConsumerWidget {
     );
     final Widget body;
     if (async.isLoading) {
-      body = const Center(child: CircularProgressIndicator());
+      body = SkeletonPosterGrid(
+        width: ref.watch(formFactorProvider).isMobile ? 120.0 : 170.0,
+      );
     } else if (async.value case final sheet? when source != null) {
       final store = ref.watch(catalogStoreProvider);
       final films = personWorks(store, source.id, sheet, TmdbKind.movie);
@@ -103,7 +105,8 @@ class PersonScreen extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
             child: Text(
               '$label · ${works.length}',
-              style: Theme.of(context).textTheme.titleMedium,
+              style: Theme.of(context).textTheme.titleMedium
+                  ?.copyWith(color: BtfColors.rose),
             ),
           ),
           PosterGrid(

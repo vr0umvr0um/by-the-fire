@@ -946,6 +946,7 @@ class _InfoOverlay extends StatelessWidget {
             children: [
               if (showButtons)
                 IconButton(
+                  tooltip: 'Retour',
                   icon: const Icon(Icons.arrow_back),
                   onPressed: onClose,
                 ),

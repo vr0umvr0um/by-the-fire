@@ -43,7 +43,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     (Icons.live_tv_outlined, Icons.live_tv, 'Direct'),
     (Icons.movie_outlined, Icons.movie, 'Films'),
     (Icons.video_library_outlined, Icons.video_library, 'Séries'),
-    (Icons.auto_awesome_outlined, Icons.auto_awesome, 'Pour toi'),
+    (Icons.recommend_outlined, Icons.recommend, 'Pour toi'),
     (Icons.search, Icons.search, 'Recherche'),
     (Icons.settings_outlined, Icons.settings, 'Réglages'),
   ];

@@ -28,8 +28,11 @@ class ForYouScreen extends ConsumerWidget {
     final async = ref.watch(forYouProvider);
     if (!async.hasValue) {
       return async.hasError
-          ? message('Erreur : ${async.error}')
-          : const Center(child: CircularProgressIndicator());
+          ? message(
+              'Impossible de lire les conseils : vérifie ta connexion et ta clé '
+              'TMDB (Réglages → TMDB).',
+            )
+          : SkeletonPosterGrid(width: width);
     }
     return switch (async.value) {
       null => message('Ajoute d’abord une clé TMDB dans Réglages → TMDB.'),

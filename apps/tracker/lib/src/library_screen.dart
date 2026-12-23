@@ -8,6 +8,7 @@ import 'data.dart';
 import 'empty_state.dart';
 import 'playlist.dart';
 import 'poster.dart';
+import 'up_next_screen.dart' show isNewEpisode;
 import 'work_screen.dart';
 
 /// How the library is ordered.
@@ -664,11 +665,7 @@ class _EntryCard extends StatelessWidget {
     final p = progress;
     final next = p?.next;
     final fresh =
-        p != null &&
-        p.watched > 0 &&
-        next != null &&
-        next.airedBy(now) &&
-        now.difference(next.airDate!) < const Duration(days: 14);
+        p != null && p.watched > 0 && next != null && isNewEpisode(next, now);
     final line = p == null
         ? [
             if (entry.year != null) '${entry.year}',
@@ -746,7 +743,7 @@ class _PosterCard extends ConsumerWidget {
                     ),
                     child: const Text(
                       'Nouvel épisode',
-                      style: TextStyle(fontSize: 10, color: Colors.white),
+                      style: TextStyle(fontSize: 11, color: Colors.white),
                     ),
                   ),
                 ),

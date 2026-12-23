@@ -238,8 +238,8 @@ class _TrackerHomeState extends ConsumerState<TrackerHome> {
             label: 'Bibliothèque',
           ),
           NavigationDestination(
-            icon: Icon(Icons.auto_awesome_outlined),
-            selectedIcon: Icon(Icons.auto_awesome),
+            icon: Icon(Icons.recommend_outlined),
+            selectedIcon: Icon(Icons.recommend),
             label: 'Pour toi',
           ),
           NavigationDestination(icon: Icon(Icons.search), label: 'Rechercher'),

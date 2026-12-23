@@ -3,40 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import 'colors.dart';
 import 'poster_grid_delegate.dart';
 
-/// Grey shapes where the content will be, gently pulsing, while it loads:
-/// the screen keeps its layout instead of a lone spinner.
-class SkeletonPulse extends StatefulWidget {
-  const SkeletonPulse({super.key, required this.child});
-
-  final Widget child;
-
-  @override
-  State<SkeletonPulse> createState() => _SkeletonPulseState();
-}
-
-class _SkeletonPulseState extends State<SkeletonPulse>
-    with SingleTickerProviderStateMixin {
-  late final _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 900),
-  )..repeat(reverse: true);
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => FadeTransition(
-    opacity: Tween(begin: 0.35, end: 0.8).animate(_controller),
-    child: Semantics(label: 'Chargement', child: widget.child),
-  );
-}
-
-/// One grey block.
+/// A grey shape where the content will be: the screen keeps its layout
+/// instead of a lone spinner. Still: nothing moves in a loop (DESIGN.md).
 class SkeletonBox extends StatelessWidget {
-  const SkeletonBox({super.key, this.width, this.height, this.radius = 8});
+  const SkeletonBox({super.key, this.width, this.height, this.radius = 6});
 
   final double? width;
   final double? height;
@@ -47,7 +17,7 @@ class SkeletonBox extends StatelessWidget {
     width: width,
     height: height,
     decoration: BoxDecoration(
-      color: BtfColors.blush.withValues(alpha: 0.18),
+      color: BtfColors.blush.withValues(alpha: 0.12),
       borderRadius: BorderRadius.circular(radius),
     ),
   );
@@ -61,7 +31,8 @@ class SkeletonPosterGrid extends StatelessWidget {
   final int count;
 
   @override
-  Widget build(BuildContext context) => SkeletonPulse(
+  Widget build(BuildContext context) => Semantics(
+    label: 'Chargement',
     child: GridView.builder(
       padding: const EdgeInsets.all(12),
       physics: const NeverScrollableScrollPhysics(),
@@ -91,7 +62,8 @@ class SkeletonList extends StatelessWidget {
   final double leading;
 
   @override
-  Widget build(BuildContext context) => SkeletonPulse(
+  Widget build(BuildContext context) => Semantics(
+    label: 'Chargement',
     // Clipped to the space there is (never an overflow).
     child: SingleChildScrollView(
       physics: const NeverScrollableScrollPhysics(),

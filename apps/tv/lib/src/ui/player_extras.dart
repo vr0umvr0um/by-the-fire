@@ -178,7 +178,7 @@ class PlayerBanner extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(20, 14, 20, 10),
       decoration: BoxDecoration(
         color: BtfColors.night.withValues(alpha: 0.92),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: BtfColors.rose, width: 1.5),
       ),
       child: Column(

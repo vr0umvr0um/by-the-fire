@@ -188,7 +188,7 @@ class VolumeBar extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 10),
           decoration: BoxDecoration(
             color: BtfColors.night.withValues(alpha: 0.85),
-            borderRadius: BorderRadius.circular(26),
+            borderRadius: BorderRadius.circular(12),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -205,14 +205,14 @@ class VolumeBar extends StatelessWidget {
                 alignment: Alignment.bottomCenter,
                 decoration: BoxDecoration(
                   color: BtfColors.dusk,
-                  borderRadius: BorderRadius.circular(3),
+                  borderRadius: BorderRadius.circular(4),
                 ),
                 child: FractionallySizedBox(
                   heightFactor: level,
                   child: Container(
                     decoration: BoxDecoration(
                       color: BtfColors.rose,
-                      borderRadius: BorderRadius.circular(3),
+                      borderRadius: BorderRadius.circular(4),
                     ),
                   ),
                 ),
@@ -500,7 +500,7 @@ class _PlayerGesturesState extends State<PlayerGestures> {
                       ),
                       decoration: BoxDecoration(
                         color: BtfColors.night.withValues(alpha: 0.85),
-                        borderRadius: BorderRadius.circular(24),
+                        borderRadius: BorderRadius.circular(12),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,

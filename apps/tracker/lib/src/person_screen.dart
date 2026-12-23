@@ -99,7 +99,7 @@ class _PersonScreenState extends ConsumerState<PersonScreen> {
       body: sheet == null
           ? Center(
               child: async.isLoading
-                  ? const CircularProgressIndicator()
+                  ? const SkeletonPosterGrid(width: 120)
                   : const Padding(
                       padding: EdgeInsets.all(24),
                       child: Text(

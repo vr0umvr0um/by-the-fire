@@ -246,7 +246,8 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
               const SizedBox(height: 8),
               Text(
                 'Guide des programmes',
-                style: Theme.of(context).textTheme.titleMedium,
+                style: Theme.of(context).textTheme.titleMedium
+                    ?.copyWith(color: BtfColors.rose),
               ),
               const SizedBox(height: 12),
               if (_kind == SourceKind.xtream)
@@ -269,7 +270,11 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
                     : 'Sinon, celle indiquée dans la liste M3U',
                 keyboard: TextInputType.url,
               ),
-              Text('Avancé', style: Theme.of(context).textTheme.titleMedium),
+              Text(
+                'Avancé',
+                style: Theme.of(context).textTheme.titleMedium
+                    ?.copyWith(color: BtfColors.rose),
+              ),
               const SizedBox(height: 12),
               if (_kind == SourceKind.xtream)
                 SwitchListTile(

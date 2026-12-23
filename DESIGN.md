@@ -30,6 +30,12 @@ Cinq couleurs, définies dans `packages/ui/lib/src/colors.dart`. Pas de dégrad�
 
 Texte principal : blanc.
 
+Exceptions, parce qu'elles portent une information ou la lisibilité :
+
+- le voile noir dégradé derrière les commandes du lecteur, et l'ombre des sous-titres et du numéro de chaîne, pour lire du texte sur la vidéo ;
+- la couleur du genre au bord d'un programme, dans la grille du guide ;
+- l'orange pour un abonnement bientôt terminé.
+
 ### Contrastes mesurés (WCAG)
 
 | Texte sur fond | Rapport | Usage permis |

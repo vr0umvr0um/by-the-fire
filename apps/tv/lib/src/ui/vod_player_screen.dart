@@ -900,7 +900,11 @@ class _VodOverlay extends StatelessWidget {
     return Row(
       children: [
         if (showButtons)
-          IconButton(icon: const Icon(Icons.arrow_back), onPressed: onClose),
+          IconButton(
+            tooltip: 'Retour',
+            icon: const Icon(Icons.arrow_back),
+            onPressed: onClose,
+          ),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1004,6 +1008,7 @@ class _VodOverlay extends StatelessWidget {
                       if (showButtons) ...[
                         IconButton(
                           iconSize: 32,
+                          tooltip: 'Reculer de ${step.inSeconds} s',
                           icon: Icon(seekIcon(step, forward: false)),
                           onPressed: () => onSeekBy(-step),
                         ),
@@ -1012,6 +1017,7 @@ class _VodOverlay extends StatelessWidget {
                           builder: (context, _) => IconButton(
                             focusNode: playFocus,
                             iconSize: 48,
+                            tooltip: player.state.playing ? 'Pause' : 'Lecture',
                             icon: Icon(
                               player.state.playing
                                   ? Icons.pause_circle
@@ -1022,6 +1028,7 @@ class _VodOverlay extends StatelessWidget {
                         ),
                         IconButton(
                           iconSize: 32,
+                          tooltip: 'Avancer de ${step.inSeconds} s',
                           icon: Icon(seekIcon(step, forward: true)),
                           onPressed: () => onSeekBy(step),
                         ),

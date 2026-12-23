@@ -123,7 +123,13 @@ class _WorkList extends ConsumerWidget {
       case newKey:
         return switch (ref.watch(newWorkIdsProvider((sourceId, kind)))) {
           AsyncData(:final value) => _PagedGrid(store, value),
-          AsyncError(:final error) => Center(child: Text('Erreur : $error')),
+          AsyncError() => const Center(
+            child: Text(
+              'Impossible de lire cette liste. Mets la source à jour dans les '
+              'Réglages.',
+              textAlign: TextAlign.center,
+            ),
+          ),
           _ => SkeletonPosterGrid(
             width: ref.watch(formFactorProvider).isMobile ? 120.0 : 170.0,
           ),
@@ -239,7 +245,13 @@ class _WorkList extends ConsumerWidget {
       ),
       body: switch (ids) {
         AsyncData(:final value) => _PagedGrid(store, value, key: _gridKey),
-        AsyncError(:final error) => Center(child: Text('Erreur : $error')),
+        AsyncError() => const Center(
+          child: Text(
+            'Impossible de lire cette liste. Mets la source à jour dans les '
+            'Réglages.',
+            textAlign: TextAlign.center,
+          ),
+        ),
         _ => SkeletonPosterGrid(
           width: ref.watch(formFactorProvider).isMobile ? 120.0 : 170.0,
         ),

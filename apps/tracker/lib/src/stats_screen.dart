@@ -257,7 +257,10 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
     final s = ref.watch(statsProvider(_year));
     final years = ref.read(catalogStoreProvider).watchYears();
     final fetch = ref.watch(factsFetchProvider);
-    final text = Theme.of(context).textTheme;
+    final theme = Theme.of(context).textTheme;
+    final text = theme.copyWith(
+      titleMedium: theme.titleMedium?.copyWith(color: BtfColors.rose),
+    );
     return Scaffold(
       appBar: AppBar(title: const Text('Statistiques')),
       body: s.isEmpty && _year == null

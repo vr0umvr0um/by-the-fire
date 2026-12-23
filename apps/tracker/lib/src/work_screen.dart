@@ -224,7 +224,7 @@ class _Cast extends StatelessWidget {
           itemBuilder: (context, i) {
             final c = cast[i];
             return InkWell(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(6),
               onTap: c.id == null
                   ? null
                   : () => Navigator.of(context).push(
@@ -632,7 +632,7 @@ class _Series extends ConsumerWidget {
           Padding(
             padding: const EdgeInsets.all(16),
             child: async.isLoading
-                ? const Center(child: CircularProgressIndicator())
+                ? const SkeletonList(count: 4, leading: 0)
                 : const Text(
                     'Les saisons n’ont pas pu être lues : vérifie ta '
                     'connexion et ta clé TMDB (Réglages).',
