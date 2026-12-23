@@ -394,14 +394,11 @@ class _PagedGridState extends State<_PagedGrid> {
     }
     final size = context.size;
     if (size == null || !_scroll.hasClients) return;
-    final width = PosterGrid.tileWidth(context);
-    // The columns as SliverGridDelegateWithMaxCrossAxisExtent counts them.
-    final columns = ((size.width - 24) / (width + 8)).ceil();
+    final (:columns, :height) = PosterGridDelegate(
+      maxCrossAxisExtent: PosterGrid.tileWidth(context),
+    ).rows(size.width - 24);
     _scroll.jumpTo(
-      (lo ~/ columns * (width * 1.5 + 48 + 8)).clamp(
-        0,
-        _scroll.position.maxScrollExtent,
-      ),
+      (lo ~/ columns * (height + 8)).clamp(0, _scroll.position.maxScrollExtent),
     );
   }
 
@@ -465,12 +462,7 @@ class PosterGrid extends ConsumerWidget {
       shrinkWrap: inList,
       physics: inList ? const NeverScrollableScrollPhysics() : null,
       padding: const EdgeInsets.all(12),
-      gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-        maxCrossAxisExtent: width,
-        mainAxisExtent: width * 1.5 + 48,
-        crossAxisSpacing: 8,
-        mainAxisSpacing: 8,
-      ),
+      gridDelegate: PosterGridDelegate(maxCrossAxisExtent: width),
       itemCount: count,
       itemBuilder: (context, i) {
         final item = itemAt(i);
@@ -568,68 +560,71 @@ class PosterTile extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(6),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Poster(url: item.poster, title: item.title),
-                  if (watched)
-                    const Align(
-                      alignment: Alignment.topRight,
-                      child: Padding(
-                        padding: EdgeInsets.all(4),
-                        child: DecoratedBox(
+          Flexible(
+            child: AspectRatio(
+              aspectRatio: 2 / 3,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Poster(url: item.poster, title: item.title),
+                    if (watched)
+                      const Align(
+                        alignment: Alignment.topRight,
+                        child: Padding(
+                          padding: EdgeInsets.all(4),
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: BtfColors.night,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Padding(
+                              padding: EdgeInsets.all(3),
+                              child: Icon(
+                                Icons.check,
+                                size: 16,
+                                color: BtfColors.rose,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (rating != null)
+                      Align(
+                        alignment: Alignment.topLeft,
+                        child: Container(
+                          margin: const EdgeInsets.all(4),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 5,
+                            vertical: 2,
+                          ),
                           decoration: BoxDecoration(
                             color: BtfColors.night,
-                            shape: BoxShape.circle,
+                            borderRadius: BorderRadius.circular(6),
                           ),
-                          child: Padding(
-                            padding: EdgeInsets.all(3),
-                            child: Icon(
-                              Icons.check,
-                              size: 16,
+                          child: Text(
+                            '★ $rating',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
                               color: BtfColors.rose,
                             ),
                           ),
                         ),
                       ),
-                    ),
-                  if (rating != null)
-                    Align(
-                      alignment: Alignment.topLeft,
-                      child: Container(
-                        margin: const EdgeInsets.all(4),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 5,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: BtfColors.night,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          '★ $rating',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: BtfColors.rose,
-                          ),
+                    if (progress != null)
+                      Align(
+                        alignment: Alignment.bottomCenter,
+                        child: LinearProgressIndicator(
+                          value: progress,
+                          minHeight: 4,
+                          color: BtfColors.rose,
+                          backgroundColor: Colors.black54,
                         ),
                       ),
-                    ),
-                  if (progress != null)
-                    Align(
-                      alignment: Alignment.bottomCenter,
-                      child: LinearProgressIndicator(
-                        value: progress,
-                        minHeight: 4,
-                        color: BtfColors.rose,
-                        backgroundColor: Colors.black54,
-                      ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

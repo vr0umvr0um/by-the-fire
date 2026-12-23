@@ -6,7 +6,7 @@ import 'package:btf_tv/src/platform/form_factor.dart';
 import 'package:btf_tv/src/ui/person_screen.dart';
 import 'package:btf_tv/src/ui/search_screen.dart';
 import 'package:btf_tv/src/ui/work_screen.dart';
-import 'package:btf_tv/src/ui/works_screen.dart' show PosterGrid;
+import 'package:btf_tv/src/ui/works_screen.dart' show PosterGrid, PosterTile;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -130,6 +130,27 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.byType(PosterGrid), findsWidgets);
+  });
+
+  testWidgets('posters keep their shape, whatever the width', (tester) async {
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1;
+    for (final width in [660.0, 960.0, 1400.0]) {
+      tester.view.physicalSize = Size(width, 900);
+      await tester.pumpWidget(
+        app(const PersonScreen(id: 17419, name: 'Bryan Cranston')),
+      );
+      await tester.pumpAndSettle();
+      final poster = tester.getSize(
+        find
+            .descendant(
+              of: find.byType(PosterTile),
+              matching: find.byType(ClipRRect),
+            )
+            .first,
+      );
+      expect(poster.height / poster.width, closeTo(1.5, 0.01));
+    }
   });
 
   testWidgets('the search finds an actor and opens their page', (tester) async {
