@@ -236,6 +236,9 @@ class ExoPlayback implements Playback {
   Future<void> setDeinterlace(bool on) async {}
 
   @override
+  Future<void> setPassthrough(bool on) async {}
+
+  @override
   Future<StreamDetails> details() async {
     await _created;
     Map<Object?, Object?>? d;

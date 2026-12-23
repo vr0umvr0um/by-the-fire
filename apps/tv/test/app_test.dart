@@ -8,7 +8,8 @@ import 'package:btf_tv/src/ui/home_rows.dart';
 import 'package:btf_tv/src/platform/form_factor.dart';
 import 'package:btf_tv/src/data/source_transfer.dart';
 import 'package:btf_tv/src/ui/focus_tile.dart';
-import 'package:btf_tv/src/ui/player_extras.dart' show deinterlaceKey;
+import 'package:btf_tv/src/ui/player_extras.dart'
+    show deinterlaceKey, passthroughKey;
 import 'package:btf_tv/src/ui/player_screen.dart';
 import 'package:btf_tv/src/ui/settings_screen.dart' show reduceMotionKey;
 import 'package:btf_tv/src/ui/works_screen.dart' show posterSizeKey;
@@ -539,7 +540,9 @@ void main() {
     expect(focused(Icons.edit_outlined), isTrue);
   });
 
-  testWidgets('« Désentrelacer » on Windows only', (tester) async {
+  testWidgets('« Désentrelacer » and the amplifier on Windows only', (
+    tester,
+  ) async {
     final store = (await tester.runAsync(() => _storeWithChannels(1)))!;
     addTearDown(store.close);
     await tester.pumpWidget(_app(store, FormFactor.desktop));
@@ -562,10 +565,17 @@ void main() {
     await tester.tap(option);
     await tester.pumpAndSettle();
     expect(store.setting(deinterlaceKey), 'true');
+    final amplifier = find.text('Envoyer le son Dolby et DTS à l’ampli');
+    await tester.ensureVisible(amplifier);
+    await tester.pumpAndSettle();
+    await tester.tap(amplifier);
+    await tester.pumpAndSettle();
+    expect(store.setting(passthroughKey), 'true');
 
     await tester.pumpWidget(_app(store, FormFactor.tv));
     await tester.pumpAndSettle();
     expect(find.text('Désentrelacer les chaînes'), findsNothing);
+    expect(amplifier, findsNothing);
   });
 
   testWidgets('a source can be deleted', (tester) async {

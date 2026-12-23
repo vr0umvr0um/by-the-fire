@@ -26,6 +26,7 @@ import 'player_extras.dart'
         overlayDelayKey,
         overlayDelayOf,
         overlayDelays,
+        passthroughKey,
         seekStepKey,
         seekStepOf,
         seekSteps;
@@ -295,6 +296,19 @@ class _PlaybackSettings extends ConsumerWidget {
             value: store.setting(deinterlaceKey) == 'true',
             onChanged: (on) {
               store.setSetting(deinterlaceKey, on ? 'true' : null);
+              ref.read(userDataRevisionProvider.notifier).bump();
+            },
+          ),
+        if (formFactor == FormFactor.desktop)
+          SwitchListTile(
+            title: const Text('Envoyer le son Dolby et DTS à l’ampli'),
+            subtitle: const Text(
+              'Windows : pour un ampli ou une barre de son en HDMI ou en '
+              'optique. Le volume se règle alors sur l’ampli.',
+            ),
+            value: store.setting(passthroughKey) == 'true',
+            onChanged: (on) {
+              store.setSetting(passthroughKey, on ? 'true' : null);
               ref.read(userDataRevisionProvider.notifier).bump();
             },
           ),
