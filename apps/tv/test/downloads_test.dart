@@ -25,6 +25,7 @@ void main() {
   late Directory dir;
   late HttpServer server;
   late CatalogStore store;
+  late String address;
   var wifi = true;
   var online = true;
   final video = List<int>.generate(200000, (i) => i % 251);
@@ -37,6 +38,7 @@ void main() {
     online = true;
     store = CatalogStore.inMemory();
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    address = '127.0.0.1:${server.port}';
     server.listen((request) async {
       final range = request.headers.value(HttpHeaders.rangeHeader);
       ranges.add(range);
@@ -80,7 +82,7 @@ void main() {
         downloadsDirProvider.overrideWith((ref) async => dir),
         downloadUrlProvider.overrideWithValue(
           (e) async => Uri.parse(
-            'http://127.0.0.1:${server.port}/series/user/secret/${e.externalId}.mkv',
+            'http://$address/series/user/secret/${e.externalId}.mkv',
           ),
         ),
       ],
@@ -130,6 +132,14 @@ void main() {
     await again.read(downloadsProvider.notifier).remove(entry);
     expect(again.read(downloadsProvider), isEmpty);
     expect(dir.listSync(), isEmpty);
+  });
+
+  test('a download goes through the proxy of its source', () async {
+    address = 'films.invalid';
+    store.setSourceProxy(entry.sourceId, '127.0.0.1:${server.port}');
+    final c = container();
+    await c.read(downloadsProvider.notifier).add([entry]);
+    expect((await settled(c)).status, DownloadStatus.done);
   });
 
   test('a download stopped midway goes on from where it was', () async {

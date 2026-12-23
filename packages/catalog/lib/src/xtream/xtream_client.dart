@@ -146,7 +146,8 @@ class XtreamClient {
     this.retries = 3,
     this.userAgent = defaultUserAgent,
     this.referer,
-  }) : _http = httpClient ?? _defaultClient();
+    String? proxy,
+  }) : _http = httpClient ?? (_defaultClient()..through(proxy));
 
   final XtreamCredentials credentials;
   final int retries;

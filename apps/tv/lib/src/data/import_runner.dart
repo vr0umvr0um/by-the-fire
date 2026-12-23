@@ -113,6 +113,7 @@ class ImportRunner {
           xtream,
           userAgent: store.sourceUserAgent(args.sourceId) ?? defaultUserAgent,
           referer: store.sourceReferer(args.sourceId),
+          proxy: store.sourceProxy(args.sourceId),
         );
         try {
           report = await XtreamImporter(

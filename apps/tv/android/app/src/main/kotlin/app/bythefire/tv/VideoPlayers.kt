@@ -24,6 +24,7 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
@@ -38,6 +39,8 @@ import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.net.InetSocketAddress
+import java.net.Proxy
 import kotlin.math.roundToInt
 
 /**
@@ -115,7 +118,7 @@ class VideoPlayers(private val activity: Activity, messenger: BinaryMessenger) :
             "open" -> {
                 val url = call.argument<String>("url")!!
                 val start = (call.argument<Number>("start") ?: 0).toLong()
-                entry.headers(call.argument<Map<String, String>>("headers") ?: emptyMap())
+                entry.network(call.argument("headers") ?: emptyMap(), call.argument("proxy"))
                 entry.reset(url)
                 player.setMediaItem(MediaItem.fromUri(url), start)
                 player.prepare()
@@ -188,6 +191,7 @@ class VideoPlayers(private val activity: Activity, messenger: BinaryMessenger) :
     private inner class Entry(val id: Int) : Player.Listener, AnalyticsListener {
         val player: ExoPlayer
         private val http = DefaultHttpDataSource.Factory()
+        private var proxied: DataSource.Factory? = null
         var width = 0
         var height = 0
         var pixelRatio = 1f
@@ -252,7 +256,11 @@ class VideoPlayers(private val activity: Activity, messenger: BinaryMessenger) :
                 .setBufferDurationsMs(20_000, 60_000, 1_500, 3_000)
                 .build()
             player = ExoPlayer.Builder(activity, renderers)
-                .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(activity, http)))
+                .setMediaSourceFactory(
+                    DefaultMediaSourceFactory(
+                        DefaultDataSource.Factory(activity) { (proxied ?: http).createDataSource() },
+                    ),
+                )
                 .setLoadControl(load)
                 .setAudioAttributes(
                     AudioAttributes.Builder()
@@ -273,9 +281,16 @@ class VideoPlayers(private val activity: Activity, messenger: BinaryMessenger) :
             main.post(ticker)
         }
 
-        // User-Agent and Referer of the source, for the next loads. None:
-        // ExoPlayer's own User-Agent.
-        fun headers(headers: Map<String, String>) {
+        // User-Agent, Referer and proxy (host:port) of the source, for the
+        // next loads. No User-Agent: ExoPlayer's own.
+        fun network(headers: Map<String, String>, proxy: String?) {
+            proxied = proxy?.let {
+                val address = InetSocketAddress.createUnresolved(
+                    it.substringBeforeLast(':').trim('[', ']'),
+                    it.substringAfterLast(':').toInt(),
+                )
+                DataSource.Factory { ProxyDataSource(Proxy(Proxy.Type.HTTP, address), headers) }
+            }
             http.setUserAgent(headers["User-Agent"])
             http.setDefaultRequestProperties(headers - "User-Agent")
         }

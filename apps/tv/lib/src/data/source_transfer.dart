@@ -21,6 +21,7 @@ class SourceDraft {
     this.guideFull = false,
     this.userAgent,
     this.referer,
+    this.proxy,
     this.liveHls = false,
   });
 
@@ -36,6 +37,7 @@ class SourceDraft {
     guideFull: j['guideFull'] == true,
     userAgent: j['ua'] as String?,
     referer: j['referer'] as String?,
+    proxy: j['proxy'] as String?,
     liveHls: j['hls'] == true,
   );
 
@@ -58,6 +60,9 @@ class SourceDraft {
   final String? userAgent;
   final String? referer;
 
+  /// `host:port` of an HTTP proxy.
+  final String? proxy;
+
   /// Xtream: live channels in HLS rather than MPEG-TS.
   final bool liveHls;
 
@@ -75,6 +80,7 @@ class SourceDraft {
     'guideFull': guideFull,
     'ua': ?userAgent,
     'referer': ?referer,
+    'proxy': ?proxy,
     if (liveHls) 'hls': true,
   };
 
