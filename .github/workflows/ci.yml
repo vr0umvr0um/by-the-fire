@@ -1,6 +1,6 @@
 # Check every push and pull request: format, analysis, tests and a build of
-# each target, all at once (the builds do not wait for the tests). Nothing
-# is published here; releases are in release.yml.
+# each app that changed, all at once (the builds do not wait for the tests).
+# Nothing is published here; releases are in release.yml.
 name: CI
 
 on:
@@ -19,13 +19,61 @@ jobs:
   check:
     uses: ./.github/workflows/check.yml
 
+  # The apps to build: those touched since the last green run on main (a run
+  # cancelled or failed since then is caught up), or by the pull request.
+  changes:
+    name: Changed apps
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      apps: ${{ steps.apps.outputs.apps }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: apps
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          base="$PR_BASE"
+          if [ -z "$base" ]; then
+            base=$(gh run list --workflow ci.yml --branch main --event push \
+              --status success --limit 1 --json headSha --jq '.[0].headSha // ""' || true)
+          fi
+          tv=false; tracker=false
+          if [ -n "$base" ] && files=$(git diff --name-only "$base...HEAD"); then
+            while IFS= read -r f; do
+              case "$f" in
+                "" | *.md | installer/* | .github/dependabot.yml) ;;
+                apps/tv/*) tv=true ;;
+                apps/tracker/*) tracker=true ;;
+                *) tv=true; tracker=true ;;
+              esac
+            done <<< "$files"
+          else
+            tv=true; tracker=true
+          fi
+          case "$tv,$tracker" in
+            true,true) apps='["tv","tracker"]' ;;
+            true,false) apps='["tv"]' ;;
+            false,true) apps='["tracker"]' ;;
+            *) apps='[]' ;;
+          esac
+          echo "Since ${base:-the beginning}: $apps"
+          echo "apps=$apps" >> "$GITHUB_OUTPUT"
+
   android:
     name: Build Android (${{ matrix.app }})
+    needs: changes
+    if: needs.changes.outputs.apps != '[]'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        app: [tv, tracker]
+        app: ${{ fromJSON(needs.changes.outputs.apps) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -45,11 +93,13 @@ jobs:
 
   windows:
     name: Build Windows (${{ matrix.app }})
+    needs: changes
+    if: needs.changes.outputs.apps != '[]'
     runs-on: windows-latest
     strategy:
       fail-fast: false
       matrix:
-        app: [tv, tracker]
+        app: ${{ fromJSON(needs.changes.outputs.apps) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
