@@ -667,9 +667,7 @@ class HomeRows extends ConsumerWidget {
 
 /// « à 21:00 », « demain à 21:00 », « le 12/12 à 21:00 ».
 String _when(DateTime at, DateTime now) {
-  final time =
-      '${at.hour.toString().padLeft(2, '0')}:'
-      '${at.minute.toString().padLeft(2, '0')}';
+  final time = formatClock(at);
   final days = DateTime(
     at.year,
     at.month,

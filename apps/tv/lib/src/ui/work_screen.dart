@@ -985,8 +985,9 @@ class _XtreamSeries extends ConsumerWidget {
                 watch: episodeTarget(current, e.season, e.number),
               ),
         ];
-        VodEntry entryOf(SeriesEpisode e) =>
-            queue.firstWhere((q) => q.externalId == e.id);
+        int indexOf(SeriesEpisode e) =>
+            queue.indexWhere((q) => q.externalId == e.id);
+        VodEntry entryOf(SeriesEpisode e) => queue[indexOf(e)];
         bool seen(VodEntry q) =>
             isWatched(journal, q.watch, saved[q.externalId]);
         void play(int index, {bool resume = true}) =>
@@ -1051,7 +1052,7 @@ class _XtreamSeries extends ConsumerWidget {
               image: tmdbOf(e)?.stillUrl ?? e.image,
               duration: e.duration,
               progress: saved[e.id],
-              watched: isWatched(journal, entryOf(e).watch, saved[e.id]),
+              watched: seen(entryOf(e)),
               trailing: ref.watch(formFactorProvider).isTv
                   ? null
                   : DownloadButton(entryOf(e)),
@@ -1061,21 +1062,9 @@ class _XtreamSeries extends ConsumerWidget {
                 entry: entryOf(e),
                 watched: watched,
                 season: [for (final x in d.seasons[shown]!) entryOf(x)],
-                upTo: queue.sublist(
-                  0,
-                  queue.indexWhere((q) => q.externalId == e.id) + 1,
-                ),
-                isWatched: (q) =>
-                    isWatched(journal, q.watch, saved[q.externalId]),
-                onPlayFromStart: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => VodPlayerScreen(
-                      queue: queue,
-                      index: queue.indexWhere((q) => q.externalId == e.id),
-                      resume: false,
-                    ),
-                  ),
-                ),
+                upTo: queue.sublist(0, indexOf(e) + 1),
+                isWatched: seen,
+                onPlayFromStart: () => play(indexOf(e), resume: false),
               ),
               autofocus:
                   versions.length == 1 &&
@@ -1084,15 +1073,7 @@ class _XtreamSeries extends ConsumerWidget {
                   (lastWatched == null
                       ? i == 0
                       : e.id == lastWatched.externalId),
-              onPlay: (resume) => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => VodPlayerScreen(
-                    queue: queue,
-                    index: queue.indexWhere((q) => q.externalId == e.id),
-                    resume: resume,
-                  ),
-                ),
-              ),
+              onPlay: (resume) => play(indexOf(e), resume: resume),
             ),
         ]);
       case AsyncData():
@@ -1139,6 +1120,12 @@ class _M3uEpisodes extends ConsumerWidget {
     ];
     bool watchedOf(VodEntry q) =>
         isWatched(journal, q.watch, saved[q.externalId]);
+    void play(int index, {required bool resume}) => Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            VodPlayerScreen(queue: queue, index: index, resume: resume),
+      ),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1168,20 +1155,10 @@ class _M3uEpisodes extends ConsumerWidget {
               ],
               upTo: queue.sublist(0, i + 1),
               isWatched: watchedOf,
-              onPlayFromStart: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) =>
-                      VodPlayerScreen(queue: queue, index: i, resume: false),
-                ),
-              ),
+              onPlayFromStart: () => play(i, resume: false),
             ),
             autofocus: i == 0,
-            onPlay: (resume) => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) =>
-                    VodPlayerScreen(queue: queue, index: i, resume: resume),
-              ),
-            ),
+            onPlay: (resume) => play(i, resume: resume),
           ),
       ],
     );
