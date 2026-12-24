@@ -138,6 +138,20 @@ void main() {
     expect(dir.listSync(), isEmpty);
   });
 
+  test('the folder is only made by a download, even once deleted', () async {
+    await dir.delete();
+    final c = container();
+    await pumpEventQueue();
+    expect(dir.existsSync(), isFalse);
+
+    await c.read(downloadsProvider.notifier).add([entry]);
+    expect((await settled(c)).status, DownloadStatus.done);
+
+    await dir.delete(recursive: true);
+    await c.read(downloadsProvider.notifier).add([after]);
+    expect((await settled(c, after)).status, DownloadStatus.done);
+  });
+
   test('stopped while it runs, a download leaves no file', () async {
     stalls = true;
     final c = container();

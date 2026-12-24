@@ -19,12 +19,10 @@ final downloadsDirProvider = FutureProvider<Directory>((ref) async {
       : Platform.isWindows
       ? await getDownloadsDirectory()
       : null;
-  final dir = Directory(
+  return Directory(
     '${(base ?? await getApplicationDocumentsDirectory()).path}'
     '${Platform.pathSeparator}By The Fire',
   );
-  await dir.create(recursive: true);
-  return dir;
 });
 
 /// The address of an entry, built when needed: the Xtream one carries the
@@ -164,6 +162,7 @@ class Downloads extends Notifier<Map<String, Download>> {
     } on Object {
       return; // No folder to read (a platform without one, the tests).
     }
+    if (!await dir.exists()) return;
     final found = <String, Download>{};
     await for (final f in dir.list()) {
       if (f is! File || !f.path.endsWith('.json')) continue;
@@ -238,7 +237,8 @@ class Downloads extends Notifier<Map<String, Download>> {
 
   /// Adds [entries] to the queue (those already there are left as they are).
   Future<void> add(Iterable<VodEntry> entries) async {
-    final dir = await _dir;
+    // Made here: it may have been deleted since the launch.
+    final dir = await (await _dir).create(recursive: true);
     final next = {...state};
     for (final e in entries) {
       final key = downloadKey(e);
