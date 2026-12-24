@@ -378,6 +378,47 @@ void main() {
     );
   });
 
+  testWidgets('a tile is announced as a button', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FocusTile(
+          selected: true,
+          onTap: () {},
+          child: const Text('Direct'),
+        ),
+      ),
+    );
+    expect(
+      tester.getSemantics(find.text('Direct')),
+      isSemantics(
+        label: 'Direct',
+        isButton: true,
+        isSelected: true,
+        hasTapAction: true,
+      ),
+    );
+    semantics.dispose();
+  });
+  testWidgets('on a phone, a source takes the width, its buttons below', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 740) * 2;
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    final store = (await tester.runAsync(() => _storeWithChannels(1)))!;
+    addTearDown(store.close);
+    await tester.pumpWidget(_app(store, FormFactor.mobile));
+    await tester.tap(find.byIcon(Icons.settings_outlined));
+    await tester.pump(const Duration(milliseconds: 500));
+    final card = tester.getRect(
+      find.ancestor(of: find.text('Test'), matching: find.byType(FocusTile)),
+    );
+    expect(card.width, greaterThan(300));
+    final remove = tester.getRect(find.byTooltip('Supprimer'));
+    expect(remove.top, greaterThanOrEqualTo(card.bottom));
+    expect(remove.right, lessThanOrEqualTo(360));
+  });
   for (final (formFactor, size, scale) in [
     (FormFactor.mobile, const Size(360, 640), 1.6),
     (FormFactor.tv, const Size(960, 540), 1.3),

@@ -119,26 +119,30 @@ class _FocusTileState extends State<FocusTile> {
         canRequestFocus: false,
         skipTraversal: true,
         onKeyEvent: _onKey,
-        child: InkWell(
-          borderRadius: radius,
-          focusNode: _node,
-          autofocus: widget.autofocus,
-          onTap: () => _take(widget.onTap),
-          onLongPress: widget.onLongPress == null
-              ? null
-              : () => _take(widget.onLongPress),
-          onSecondaryTap: widget.onLongPress == null
-              ? null
-              : () => _take(widget.onLongPress),
-          onFocusChange: (f) {
-            final box = context.findRenderObject() as RenderBox?;
-            if (box != null && box.hasSize && box.size.width > 0) {
-              _zoom = min(0.02, 8 / box.size.width);
-            }
-            setState(() => _focused = f);
-            if (f) widget.onFocused?.call();
-          },
-          child: Padding(padding: widget.padding, child: widget.child),
+        child: Semantics(
+          button: true,
+          selected: widget.selected,
+          child: InkWell(
+            borderRadius: radius,
+            focusNode: _node,
+            autofocus: widget.autofocus,
+            onTap: () => _take(widget.onTap),
+            onLongPress: widget.onLongPress == null
+                ? null
+                : () => _take(widget.onLongPress),
+            onSecondaryTap: widget.onLongPress == null
+                ? null
+                : () => _take(widget.onLongPress),
+            onFocusChange: (f) {
+              final box = context.findRenderObject() as RenderBox?;
+              if (box != null && box.hasSize && box.size.width > 0) {
+                _zoom = min(0.02, 8 / box.size.width);
+              }
+              setState(() => _focused = f);
+              if (f) widget.onFocused?.call();
+            },
+            child: Padding(padding: widget.padding, child: widget.child),
+          ),
         ),
       ),
     );

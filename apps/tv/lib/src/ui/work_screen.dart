@@ -498,7 +498,7 @@ class _Header extends StatelessWidget {
       // 0 and a perfect 10 are placeholders of the provider (or a handful
       // of votes), not ratings.
       if (rating != null && rating! > 0 && rating! < 10)
-        '★ ${rating!.toStringAsFixed(1)}',
+        '★ ${rating!.toStringAsFixed(1).replaceAll('.', ',')}',
     ].join(' · ');
     final text = Column(
       crossAxisAlignment: CrossAxisAlignment.start,

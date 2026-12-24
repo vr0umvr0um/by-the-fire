@@ -440,13 +440,20 @@ class _SourceCard extends ConsumerWidget {
       for (final e in counts.entries)
         if (e.value > 0) '${kindLabel(e.key)} ${e.value}',
     ].join(' · ');
+    // On a phone, the buttons beside the card would leave it no width.
+    final narrow = MediaQuery.sizeOf(context).width < 600;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       // The buttons beside the card, not in it: « Right » from the card
       // reaches them (inside it, the remote never could).
-      child: Row(
+      child: Flex(
+        direction: narrow ? Axis.vertical : Axis.horizontal,
+        crossAxisAlignment: narrow
+            ? CrossAxisAlignment.stretch
+            : CrossAxisAlignment.center,
         children: [
           Expanded(
+            flex: narrow ? 0 : 1,
             child: FocusTile(
               selected: active,
               onTap: () =>
@@ -523,14 +530,19 @@ class _SourceCard extends ConsumerWidget {
               ),
             ),
           ),
-          const SizedBox(width: 8),
-          if (running)
-            const SizedBox.square(
-              dimension: 24,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
-          else
-            ..._actions(context, ref),
+          const SizedBox.square(dimension: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            mainAxisSize: MainAxisSize.min,
+            children: running
+                ? const [
+                    SizedBox.square(
+                      dimension: 24,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  ]
+                : _actions(context, ref),
+          ),
         ],
       ),
     );
