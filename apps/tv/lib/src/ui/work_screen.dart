@@ -9,6 +9,7 @@ import '../data/watch.dart';
 import '../platform/android_apps.dart';
 import '../data/downloads.dart';
 import '../data/following_episode.dart';
+import '../data/source_setup.dart' show unreachableReason;
 import 'downloads_screen.dart';
 import 'edit_actions.dart';
 import 'focus_tile.dart';
@@ -1079,7 +1080,8 @@ class _XtreamSeries extends ConsumerWidget {
       case AsyncError(:final error):
         children.add(
           Text(
-            'Épisodes indisponibles : $error',
+            'Épisodes indisponibles, serveur injoignable : '
+            '${unreachableReason(error)}.',
             style: const TextStyle(color: Colors.redAccent),
           ),
         );

@@ -28,6 +28,12 @@ String cleanAddress(String text) =>
 /// Why a server could not be reached, in words for the user, without the
 /// address (it may hold the password).
 String unreachableReason(Object error) {
+  if (error is XtreamException) {
+    return 'il répond par une erreur${switch (error.statusCode) {
+      null => '',
+      final code => ' (HTTP $code)',
+    }}';
+  }
   if (error is TimeoutException) return 'il ne répond pas (délai dépassé)';
   if (error is HandshakeException || error is TlsException) {
     return 'son certificat est refusé (https)';
