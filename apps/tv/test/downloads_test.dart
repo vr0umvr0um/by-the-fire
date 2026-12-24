@@ -27,6 +27,7 @@ void main() {
   late CatalogStore store;
   var wifi = true;
   var online = true;
+  var stalls = false;
   final video = List<int>.generate(200000, (i) => i % 251);
   var ranges = <String?>[];
 
@@ -35,6 +36,7 @@ void main() {
     ranges = [];
     wifi = true;
     online = true;
+    stalls = false;
     store = CatalogStore.inMemory();
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((request) async {
@@ -46,6 +48,10 @@ void main() {
       final response = request.response;
       if (from > 0) response.statusCode = HttpStatus.partialContent;
       response.contentLength = video.length - from;
+      if (stalls) {
+        response.add(video.sublist(from, from + 100000));
+        return response.flush();
+      }
       response.add(video.sublist(from));
       await response.close();
     });
@@ -129,6 +135,22 @@ void main() {
 
     await again.read(downloadsProvider.notifier).remove(entry);
     expect(again.read(downloadsProvider), isEmpty);
+    expect(dir.listSync(), isEmpty);
+  });
+
+  test('stopped while it runs, a download leaves no file', () async {
+    stalls = true;
+    final c = container();
+    await c.read(downloadsProvider.notifier).add([entry]);
+    final part = File('${dir.path}/${downloadKey(entry)}.part');
+    for (var i = 0; i < 100 && !part.existsSync(); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    expect(part.existsSync(), isTrue);
+    await c.read(downloadsProvider.notifier).remove(entry);
+    for (var i = 0; i < 100 && dir.listSync().isNotEmpty; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
     expect(dir.listSync(), isEmpty);
   });
 

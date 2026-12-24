@@ -391,7 +391,17 @@ class Downloads extends Notifier<Map<String, Download>> {
         ),
       );
     } on Object {
-      if (_cancelled) return;
+      if (_cancelled) {
+        // Windows deletes no open file: remove() could not, before now.
+        if (!state.containsKey(key)) {
+          try {
+            if (await part.exists()) await part.delete();
+          } on FileSystemException {
+            // Nothing more to do.
+          }
+        }
+        return;
+      }
       // The Wi-Fi went away: goes on when it is back.
       final status = await _allowed()
           ? DownloadStatus.failed
