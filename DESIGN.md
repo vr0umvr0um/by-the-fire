@@ -1,6 +1,6 @@
 # DESIGN.md · By The Fire
 
-Direction visuelle commune à **By The Fire TV** (Android TV, téléphone, Windows) et **By The Fire Tracker** (Android, bientôt Windows). Le code de référence est `packages/ui` (`BtfColors`, `BtfTheme`, logos). En cas d'écart entre ce document et le code, corriger l'un ou l'autre, ne pas laisser les deux diverger.
+Direction visuelle commune à **By The Fire TV** (Android TV, téléphone, Windows) et **By The Fire Tracker** (Android, Windows). Le code de référence est `packages/ui` (`BtfColors`, `BtfTheme`, logos). En cas d'écart entre ce document et le code, corriger l'un ou l'autre, ne pas laisser les deux diverger.
 
 ## Lecture
 

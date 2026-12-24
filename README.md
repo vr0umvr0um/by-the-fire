@@ -5,7 +5,7 @@ Deux applications Flutter qui partagent le même code de base :
 | App | Plateformes | Dossier |
 |---|---|---|
 | **By The Fire TV** : lecteur IPTV (M3U, Xtream Codes) | Windows, Android, Android TV | `apps/tv` |
-| **By The Fire Tracker** : suivi de séries et de films | Android | `apps/tracker` |
+| **By The Fire Tracker** : suivi de séries et de films | Windows, Android | `apps/tracker` |
 
 Lecteur uniquement : aucun contenu n'est fourni.
 
@@ -17,7 +17,7 @@ Les fichiers à installer sont dans les [releases du dépôt `by-the-fire-releas
 - `ByTheFireTV-<version>-windows-portable.zip` : version Windows sans installation.
 - `ByTheFireTV-<version>-android-arm64-v8a.apk` : téléphones et TV récents.
 - `ByTheFireTV-<version>-android-armeabi-v7a.apk` : box TV et appareils plus anciens.
-- `ByTheFireTracker-<version>-android-*.apk` : app de suivi.
+- `ByTheFireTracker-<version>-windows-setup.exe` et `ByTheFireTracker-<version>-android-*.apk` : app de suivi.
 - `SHA256SUMS.txt` : empreintes des fichiers. Pour vérifier un téléchargement sous Windows, comparer avec `Get-FileHash <fichier>`.
 
 **Mises à jour** : à partir de la 0.3.0, By The Fire TV cherche une nouvelle version au démarrage (et dans Réglages), dans `by-the-fire-releases` depuis la 0.9.0. Les workflows de release y publient chaque version avec le secret `RELEASES_TOKEN` : un jeton GitHub limité au contenu de ce dépôt. Elle la télécharge, vérifie son empreinte SHA-256, puis l'installe par-dessus : sources et réglages sont conservés. Sur Windows l'app redémarre seule ; sur Android, le système demande de confirmer l'installation (la première fois, il faut autoriser l'app à installer des applications).
