@@ -1148,6 +1148,21 @@ void main() {
     );
   });
 
+  testWidgets('statistics: two tiles side by side on a small phone', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 740) * 2;
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    store.logWatch(const WatchTarget.movie(603), device: 'TV');
+    await start(tester);
+    await tester.tap(find.byTooltip('Statistiques'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(find.text('épisodes')).dy,
+      tester.getTopLeft(find.textContaining('regardées')).dy,
+    );
+  });
   testWidgets('statistics: the actors seen the most open their page', (
     tester,
   ) async {

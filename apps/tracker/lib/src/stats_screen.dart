@@ -316,8 +316,8 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                     ),
                   ),
                 Wrap(
-                  spacing: 12,
-                  runSpacing: 12,
+                  spacing: 8,
+                  runSpacing: 8,
                   children: [
                     _Tile(
                       formatDuration(s.minutes),
