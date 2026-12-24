@@ -213,12 +213,6 @@ class CatalogItem {
   /// Days of replay the provider keeps for a live channel; null without.
   final int? archiveDays;
 
-  /// Whether [programmeStart] can still be replayed at [now].
-  bool canReplay(DateTime programmeStart, DateTime now) =>
-      archiveDays != null &&
-      programmeStart.isBefore(now) &&
-      now.difference(programmeStart) < Duration(days: archiveDays!);
-
   /// Key of the channel's programmes in the guide.
   String get epgKey => epgId != null && epgId!.isNotEmpty
       ? epgId!.toLowerCase()

@@ -8,7 +8,6 @@ export 'src/format.dart';
 export 'src/theme.dart';
 export 'src/tracker_logo.dart';
 export 'src/tv_logo.dart';
-export 'src/placeholder_home.dart';
 export 'src/poster_grid_delegate.dart';
 export 'src/section_title.dart';
 export 'src/skeleton.dart';

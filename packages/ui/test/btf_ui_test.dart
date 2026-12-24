@@ -10,16 +10,6 @@ void main() {
     expect(theme.scaffoldBackgroundColor, BtfColors.night);
   });
 
-  testWidgets('placeholder shows the app name', (tester) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: BtfTheme.dark(),
-        home: const PlaceholderHome(appName: 'By The Fire', subtitle: 'test'),
-      ),
-    );
-    expect(find.text('By The Fire'), findsOneWidget);
-  });
-
   test('a typed time reads as hours, minutes and seconds', () {
     expect(parsePlayTime('1:23:00'), const Duration(hours: 1, minutes: 23));
     expect(parsePlayTime(' 83:05 '), const Duration(minutes: 83, seconds: 5));

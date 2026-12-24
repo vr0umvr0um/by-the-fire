@@ -174,7 +174,6 @@ void main() {
     );
     store.moveInGroup(sport, channel('TF1'), -1);
     expect(store.groupItems(sport).first.title, 'TF1');
-    expect(store.groupsOf(channel('TF1')), {sport});
 
     await import();
     expect(store.customGroups(ContentKind.live).single.itemCount, 2);

@@ -235,14 +235,6 @@ void main() {
       expect(shifted.current!.title, 'Avant');
       expect(shifted.current!.start, hour.subtract(const Duration(hours: 1)));
       expect(shifted.next!.title, 'Journal');
-      expect(
-        store.hasGuideUntil(
-          sourceId,
-          'tf1.fr',
-          hour.add(const Duration(minutes: 90)),
-        ),
-        isTrue,
-      );
     });
   });
 
@@ -285,14 +277,6 @@ void main() {
     final nn = store.nowNext(id, 'stream:42', DateTime.now());
     expect(nn.current!.description, 'Tout sur tout');
     expect(nn.next!.title, 'Série');
-    expect(
-      store.hasGuideUntil(
-        id,
-        'stream:42',
-        DateTime.now().add(const Duration(minutes: 60)),
-      ),
-      isTrue,
-    );
 
     server.xmltv =
         '<tv><channel id="a"><display-name>A</display-name>'

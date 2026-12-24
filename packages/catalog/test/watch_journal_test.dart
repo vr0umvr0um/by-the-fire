@@ -50,7 +50,7 @@ void main() {
     expect(store.watchState(movie), isFalse);
     store.logWatch(movie, device: 'PC', at: t0.add(const Duration(days: 1)));
     expect(store.watchState(movie), isTrue);
-    expect(store.watchCount(movie), 2);
+    expect(store.watches(movie), hasLength(2));
     expect(store.lastWatched(movie), t0.add(const Duration(days: 1)));
     expect(store.watchHistory().map((e) => e.device), ['PC', 'TV', 'TV']);
   });

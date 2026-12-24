@@ -127,7 +127,7 @@ void main() {
     }
   });
 
-  test('a channel keeping an archive can be replayed', () async {
+  test('a channel keeping an archive says for how many days', () async {
     server.streams['live']!.add({
       'num': 2, 'name': 'FR: France 2', 'stream_id': 102, //
       'category_id': '1', 'tv_archive': 1, 'tv_archive_duration': '7',
@@ -144,10 +144,6 @@ void main() {
     store.recordChannel(sourceId, '102');
     final france2 = store.recentChannels(sourceId).single;
     expect(france2.archiveDays, 7);
-    final now = DateTime(2026, 12, 6, 21);
-    expect(france2.canReplay(DateTime(2026, 12, 6, 20), now), isTrue);
-    expect(france2.canReplay(DateTime(2026, 11, 28, 20), now), isFalse);
-    expect(france2.canReplay(DateTime(2026, 12, 6, 22), now), isFalse);
   });
 
   test('« Nouveautés »: the works added last, one per work', () async {
@@ -189,23 +185,6 @@ void main() {
         'user_info': {'status': 'Expired'},
       }).active,
       isFalse,
-    );
-  });
-
-  test('replay URL follows the Xtream timeshift format', () {
-    final c = XtreamCredentials(
-      server: 'http://example.test:8080',
-      username: 'u',
-      password: 'p',
-    );
-    final url = c.catchupUrl(
-      '102',
-      DateTime(2026, 12, 6, 20, 5),
-      const Duration(minutes: 55),
-    );
-    expect(
-      url.toString(),
-      'http://example.test:8080/timeshift/u/p/55/2026-12-06:20-05/102.ts',
     );
   });
 

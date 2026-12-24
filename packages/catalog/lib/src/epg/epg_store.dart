@@ -128,17 +128,6 @@ extension CatalogEpg on CatalogStore {
     [sourceId],
   ).isNotEmpty;
 
-  /// Whether the guide knows [channel] until at least [until].
-  bool hasGuideUntil(int sourceId, String channel, DateTime until) => db.select(
-    'SELECT 1 FROM epg_programmes WHERE source_id = ? AND channel = ? '
-    'AND stop >= ? LIMIT 1',
-    [
-      sourceId,
-      channel,
-      until.subtract(guideShift(sourceId)).millisecondsSinceEpoch,
-    ],
-  ).isNotEmpty;
-
   /// Saves the programmes of one channel (short guide of an Xtream
   /// channel), replacing those they overlap. Old programmes are dropped.
   void saveProgrammes(

@@ -338,16 +338,6 @@ extension CatalogEdits on CatalogStore {
       CatalogItem.fromRow(r),
   ];
 
-  /// Ids of the groups holding [item].
-  Set<int> groupsOf(CatalogItem item) => {
-    for (final r in db.select(
-      'SELECT group_id FROM custom_group_items '
-      'WHERE source_id = ? AND kind = ? AND external_id = ?',
-      _keyOf(item),
-    ))
-      r['group_id'] as int,
-  };
-
   /// Adds an entry at the end of a group.
   Undo addToGroup(int groupId, CatalogItem item) {
     final key = [groupId, ..._keyOf(item)];

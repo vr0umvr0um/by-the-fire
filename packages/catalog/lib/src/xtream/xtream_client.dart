@@ -65,26 +65,6 @@ class XtreamCredentials {
     );
   }
 
-  /// Replay URL of a past programme of live channel [id] (« timeshift »):
-  /// [start] in the device's time, [duration] long.
-  Uri catchupUrl(String id, DateTime start, Duration duration) {
-    String two(int n) => n.toString().padLeft(2, '0');
-    final t = start.toLocal();
-    final at =
-        '${t.year}-${two(t.month)}-${two(t.day)}:${two(t.hour)}-${two(t.minute)}';
-    return server.replace(
-      pathSegments: [
-        ...server.pathSegments,
-        'timeshift',
-        username,
-        password,
-        '${duration.inMinutes.clamp(1, 24 * 60)}',
-        at,
-        '$id.ts',
-      ],
-    );
-  }
-
   Map<String, String> toJson() => {
     'server': server.toString(),
     'username': username,

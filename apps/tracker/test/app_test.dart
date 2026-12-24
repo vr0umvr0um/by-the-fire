@@ -1114,7 +1114,7 @@ void main() {
     await tester.tap(find.text('Importer…'));
     await tester.pumpAndSettle();
     expect(find.text('Importé : 1 visionnage.'), findsOneWidget);
-    expect(store.watchCount(const WatchTarget.movie(603)), 1);
+    expect(store.watches(const WatchTarget.movie(603)), hasLength(1));
 
     // Our own export again: already there.
     files.toPick = {'export.json': json.value};

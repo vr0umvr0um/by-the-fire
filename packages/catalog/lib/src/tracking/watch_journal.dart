@@ -194,18 +194,6 @@ extension WatchJournal on CatalogStore {
     return rows.isEmpty ? null : rows.first['watched'] == 1;
   }
 
-  /// Times [target] was watched (rewatches included).
-  int watchCount(WatchTarget target) =>
-      db
-              .select(
-                'SELECT COUNT(*) FROM watch_events '
-                'WHERE target = ? AND watched = 1',
-                [target.key],
-              )
-              .first
-              .columnAt(0)
-          as int;
-
   /// Every time [target] was marked watched, the most recent first.
   List<DateTime> watchedDays(WatchTarget target) => [
     for (final r in db.select(
