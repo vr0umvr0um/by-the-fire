@@ -1420,6 +1420,10 @@ class TrackerAccueil extends ConsumerWidget {
         soon.isEmpty &&
         out.isEmpty &&
         suggestions.isEmpty) {
+      if (ref.watch(upNextProvider).isLoading ||
+          ref.watch(watchlistFilmsProvider).isLoading) {
+        return const SkeletonList();
+      }
       return EmptyState(
         icon: Icons.live_tv,
         title: 'Rien à suivre pour l’instant.',

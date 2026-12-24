@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:btf_catalog/btf_catalog.dart';
@@ -15,6 +16,7 @@ import 'package:btf_tracker/src/up_next_screen.dart';
 import 'package:btf_tracker/src/data.dart';
 import 'package:btf_tracker/src/library_screen.dart';
 import 'package:btf_tracker/src/work_screen.dart';
+import 'package:btf_ui/btf_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -1189,6 +1191,23 @@ void main() {
       expect(title.top >= picture.bottom, !beside);
     });
   }
+  testWidgets('« Accueil » does not say it is empty while it loads', (
+    tester,
+  ) async {
+    final loading = Completer<List<UpNext>>();
+    await start(
+      tester,
+      upNext: false,
+      settle: false,
+      overrides: [upNextProvider.overrideWith((ref) => loading.future)],
+    );
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Rien à suivre pour l’instant.'), findsNothing);
+    expect(find.byType(SkeletonList), findsOneWidget);
+    loading.complete([]);
+    await tester.pumpAndSettle();
+    expect(find.text('Rien à suivre pour l’instant.'), findsOneWidget);
+  });
   testWidgets('statistics: two tiles side by side on a small phone', (
     tester,
   ) async {
