@@ -1148,6 +1148,47 @@ void main() {
     );
   });
 
+  for (final (size, beside) in [
+    (const Size(1280, 720), true),
+    (const Size(360, 740), false),
+  ]) {
+    testWidgets('« Continuer » on ${size.width.toInt()} px: the picture '
+        '${beside ? 'beside' : 'above'} the title', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final show = TmdbShow.fromJson({
+        'id': 1396,
+        'name': 'Breaking Bad',
+        'seasons': [
+          {'season_number': 1, 'name': 'Saison 1'},
+        ],
+        'season/1': {
+          'season_number': 1,
+          'episodes': [
+            for (final e in [1, 2])
+              {
+                'episode_number': e,
+                'name': 'Titre $e',
+                'air_date': '2008-01-2$e',
+                'still_path': '/e$e.jpg',
+              },
+          ],
+        },
+      });
+      follow();
+      store.cacheShow(show, language: 'fr');
+      store.markEpisodes(show, [
+        show.seasons.first.episodes.first,
+      ], device: 'x');
+      await start(tester);
+      final picture = tester.getRect(find.byType(AspectRatio).first);
+      final title = tester.getRect(find.text('Breaking Bad').first);
+      expect(title.bottom, lessThan(size.height));
+      expect(title.left >= picture.right, beside);
+      expect(title.top >= picture.bottom, !beside);
+    });
+  }
   testWidgets('statistics: two tiles side by side on a small phone', (
     tester,
   ) async {

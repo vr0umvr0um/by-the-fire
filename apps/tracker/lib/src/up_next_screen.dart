@@ -1173,6 +1173,8 @@ class _ResumeCard extends ConsumerWidget {
     final next = p.next!;
     final show = item.show;
     final still = next.stillUrl;
+    // On a wide window, the picture above would push the title off screen.
+    final wide = MediaQuery.sizeOf(context).width >= 600;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       child: Card(
@@ -1180,89 +1182,98 @@ class _ResumeCard extends ConsumerWidget {
         child: InkWell(
           onTap: () => _openWork(context, item),
           onLongPress: onLongPress,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          child: Flex(
+            direction: wide ? Axis.horizontal : Axis.vertical,
+            crossAxisAlignment: wide
+                ? CrossAxisAlignment.start
+                : CrossAxisAlignment.stretch,
             children: [
               if (still != null)
-                AspectRatio(
-                  aspectRatio: 16 / 9,
-                  child: Image.network(
-                    still,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) =>
-                        const ColoredBox(color: BtfColors.dusk),
+                SizedBox(
+                  width: wide ? 300 : null,
+                  child: AspectRatio(
+                    aspectRatio: 16 / 9,
+                    child: Image.network(
+                      still,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) =>
+                          const ColoredBox(color: BtfColors.dusk),
+                    ),
                   ),
                 ),
-              Padding(
-                padding: const EdgeInsets.all(12),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (still == null) ...[
-                      Poster(item.entry.poster, width: 72),
-                      const SizedBox(width: 16),
-                    ],
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Continuer',
-                            style: TextStyle(
-                              color: BtfColors.rose,
-                              fontSize: 12,
+              Expanded(
+                flex: wide ? 1 : 0,
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (still == null) ...[
+                        Poster(item.entry.poster, width: 72),
+                        const SizedBox(width: 16),
+                      ],
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Continuer',
+                              style: TextStyle(
+                                color: BtfColors.rose,
+                                fontSize: 12,
+                              ),
                             ),
-                          ),
-                          Text(
-                            item.entry.title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                          Text(
-                            '${next.code}${next.name == null ? '' : ' · ${next.name}'}',
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(color: BtfColors.blush),
-                          ),
-                          if (show != null)
-                            ..._episodeDetails(show, next, DateTime.now()),
-                          if (show != null)
-                            if (previouslyOn(
-                                  show,
-                                  next,
-                                  item.lastWatched,
-                                  DateTime.now(),
-                                )
-                                case final before?)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 6),
-                                child: Text(
-                                  'Précédemment, ${before.code} : '
-                                  '${before.overview}',
-                                  maxLines: 4,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 13),
+                            Text(
+                              item.entry.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            Text(
+                              '${next.code}${next.name == null ? '' : ' · ${next.name}'}',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: BtfColors.blush),
+                            ),
+                            if (show != null)
+                              ..._episodeDetails(show, next, DateTime.now()),
+                            if (show != null)
+                              if (previouslyOn(
+                                    show,
+                                    next,
+                                    item.lastWatched,
+                                    DateTime.now(),
+                                  )
+                                  case final before?)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 6),
+                                  child: Text(
+                                    'Précédemment, ${before.code} : '
+                                    '${before.overview}',
+                                    maxLines: 4,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 13),
+                                  ),
+                                ),
+                            if (p.toWatch > 1)
+                              Text(
+                                'Encore ${p.toWatch} épisodes'
+                                '${p.minutesToWatch > 0 ? ' · ${formatMinutes(p.minutesToWatch)}' : ''}',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: BtfColors.blush,
                                 ),
                               ),
-                          if (p.toWatch > 1)
-                            Text(
-                              'Encore ${p.toWatch} épisodes'
-                              '${p.minutesToWatch > 0 ? ' · ${formatMinutes(p.minutesToWatch)}' : ''}',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: BtfColors.blush,
-                              ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                    IconButton.filled(
-                      tooltip: 'Marquer ${next.code} vu',
-                      icon: const Icon(Icons.check),
-                      onPressed: () => markNextWatched(context, ref, item),
-                    ),
-                  ],
+                      IconButton.filled(
+                        tooltip: 'Marquer ${next.code} vu',
+                        icon: const Icon(Icons.check),
+                        onPressed: () => markNextWatched(context, ref, item),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ],
