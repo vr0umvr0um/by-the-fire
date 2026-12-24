@@ -82,7 +82,7 @@ Pas de forme en pilule par défaut. Pas d'ombre portée : les surfaces sont pos�
 
 ## Motif d'identité
 
-- **La flamme** (`FlameLogo`) au cœur des deux marques ; le Tracker l'entoure d'un anneau de progression rose (`TrackerLogo`).
+- **La flamme** (`FlamePainter`) au cœur des deux marques ; le Tracker l'entoure d'un anneau de progression rose (`TrackerLogo`).
 - **Les affiches et les images d'épisode** portent la couleur de l'écran ; l'interface n'en ajoute pas.
 - **Le point médian « · »** sépare les informations d'une ligne : « S01E02 · 45 min · Sorti hier ».
 

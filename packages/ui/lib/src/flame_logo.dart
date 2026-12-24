@@ -4,43 +4,17 @@ import 'colors.dart';
 
 /// The By The Fire flame, at the heart of both apps' marks (TvLogo,
 /// TrackerLogo) and of the Android TV banner.
-class FlameLogo extends StatelessWidget {
-  const FlameLogo({super.key, this.size = 36, this.background = false});
-
-  final double size;
-
-  /// On the night rounded square of the icons.
-  final bool background;
-
-  @override
-  Widget build(BuildContext context) => CustomPaint(
-    size: Size.square(size),
-    painter: FlamePainter(background: background),
-  );
-}
-
 class FlamePainter extends CustomPainter {
-  const FlamePainter({this.background = false});
-
-  final bool background;
+  const FlamePainter();
 
   @override
   void paint(Canvas canvas, Size size) {
     final side = size.shortestSide;
     canvas.save();
     canvas.translate((size.width - side) / 2, (size.height - side) / 2);
-    if (background) {
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Offset.zero & Size.square(side),
-          Radius.circular(side * 0.22),
-        ),
-        Paint()..color = BtfColors.night,
-      );
-    }
     // The flame is drawn in the 320x180 box of the TV banner, around
-    // (160, 91); it fills 84 % of the height alone, 62 % on the icon.
-    final scale = side * (background ? 0.62 : 0.84) / 122;
+    // (160, 91); it fills 84 % of the height.
+    final scale = side * 0.84 / 122;
     canvas
       ..translate(side / 2, side / 2)
       ..scale(scale)
@@ -52,7 +26,7 @@ class FlamePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(FlamePainter old) => old.background != background;
+  bool shouldRepaint(FlamePainter old) => false;
 }
 
 final _outer = Path()
