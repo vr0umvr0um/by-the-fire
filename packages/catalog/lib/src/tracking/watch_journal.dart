@@ -206,7 +206,6 @@ extension WatchJournal on CatalogStore {
               .columnAt(0)
           as int;
 
-  /// When [target] was last marked watched, if it was.
   /// Every time [target] was marked watched, the most recent first.
   List<DateTime> watchedDays(WatchTarget target) => [
     for (final r in db.select(
@@ -313,6 +312,10 @@ extension WatchJournal on CatalogStore {
     'history.hiddenUntil',
     '${DateTime.now().millisecondsSinceEpoch}',
   );
+
+  /// The whole journal, oldest first.
+  List<WatchEvent> allWatchEvents() =>
+      _events(db.select('SELECT * FROM watch_events ORDER BY at, id'));
 
   List<WatchEvent> _events(Iterable<Row> rows) => [
     for (final r in rows)

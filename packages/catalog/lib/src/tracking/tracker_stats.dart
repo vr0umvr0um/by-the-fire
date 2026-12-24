@@ -5,7 +5,6 @@ import '../tmdb/tmdb_client.dart';
 import '../tmdb/tmdb_show.dart';
 import 'library.dart';
 import 'ratings.dart';
-import 'tracker_transfer.dart';
 import 'watch_journal.dart';
 
 /// One month of the statistics.

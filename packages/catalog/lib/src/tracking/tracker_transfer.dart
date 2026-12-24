@@ -44,20 +44,6 @@ class TrackerImportException implements Exception {
 /// the whole journal, as JSON (complete, can be imported again) and CSV
 /// (to read in a spreadsheet); import of that JSON.
 extension TrackerTransfer on CatalogStore {
-  /// The whole journal, oldest first.
-  List<WatchEvent> allWatchEvents() => [
-    for (final r in db.select('SELECT * FROM watch_events ORDER BY at, id'))
-      if (WatchTarget.parse(r['target'] as String) case final t?)
-        WatchEvent(
-          id: r['id'] as String,
-          target: t,
-          watched: r['watched'] == 1,
-          at: DateTime.fromMillisecondsSinceEpoch(r['at'] as int),
-          device: r['device'] as String,
-          title: r['title'] as String?,
-        ),
-  ];
-
   /// Everything, as JSON: can be imported again with [importTracker].
   String exportTrackerJson({DateTime? now}) =>
       const JsonEncoder.withIndent('  ').convert({
