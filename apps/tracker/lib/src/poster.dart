@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:btf_ui/btf_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -22,12 +24,50 @@ class Poster extends StatelessWidget {
         height: width * 1.5,
         child: path == null
             ? fallback
-            : Image.network(
+            : RetriedImage(
                 'https://image.tmdb.org/t/p/w${width > 120 ? 342 : 154}$path',
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => fallback,
+                fallback: fallback,
               ),
       ),
     );
   }
+}
+
+/// A network image asked for again every minute while it fails: the tabs
+/// stay alive, one missed offline would stay missing until the next launch.
+class RetriedImage extends StatefulWidget {
+  const RetriedImage(this.url, {super.key, required this.fallback});
+
+  final String url;
+  final Widget fallback;
+
+  @override
+  State<RetriedImage> createState() => _RetriedImageState();
+}
+
+class _RetriedImageState extends State<RetriedImage> {
+  int _attempt = 0;
+  Timer? _timer;
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  void _retryLater() => _timer ??= Timer(const Duration(minutes: 1), () {
+    _timer = null;
+    setState(() => _attempt++);
+  });
+
+  @override
+  Widget build(BuildContext context) => Image.network(
+    widget.url,
+    key: ValueKey(_attempt),
+    fit: BoxFit.cover,
+    errorBuilder: (_, _, _) {
+      _retryLater();
+      return widget.fallback;
+    },
+  );
 }

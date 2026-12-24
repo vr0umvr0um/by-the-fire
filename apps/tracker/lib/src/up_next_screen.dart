@@ -1193,11 +1193,9 @@ class _ResumeCard extends ConsumerWidget {
                   width: wide ? 300 : null,
                   child: AspectRatio(
                     aspectRatio: 16 / 9,
-                    child: Image.network(
+                    child: RetriedImage(
                       still,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) =>
-                          const ColoredBox(color: BtfColors.dusk),
+                      fallback: const ColoredBox(color: BtfColors.dusk),
                     ),
                   ),
                 ),
