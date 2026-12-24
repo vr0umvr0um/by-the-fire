@@ -63,7 +63,7 @@ class VodEntry {
 
 /// Full-screen player for movies and episodes.
 ///
-/// Remote / keyboard: left-right seek 10 s (fast-forward / rewind keys 30
+/// Remote / keyboard: left-right seek (fast-forward / rewind keys 30
 /// s), OK or space pause, up-down show the bar, menu (or T) tracks, N next
 /// episode (also offered 10 s after an episode ends), F full screen
 /// (Windows). Options: tracks (remembered for the series), speed, sleep
@@ -689,7 +689,6 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
                           entry: _entry,
                           playFocus: _playFocus,
                           remoteHint: !mobile,
-                          showButtons: true,
                           next: hasNext
                               ? nextLabel(widget.queue[_index + 1])
                               : null,
@@ -797,7 +796,6 @@ class _VodOverlay extends StatelessWidget {
     required this.player,
     required this.entry,
     required this.playFocus,
-    required this.showButtons,
     this.orientationLock = false,
     this.remoteHint = false,
     required this.next,
@@ -816,7 +814,6 @@ class _VodOverlay extends StatelessWidget {
   final Playback player;
   final VodEntry entry;
   final FocusNode playFocus;
-  final bool showButtons;
 
   /// A phone: the button that keeps the screen as it is held.
   final bool orientationLock;
@@ -849,12 +846,11 @@ class _VodOverlay extends StatelessWidget {
   Widget _title(BuildContext context) {
     return Row(
       children: [
-        if (showButtons)
-          IconButton(
-            tooltip: 'Retour',
-            icon: const Icon(Icons.arrow_back),
-            onPressed: onClose,
-          ),
+        IconButton(
+          tooltip: 'Retour',
+          icon: const Icon(Icons.arrow_back),
+          onPressed: onClose,
+        ),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -955,43 +951,32 @@ class _VodOverlay extends StatelessWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (showButtons) ...[
-                        IconButton(
-                          iconSize: 32,
-                          tooltip: 'Reculer de ${step.inSeconds} s',
-                          icon: Icon(seekIcon(step, forward: false)),
-                          onPressed: () => onSeekBy(-step),
-                        ),
-                        StreamBuilder<bool>(
-                          stream: player.stream.playing,
-                          builder: (context, _) => IconButton(
-                            focusNode: playFocus,
-                            iconSize: 48,
-                            tooltip: player.state.playing ? 'Pause' : 'Lecture',
-                            icon: Icon(
-                              player.state.playing
-                                  ? Icons.pause_circle
-                                  : Icons.play_circle,
-                            ),
-                            onPressed: onPlayPause,
-                          ),
-                        ),
-                        IconButton(
-                          iconSize: 32,
-                          tooltip: 'Avancer de ${step.inSeconds} s',
-                          icon: Icon(seekIcon(step, forward: true)),
-                          onPressed: () => onSeekBy(step),
-                        ),
-                      ] else
-                        StreamBuilder<bool>(
-                          stream: player.stream.playing,
-                          builder: (context, _) => Icon(
+                      IconButton(
+                        iconSize: 32,
+                        tooltip: 'Reculer de ${step.inSeconds} s',
+                        icon: Icon(seekIcon(step, forward: false)),
+                        onPressed: () => onSeekBy(-step),
+                      ),
+                      StreamBuilder<bool>(
+                        stream: player.stream.playing,
+                        builder: (context, _) => IconButton(
+                          focusNode: playFocus,
+                          iconSize: 48,
+                          tooltip: player.state.playing ? 'Pause' : 'Lecture',
+                          icon: Icon(
                             player.state.playing
-                                ? Icons.pause
-                                : Icons.play_arrow,
-                            size: 32,
+                                ? Icons.pause_circle
+                                : Icons.play_circle,
                           ),
+                          onPressed: onPlayPause,
                         ),
+                      ),
+                      IconButton(
+                        iconSize: 32,
+                        tooltip: 'Avancer de ${step.inSeconds} s',
+                        icon: Icon(seekIcon(step, forward: true)),
+                        onPressed: () => onSeekBy(step),
+                      ),
                       SizedBox(width: narrow ? 8 : 24),
                       if (onMarkIntro case final mark?)
                         narrow
@@ -1024,7 +1009,7 @@ class _VodOverlay extends StatelessWidget {
                               ),
                       if (onSmall != null)
                         IconButton(
-                          tooltip: "Image dans l'image",
+                          tooltip: 'Image dans l’image',
                           icon: const Icon(Icons.picture_in_picture_alt),
                           onPressed: onSmall,
                         ),

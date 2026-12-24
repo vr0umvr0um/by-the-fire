@@ -877,7 +877,7 @@ class _InfoOverlay extends StatelessWidget {
       ),
       if (onSmall != null)
         IconButton(
-          tooltip: "Image dans l'image",
+          tooltip: 'Image dans l’image',
           icon: const Icon(Icons.picture_in_picture_alt),
           onPressed: onSmall,
         ),

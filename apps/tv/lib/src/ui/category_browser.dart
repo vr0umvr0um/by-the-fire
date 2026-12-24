@@ -42,19 +42,17 @@ class CategoryBrowser extends ConsumerStatefulWidget {
     super.key,
     required this.categories,
     required this.builder,
-    this.initial = allKey,
   });
 
   final List<BrowseCategory> categories;
   final Widget Function(BuildContext context, BrowseCategory category) builder;
-  final String initial;
 
   @override
   ConsumerState<CategoryBrowser> createState() => _CategoryBrowserState();
 }
 
 class _CategoryBrowserState extends ConsumerState<CategoryBrowser> {
-  late String _selected = widget.initial;
+  String _selected = allKey;
 
   /// With the arrows (remote, keyboard), resting on a category opens it:
   /// "Right" then leads to its content, not to the one chosen before.
