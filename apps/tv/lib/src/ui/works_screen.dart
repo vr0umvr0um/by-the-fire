@@ -121,19 +121,7 @@ class _WorkList extends ConsumerWidget {
         ref.watch(userDataRevisionProvider);
         return _PagedGrid(store, store.favoriteWorkIds(sourceId, kind));
       case newKey:
-        return switch (ref.watch(newWorkIdsProvider((sourceId, kind)))) {
-          AsyncData(:final value) => _PagedGrid(store, value),
-          AsyncError() => const Center(
-            child: Text(
-              'Impossible de lire cette liste. Mets la source à jour dans les '
-              'Réglages.',
-              textAlign: TextAlign.center,
-            ),
-          ),
-          _ => SkeletonPosterGrid(
-            width: ref.watch(formFactorProvider).isMobile ? 120.0 : 170.0,
-          ),
-        };
+        return _grid(ref, ref.watch(newWorkIdsProvider((sourceId, kind))));
     }
     final ids = ref.watch(
       shownWorkIdsProvider((sourceId, kind, category.categoryId)),
@@ -245,8 +233,17 @@ class _WorkList extends ConsumerWidget {
           ],
         ),
       ),
-      body: switch (ids) {
-        AsyncData(:final value) => _PagedGrid(store, value, key: _gridKey),
+      body: _grid(ref, ids, key: _gridKey),
+    );
+  }
+
+  Widget _grid(WidgetRef ref, AsyncValue<List<int>> ids, {Key? key}) =>
+      switch (ids) {
+        AsyncData(:final value) => _PagedGrid(
+          ref.read(catalogStoreProvider),
+          value,
+          key: key,
+        ),
         AsyncError() => const Center(
           child: Text(
             'Impossible de lire cette liste. Mets la source à jour dans les '
@@ -257,9 +254,7 @@ class _WorkList extends ConsumerWidget {
         _ => SkeletonPosterGrid(
           width: ref.watch(formFactorProvider).isMobile ? 120.0 : 170.0,
         ),
-      },
-    );
-  }
+      };
 }
 
 /// TMDB genres of films and of series (ids fixed by TMDB), and « all ».
