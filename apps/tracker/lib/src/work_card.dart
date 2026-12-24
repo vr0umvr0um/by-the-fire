@@ -224,7 +224,12 @@ class MoreActions extends StatelessWidget {
         const SingleActivator(LogicalKeyboardKey.contextMenu): on,
         const SingleActivator(LogicalKeyboardKey.f10, shift: true): on,
       },
-      child: GestureDetector(onSecondaryTap: on, child: child),
+      // Otherwise announced as a button without a name, doing nothing.
+      child: GestureDetector(
+        excludeFromSemantics: true,
+        onSecondaryTap: on,
+        child: child,
+      ),
     );
   }
 }

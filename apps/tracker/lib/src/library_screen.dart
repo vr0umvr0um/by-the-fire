@@ -613,19 +613,24 @@ class _SectionsState extends State<_Sections> {
                       ? _folded.remove(title)
                       : _folded.add(title),
                 ),
-                child: Row(
-                  children: [
-                    Expanded(child: _Header('$title (${cards.length})')),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(0, 12, 16, 0),
-                      child: Icon(
-                        _folded.contains(title)
-                            ? Icons.expand_more
-                            : Icons.expand_less,
-                        color: BtfColors.blush,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minHeight: kMinInteractiveDimension,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(child: _Header('$title (${cards.length})')),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(0, 12, 16, 0),
+                        child: Icon(
+                          _folded.contains(title)
+                              ? Icons.expand_more
+                              : Icons.expand_less,
+                          color: BtfColors.blush,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
