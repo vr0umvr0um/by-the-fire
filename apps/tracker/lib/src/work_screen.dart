@@ -206,13 +206,9 @@ class _Cast extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Padding(
+      SectionTitle(
+        'Distribution',
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-        child: Text(
-          'Distribution',
-          style: Theme.of(context).textTheme.titleMedium
-              ?.copyWith(color: BtfColors.rose),
-        ),
       ),
       SizedBox(
         height: 100 + 50 * MediaQuery.textScalerOf(context).scale(1),
@@ -453,28 +449,17 @@ Future<void> _remove(
   required bool seen,
 }) async {
   if (seen) {
-    final sure = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(
-          kind == TmdbKind.tv ? 'Retirer cette série ?' : 'Retirer ce film ?',
-        ),
-        content: const Text(
+    final sure = await confirm(
+      context,
+      title: kind == TmdbKind.tv
+          ? 'Retirer cette série ?'
+          : 'Retirer ce film ?',
+      text:
           'Son historique de visionnage sera supprimé sur tous tes appareils.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Annuler'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Retirer'),
-          ),
-        ],
-      ),
+      action: 'Retirer',
+      careful: true,
     );
-    if (sure != true) return;
+    if (!sure) return;
   }
   tracker.remove(kind, id);
 }

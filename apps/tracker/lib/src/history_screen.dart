@@ -68,17 +68,7 @@ class HistoryScreen extends ConsumerWidget {
                 if (i > 0 && lines[i - 1].day == day) return tile;
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-                      child: Text(
-                        formatDay(day),
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(color: BtfColors.rose),
-                      ),
-                    ),
-                    tile,
-                  ],
+                  children: [SectionTitle(formatDay(day)), tile],
                 );
               },
             ),

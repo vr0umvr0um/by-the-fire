@@ -765,11 +765,7 @@ class _UpNextScreenState extends ConsumerState<UpNextScreen> {
               ];
         final upToDate = s.waiting.length + s.finished.length;
         Widget fold(String label, bool open, VoidCallback toggle) => ListTile(
-          title: Text(
-            label,
-            style: Theme.of(context).textTheme.titleMedium
-                ?.copyWith(color: BtfColors.rose),
-          ),
+          title: SectionTitle(label, padding: EdgeInsets.zero),
           trailing: Icon(open ? Icons.expand_less : Icons.expand_more),
           onTap: () => setState(toggle),
         );
@@ -810,34 +806,34 @@ class _UpNextScreenState extends ConsumerState<UpNextScreen> {
                 child: _ResumeCard(r, onLongPress: () => _actions(r)),
               ),
             if (s.resume case final r? when view == UpNextView.compact) ...[
-              const _Header('Continuer'),
+              const SectionTitle('Continuer'),
               tile(r),
             ],
             if (s.pinned.isNotEmpty) ...[
-              const _Header('Épinglées'),
+              const SectionTitle('Épinglées'),
               ...series(s.pinned),
             ],
             if (s.oneLeft.isNotEmpty) ...[
-              const _Header('Un épisode à voir'),
+              const SectionTitle('Un épisode à voir'),
               ...series(s.oneLeft),
             ],
             if (s.behind.isNotEmpty) ...[
-              const _Header('En retard'),
+              const SectionTitle('En retard'),
               ...series(s.behind),
             ],
             if (s.dormant.isNotEmpty) ...[
-              const _Header('Pas vue depuis longtemps'),
+              const SectionTitle('Pas vue depuis longtemps'),
               ...series(s.dormant),
             ],
             if (s.coming.isNotEmpty) ...[
-              const _Header('Bientôt'),
+              const SectionTitle('Bientôt'),
               for (final (label, group) in s.coming) ...[
                 _SubHeader(label),
                 ...series(group),
               ],
             ],
             if (out.isNotEmpty || soon.isNotEmpty) ...[
-              const _Header('Films à voir'),
+              const SectionTitle('Films à voir'),
               if (out.isNotEmpty) ...[
                 const _SubHeader('Sortis'),
                 ...movies(out),
@@ -1441,7 +1437,7 @@ class TrackerAccueil extends ConsumerWidget {
           if (week.episodes + week.movies > 0) _WeekLine(week),
           if (s.resume case final r?) _ResumeCard(r),
           if (soon.isNotEmpty) ...[
-            const _Header('Bientôt'),
+            const SectionTitle('Bientôt'),
             _Gallery([
               for (final i in soon)
                 _GalleryCard(
@@ -1453,7 +1449,7 @@ class TrackerAccueil extends ConsumerWidget {
             ]),
           ],
           if (out.isNotEmpty) ...[
-            const _Header('Films à voir'),
+            const SectionTitle('Films à voir'),
             _Gallery([
               for (final f in out.take(6))
                 _GalleryCard(
@@ -1470,22 +1466,6 @@ class TrackerAccueil extends ConsumerWidget {
       ),
     );
   }
-}
-
-class _Header extends StatelessWidget {
-  const _Header(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-    child: Text(
-      text,
-      style: Theme.of(context).textTheme.titleMedium
-          ?.copyWith(color: BtfColors.rose),
-    ),
-  );
 }
 
 class _SubHeader extends StatelessWidget {

@@ -645,14 +645,8 @@ class _SectionTitle extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: Text(
-      text,
-      style: Theme.of(context).textTheme.titleMedium
-          ?.copyWith(color: BtfColors.rose),
-    ),
-  );
+  Widget build(BuildContext context) =>
+      SectionTitle(text, padding: const EdgeInsets.only(bottom: 8));
 }
 
 /// One line per version of a movie; the first one has the focus.
@@ -1199,27 +1193,13 @@ class _AllWatchedButton extends ConsumerWidget {
   }
 
   Future<void> _mark(BuildContext context, WidgetRef ref) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Série entièrement vue ?'),
-        content: const Text(
-          'Tous les épisodes déjà sortis seront marqués comme vus.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Annuler'),
-          ),
-          FilledButton(
-            autofocus: true,
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Marquer vue'),
-          ),
-        ],
-      ),
+    final ok = await confirm(
+      context,
+      title: 'Série entièrement vue ?',
+      text: 'Tous les épisodes déjà sortis seront marqués comme vus.',
+      action: 'Marquer vue',
     );
-    if (ok != true || !context.mounted) return;
+    if (!ok || !context.mounted) return;
     final store = ref.read(catalogStoreProvider);
     final revision = ref.read(userDataRevisionProvider.notifier);
     final device = ref.read(deviceNameProvider);

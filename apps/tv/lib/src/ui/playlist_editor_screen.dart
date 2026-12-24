@@ -110,30 +110,17 @@ class _PlaylistEditorScreenState extends ConsumerState<PlaylistEditorScreen> {
   }
 
   Future<void> _export(CatalogSource source) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Exporter les chaînes en M3U'),
-        content: const Text(
+    final ok = await confirm(
+      context,
+      title: 'Exporter les chaînes en M3U',
+      text:
           'Le fichier reprend tes groupes, tes catégories renommées et '
           'réordonnées, sans ce que tu as masqué.\n\n'
           'Attention : les liens d’une source Xtream contiennent ton '
           'identifiant et ton mot de passe. Garde ce fichier pour toi.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Annuler'),
-          ),
-          FilledButton(
-            autofocus: true,
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Exporter'),
-          ),
-        ],
-      ),
+      action: 'Exporter',
     );
-    if (ok != true || !mounted) return;
+    if (!ok || !mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     try {
       final credentials = source.kind == SourceKind.xtream

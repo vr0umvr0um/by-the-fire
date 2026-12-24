@@ -101,13 +101,9 @@ class PersonScreen extends ConsumerWidget {
         bool autofocus = true,
       }) => [
         if (works.isNotEmpty) ...[
-          Padding(
+          SectionTitle(
+            '$label · ${works.length}',
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            child: Text(
-              '$label · ${works.length}',
-              style: Theme.of(context).textTheme.titleMedium
-                  ?.copyWith(color: BtfColors.rose),
-            ),
           ),
           PosterGrid(
             count: works.length,

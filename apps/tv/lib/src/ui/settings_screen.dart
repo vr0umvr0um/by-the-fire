@@ -674,28 +674,16 @@ class _SourceCard extends ConsumerWidget {
   }
 
   Future<void> _remove(BuildContext context, WidgetRef ref) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Supprimer « ${source.name} » ?'),
-        content: const Text(
+    final ok = await confirm(
+      context,
+      title: 'Supprimer « ${source.name} » ?',
+      text:
           'La source, son catalogue et ses identifiants seront retirés de '
           'cet appareil.',
-        ),
-        actions: [
-          TextButton(
-            autofocus: true,
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Annuler'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Supprimer'),
-          ),
-        ],
-      ),
+      action: 'Supprimer',
+      careful: true,
     );
-    if (ok != true || !context.mounted) return;
+    if (!ok || !context.mounted) return;
     // Read now: the card goes away with the source.
     final store = ref.read(catalogStoreProvider);
     final path = ref.read(dbPathProvider);

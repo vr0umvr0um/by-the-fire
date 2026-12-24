@@ -131,28 +131,15 @@ class SyncSettingsTile extends ConsumerWidget {
   }
 
   Future<void> _disconnect(BuildContext context, WidgetRef ref) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Déconnecter Google Drive ?'),
-        content: const Text(
+    final ok = await confirm(
+      context,
+      title: 'Déconnecter Google Drive ?',
+      text:
           'Cet appareil ne se synchronisera plus. Rien n’est effacé : ni '
           'ici, ni sur tes autres appareils, ni dans le Drive.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Annuler'),
-          ),
-          FilledButton(
-            autofocus: true,
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Déconnecter'),
-          ),
-        ],
-      ),
+      action: 'Déconnecter',
     );
-    if (ok ?? false) {
+    if (ok) {
       await ref.read(syncControllerProvider.notifier).disconnect();
     }
   }

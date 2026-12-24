@@ -619,7 +619,7 @@ class _SectionsState extends State<_Sections> {
                   ),
                   child: Row(
                     children: [
-                      Expanded(child: _Header('$title (${cards.length})')),
+                      Expanded(child: SectionTitle('$title (${cards.length})')),
                       Padding(
                         padding: const EdgeInsets.fromLTRB(0, 12, 16, 0),
                         child: Icon(
@@ -792,22 +792,6 @@ class _PosterCard extends ConsumerWidget {
             ),
         ],
       ),
-    ),
-  );
-}
-
-class _Header extends StatelessWidget {
-  const _Header(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-    child: Text(
-      text,
-      style: Theme.of(context).textTheme.titleMedium
-          ?.copyWith(color: BtfColors.rose),
     ),
   );
 }

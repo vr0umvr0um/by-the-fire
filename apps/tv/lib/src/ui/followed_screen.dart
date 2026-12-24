@@ -374,11 +374,7 @@ class _FollowedScreenState extends ConsumerState<FollowedScreen> {
             child: Row(
               children: [
                 Expanded(
-                  child: Text(
-                    'Ma liste',
-                    style: Theme.of(context).textTheme.titleMedium
-                        ?.copyWith(color: BtfColors.rose),
-                  ),
+                  child: SectionTitle('Ma liste', padding: EdgeInsets.zero),
                 ),
                 TextButton.icon(
                   icon: const Icon(Icons.history),

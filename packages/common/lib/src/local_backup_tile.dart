@@ -68,28 +68,16 @@ class _LocalBackupTileState extends ConsumerState<LocalBackupTile> {
   }
 
   Future<void> _restore(LocalBackups backups) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Restaurer la dernière sauvegarde ?'),
-        content: const Text(
+    final ok = await confirm(
+      context,
+      title: 'Restaurer la dernière sauvegarde ?',
+      text:
           'Ce qu’elle contient et qui manque ici est ajouté. Rien n’est '
           'effacé.',
-        ),
-        actions: [
-          TextButton(
-            autofocus: true,
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Annuler'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Restaurer'),
-          ),
-        ],
-      ),
+      action: 'Restaurer',
+      careful: true,
     );
-    if (ok != true || !mounted) return;
+    if (!ok || !mounted) return;
     final report = backups.restoreLatest(
       ref.read(catalogStoreProvider),
       device: widget.device,

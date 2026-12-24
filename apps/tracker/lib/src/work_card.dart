@@ -180,14 +180,7 @@ class WorkRow extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-          child: Text(
-            title,
-            style: Theme.of(context).textTheme.titleMedium
-                ?.copyWith(color: BtfColors.rose),
-          ),
-        ),
+        SectionTitle(title, padding: const EdgeInsets.fromLTRB(16, 16, 16, 8)),
         SizedBox(
           height: 110 * 1.5 + 44 * scale,
           child: ListView.separated(
