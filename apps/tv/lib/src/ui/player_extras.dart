@@ -7,7 +7,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/providers.dart';
+import '../platform/display_rate.dart';
 import '../platform/form_factor.dart';
+import '../platform/player_window.dart';
 import '../player/playback.dart';
 import 'fullscreen.dart';
 
@@ -46,13 +48,53 @@ IconData seekIcon(Duration step, {required bool forward}) =>
     };
 
 /// What the channel player and the VOD player share around the picture:
-/// full screen, the small window (Windows) and the sleep timer.
+/// full screen, the small window (Windows), picture in picture (phone), the
+/// media keys and the sleep timer.
 mixin PlayerChrome<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   Playback get player;
   CatalogStore get store;
 
   /// Shows the controls, for a while unless [keep].
   void showOverlay({bool keep = false});
+
+  /// A media key: `playPause`, `next`, `previous` or `stop`.
+  void onMediaKey(String key);
+
+  DisplayRate? _rate;
+  PlayerWindow? _window;
+
+  /// Phone: in the system's small picture, without controls.
+  bool inPip = false;
+
+  /// To call from `initState`, before anything is opened.
+  void attachChrome() {
+    final formFactor = ref.read(formFactorProvider);
+    // On a TV, the screen's refresh rate follows the video (Réglages).
+    _rate = DisplayRate.follow(
+      player,
+      enabled: formFactor.isTv && store.setting(matchRateKey) != 'false',
+    );
+    _window = PlayerWindow.follow(
+      player,
+      pip: formFactor.isMobile,
+      onPip: (on) {
+        if (mounted) setState(() => inPip = on);
+      },
+    );
+    player.setDeinterlace(store.setting(deinterlaceKey) == 'true');
+    player.setPassthrough(store.setting(passthroughKey) == 'true');
+    holdMediaKeys(onMediaKey);
+  }
+
+  /// To call from `dispose`, before the player goes.
+  void detachChrome() {
+    sleepTimer.cancel();
+    releaseMediaKeys(onMediaKey);
+    if (isFullscreen) setFullscreen(false);
+    if (isSmall) setWindowPip(false, store);
+    _rate?.leave();
+    _window?.leave();
+  }
 
   bool isFullscreen = false;
 
@@ -97,6 +139,47 @@ mixin PlayerChrome<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     await setWindowPip(isSmall, store);
     if (mounted) showOverlay();
   }
+}
+
+/// The player's controls over the picture. Hidden, their buttons cannot
+/// take the focus.
+class PlayerControls extends StatelessWidget {
+  const PlayerControls({super.key, required this.visible, required this.child});
+
+  final bool visible;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedOpacity(
+    opacity: visible ? 1 : 0,
+    duration: const Duration(milliseconds: 200),
+    child: IgnorePointer(
+      ignoring: !visible,
+      child: ExcludeFocus(
+        excluding: !visible,
+        child: RemoteButtons(child: child),
+      ),
+    ),
+  );
+}
+
+/// « Chargement… » or an error, in the middle of the picture.
+class PlayerStatus extends StatelessWidget {
+  const PlayerStatus(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+      decoration: BoxDecoration(
+        color: Colors.black54,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Text(text, textAlign: TextAlign.center),
+    ),
+  );
 }
 
 /// Stops the playback after a while (falling asleep in front of a

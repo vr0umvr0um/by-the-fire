@@ -8,9 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/guide.dart';
 import '../data/providers.dart';
-import '../platform/display_rate.dart';
 import '../platform/form_factor.dart';
-import '../platform/player_window.dart';
 import '../player/playback.dart';
 import 'focus_tile.dart';
 import 'fullscreen.dart';
@@ -120,14 +118,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   static const _maxRetries = 5;
 
   late final _player = Playback();
-  DisplayRate? _rate;
-  PlayerWindow? _window;
 
   // Read once: dispose() puts the window back and may not use ref.
   late final CatalogStore _store;
-
-  /// Shrunk into a small window over other apps (phone).
-  bool _inPip = false;
 
   /// The player itself, and the first button of its bar: Left or Right
   /// goes into the bar (Up and Down change channel), Back out of it.
@@ -171,23 +164,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   @override
   void initState() {
     super.initState();
-    // On a TV, the screen's refresh rate follows the video (Réglages).
-    _rate = DisplayRate.follow(
-      _player,
-      enabled:
-          ref.read(formFactorProvider).isTv &&
-          ref.read(catalogStoreProvider).setting(matchRateKey) != 'false',
-    );
-    _window = PlayerWindow.follow(
-      _player,
-      pip: ref.read(formFactorProvider).isMobile,
-      onPip: (inPip) {
-        if (mounted) setState(() => _inPip = inPip);
-      },
-    );
     _store = ref.read(catalogStoreProvider);
-    _player.setDeinterlace(_store.setting(deinterlaceKey) == 'true');
-    _player.setPassthrough(_store.setting(passthroughKey) == 'true');
+    attachChrome();
     _subscriptions
       ..add(
         _player.stream.error.listen((error) {
@@ -211,11 +189,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           if (mounted) setState(() => _details = _player.details());
         }),
       );
-    holdMediaKeys(_onMediaKey);
     _open(_index);
   }
 
-  void _onMediaKey(String key) {
+  @override
+  void onMediaKey(String key) {
     switch (key) {
       case 'playPause':
         _player.playOrPause();
@@ -238,12 +216,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _healthyTimer?.cancel();
     _digitsTimer?.cancel();
     _radioTimer?.cancel();
-    sleepTimer.cancel();
-    releaseMediaKeys(_onMediaKey);
-    if (isFullscreen) setFullscreen(false);
-    if (isSmall) setWindowPip(false, _store);
-    _rate?.leave();
-    _window?.leave();
+    detachChrome();
     _player.dispose();
     _rootFocus.dispose();
     _barFocus.dispose();
@@ -609,61 +582,38 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                           ),
                         ),
                       ),
-                    if (_status != null)
-                      Center(
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 20,
-                            vertical: 12,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.black54,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(_status!),
-                        ),
-                      ),
-                    AnimatedOpacity(
-                      opacity: _overlay && !_inPip && !isSmall ? 1 : 0,
-                      duration: const Duration(milliseconds: 200),
-                      child: IgnorePointer(
-                        ignoring: !_overlay || _inPip || isSmall,
-                        // Hidden, its buttons cannot take the focus.
-                        child: ExcludeFocus(
-                          excluding: !_overlay || _inPip || isSmall,
-                          child: RemoteButtons(
-                            child: _InfoOverlay(
-                              barFocus: _barFocus,
-                              remoteHint: !mobile,
-                              item: _item,
-                              details: _details,
-                              full: _full,
-                              number: _index + 1,
-                              total: widget.playlist.length,
-                              showButtons: mobile,
-                              onPrevious: () => _zap(-1),
-                              onNext: () => _zap(1),
-                              onTracks: _showTracks,
-                              onChannels: _showChannels,
-                              favorite:
-                                  _item != null &&
-                                  ref
-                                      .read(catalogStoreProvider)
-                                      .isFavorite(
-                                        _item!.sourceId,
-                                        ContentKind.live,
-                                        _item!.externalId,
-                                      ),
-                              onFavorite: _toggleFavorite,
-                              onBack: _previousIndex == null ? null : _back,
-                              onClose: () => Navigator.of(context).maybePop(),
-                              fullscreen: isFullscreen,
-                              onFullscreen: desktop ? toggleFullscreen : null,
-                              onSmall: desktop ? toggleSmall : null,
-                              orientationLock: mobile && !desktop,
-                            ),
-                          ),
-                        ),
+                    if (_status != null) PlayerStatus(_status!),
+                    PlayerControls(
+                      visible: _overlay && !inPip && !isSmall,
+                      child: _InfoOverlay(
+                        barFocus: _barFocus,
+                        remoteHint: !mobile,
+                        item: _item,
+                        details: _details,
+                        full: _full,
+                        number: _index + 1,
+                        total: widget.playlist.length,
+                        showButtons: mobile,
+                        onPrevious: () => _zap(-1),
+                        onNext: () => _zap(1),
+                        onTracks: _showTracks,
+                        onChannels: _showChannels,
+                        favorite:
+                            _item != null &&
+                            ref
+                                .read(catalogStoreProvider)
+                                .isFavorite(
+                                  _item!.sourceId,
+                                  ContentKind.live,
+                                  _item!.externalId,
+                                ),
+                        onFavorite: _toggleFavorite,
+                        onBack: _previousIndex == null ? null : _back,
+                        onClose: () => Navigator.of(context).maybePop(),
+                        fullscreen: isFullscreen,
+                        onFullscreen: desktop ? toggleFullscreen : null,
+                        onSmall: desktop ? toggleSmall : null,
+                        orientationLock: mobile && !desktop,
                       ),
                     ),
                     if (isSmall)

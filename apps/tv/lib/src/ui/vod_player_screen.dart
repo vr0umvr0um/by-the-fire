@@ -9,9 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/downloads.dart';
 import '../data/providers.dart';
 import '../data/watch.dart';
-import '../platform/display_rate.dart';
 import '../platform/form_factor.dart';
-import '../platform/player_window.dart';
 import '../player/playback.dart';
 import 'focus_tile.dart';
 import 'fullscreen.dart';
@@ -97,11 +95,6 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
   CatalogStore get store => _store;
 
   late final _player = Playback();
-  DisplayRate? _rate;
-  PlayerWindow? _window;
-
-  /// Shrunk into a small window over other apps (phone).
-  bool _inPip = false;
 
   /// The player itself, and the first button of its bar: Down goes into
   /// the bar, Back out of it.
@@ -159,23 +152,8 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
   @override
   void initState() {
     super.initState();
-    // On a TV, the screen's refresh rate follows the video (Réglages).
-    _rate = DisplayRate.follow(
-      _player,
-      enabled:
-          ref.read(formFactorProvider).isTv &&
-          ref.read(catalogStoreProvider).setting(matchRateKey) != 'false',
-    );
-    _window = PlayerWindow.follow(
-      _player,
-      pip: ref.read(formFactorProvider).isMobile,
-      onPip: (inPip) {
-        if (mounted) setState(() => _inPip = inPip);
-      },
-    );
     _store = ref.read(catalogStoreProvider);
-    _player.setDeinterlace(_store.setting(deinterlaceKey) == 'true');
-    _player.setPassthrough(_store.setting(passthroughKey) == 'true');
+    attachChrome();
     _step = seekStepOf(_store);
     _userData = ref.read(userDataRevisionProvider.notifier);
     _threshold = _store.watchThreshold;
@@ -232,11 +210,11 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
           if (_index + 1 < widget.queue.length) _startCountdown();
         }),
       );
-    holdMediaKeys(_onMediaKey);
     _open(_index, resume: widget.resume);
   }
 
-  void _onMediaKey(String key) {
+  @override
+  void onMediaKey(String key) {
     switch (key) {
       case 'playPause':
         _togglePlay();
@@ -259,12 +237,7 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
     }
     _overlayTimer?.cancel();
     _nextTimer?.cancel();
-    sleepTimer.cancel();
-    releaseMediaKeys(_onMediaKey);
-    if (isFullscreen) setFullscreen(false);
-    if (isSmall) setWindowPip(false, _store);
-    _rate?.leave();
-    _window?.leave();
+    detachChrome();
     _player.dispose();
     super.dispose();
   }
@@ -708,54 +681,31 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
                     fit: StackFit.expand,
                     children: [
                       _player.view(look: ref.watch(subtitleLookProvider)),
-                      if (_status != null)
-                        Center(
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 20,
-                              vertical: 12,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.black54,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Text(_status!, textAlign: TextAlign.center),
-                          ),
-                        ),
-                      AnimatedOpacity(
-                        opacity: _overlay && !_inPip && !isSmall ? 1 : 0,
-                        duration: const Duration(milliseconds: 200),
-                        child: IgnorePointer(
-                          ignoring: !_overlay || _inPip || isSmall,
-                          // Hidden, its buttons cannot take the focus.
-                          child: ExcludeFocus(
-                            excluding: !_overlay || _inPip || isSmall,
-                            child: RemoteButtons(
-                              child: _VodOverlay(
-                                player: _player,
-                                entry: _entry,
-                                playFocus: _playFocus,
-                                remoteHint: !mobile,
-                                showButtons: true,
-                                next: hasNext
-                                    ? nextLabel(widget.queue[_index + 1])
-                                    : null,
-                                onClose: () => Navigator.of(context).maybePop(),
-                                onPlayPause: _togglePlay,
-                                onSeekBy: _seekBy,
-                                step: _step,
-                                onTracks: _showTracks,
-                                onNext: () => _open(_index + 1, resume: false),
-                                fullscreen: isFullscreen,
-                                onFullscreen: desktop ? toggleFullscreen : null,
-                                onSmall: desktop ? toggleSmall : null,
-                                orientationLock: mobile && !desktop,
-                                onMarkIntro: _intro == IntroOffer.mark
-                                    ? _markIntroEnd
-                                    : null,
-                              ),
-                            ),
-                          ),
+                      if (_status != null) PlayerStatus(_status!),
+                      PlayerControls(
+                        visible: _overlay && !inPip && !isSmall,
+                        child: _VodOverlay(
+                          player: _player,
+                          entry: _entry,
+                          playFocus: _playFocus,
+                          remoteHint: !mobile,
+                          showButtons: true,
+                          next: hasNext
+                              ? nextLabel(widget.queue[_index + 1])
+                              : null,
+                          onClose: () => Navigator.of(context).maybePop(),
+                          onPlayPause: _togglePlay,
+                          onSeekBy: _seekBy,
+                          step: _step,
+                          onTracks: _showTracks,
+                          onNext: () => _open(_index + 1, resume: false),
+                          fullscreen: isFullscreen,
+                          onFullscreen: desktop ? toggleFullscreen : null,
+                          onSmall: desktop ? toggleSmall : null,
+                          orientationLock: mobile && !desktop,
+                          onMarkIntro: _intro == IntroOffer.mark
+                              ? _markIntroEnd
+                              : null,
                         ),
                       ),
                       if (isSmall)
