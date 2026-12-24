@@ -141,10 +141,12 @@ class _WorkList extends ConsumerWidget {
     final order = ref.watch(workOrderProvider);
     final setOrder = ref.read(workOrderProvider.notifier);
     return HeaderAbove(
-      header: Padding(
+      header: Container(
+        alignment: AlignmentDirectional.centerStart,
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
         child: Wrap(
           spacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             FocusTile(
               onTap: setOrder.nextSort,

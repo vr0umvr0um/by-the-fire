@@ -3,14 +3,17 @@ import 'dart:math';
 
 import 'package:btf_ui/btf_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../data/providers.dart';
 
 /// A clickable row or card that shows clearly when it has the focus
 /// (remote control, keyboard): rose border and a light zoom.
 ///
 /// [onLongPress] opens a menu: long press (touch), right click (mouse), or
 /// OK held down (remote, keyboard).
-class FocusTile extends StatefulWidget {
+class FocusTile extends ConsumerStatefulWidget {
   const FocusTile({
     super.key,
     required this.child,
@@ -33,10 +36,10 @@ class FocusTile extends StatefulWidget {
   final EdgeInsetsGeometry padding;
 
   @override
-  State<FocusTile> createState() => _FocusTileState();
+  ConsumerState<FocusTile> createState() => _FocusTileState();
 }
 
-class _FocusTileState extends State<FocusTile> {
+class _FocusTileState extends ConsumerState<FocusTile> {
   bool _focused = false;
 
   /// A click or a touch brings the focus along: the rose border never stays
@@ -104,6 +107,8 @@ class _FocusTileState extends State<FocusTile> {
   }
 
   Widget _tile(BorderRadius radius) {
+    final touch = ref.watch(formFactorProvider).isMobile;
+    final child = widget.child;
     return Material(
       color: widget.selected
           ? BtfColors.violet.withValues(alpha: 0.45)
@@ -141,7 +146,23 @@ class _FocusTileState extends State<FocusTile> {
               setState(() => _focused = f);
               if (f) widget.onFocused?.call();
             },
-            child: Padding(padding: widget.padding, child: widget.child),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: touch ? kMinInteractiveDimension : 0,
+              ),
+              child: Padding(
+                padding: widget.padding,
+                // A bare text would stay at the top of the taller tile.
+                child: touch && child is Text
+                    ? Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        widthFactor: 1,
+                        heightFactor: 1,
+                        child: child,
+                      )
+                    : child,
+              ),
+            ),
           ),
         ),
       ),

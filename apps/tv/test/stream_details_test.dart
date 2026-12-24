@@ -1,3 +1,5 @@
+import 'package:btf_tv/src/data/providers.dart';
+import 'package:btf_tv/src/platform/form_factor.dart';
 import 'package:btf_tv/src/player/playback.dart';
 import 'package:btf_tv/src/ui/tracks_dialog.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -25,6 +27,7 @@ void main() {
   ) async {
     await tester.pumpWidget(
       ProviderScope(
+        overrides: [formFactorProvider.overrideWithValue(FormFactor.tv)],
         child: MaterialApp(home: TracksDialog(player: _FakePlayback())),
       ),
     );

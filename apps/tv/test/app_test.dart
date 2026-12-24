@@ -381,11 +381,14 @@ void main() {
   testWidgets('a tile is announced as a button', (tester) async {
     final semantics = tester.ensureSemantics();
     await tester.pumpWidget(
-      MaterialApp(
-        home: FocusTile(
-          selected: true,
-          onTap: () {},
-          child: const Text('Direct'),
+      ProviderScope(
+        overrides: [formFactorProvider.overrideWithValue(FormFactor.tv)],
+        child: MaterialApp(
+          home: FocusTile(
+            selected: true,
+            onTap: () {},
+            child: const Text('Direct'),
+          ),
         ),
       ),
     );
@@ -400,6 +403,28 @@ void main() {
     );
     semantics.dispose();
   });
+  for (final (formFactor, height) in [
+    (FormFactor.mobile, 48.0),
+    (FormFactor.tv, 36.0),
+  ]) {
+    testWidgets('a line is $height px high on ${formFactor.name}', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [formFactorProvider.overrideWithValue(formFactor)],
+          child: MaterialApp(
+            home: Center(
+              child: FocusTile(onTap: () {}, child: const Text('Films')),
+            ),
+          ),
+        ),
+      );
+      final tile = tester.getRect(find.byType(FocusTile));
+      expect(tile.height, height);
+      expect(tester.getRect(find.text('Films')).center.dy, tile.center.dy);
+    });
+  }
   testWidgets('on a phone, a source takes the width, its buttons below', (
     tester,
   ) async {
