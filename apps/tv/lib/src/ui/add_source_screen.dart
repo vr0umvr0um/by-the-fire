@@ -226,94 +226,10 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
                 ),
               const SizedBox(height: 24),
               _field(_name, 'Nom (facultatif)'),
-              if (_kind == SourceKind.xtream) ...[
-                _field(
-                  _server,
-                  'Serveur (ou lien M3U Xtream complet)',
-                  hint: 'http://exemple.com:8080',
-                  onChanged: _onServerChanged,
-                  keyboard: TextInputType.url,
-                ),
-                _field(_username, 'Identifiant'),
-                _field(_password, 'Mot de passe', obscure: true),
-              ] else
-                _field(
-                  _m3u,
-                  'Adresse ou chemin du fichier M3U',
-                  hint: 'https://… ou C:\\…\\liste.m3u',
-                  keyboard: TextInputType.url,
-                ),
+              ..._access(),
               const SizedBox(height: 8),
-              SectionTitle('Guide des programmes', padding: EdgeInsets.zero),
-              const SizedBox(height: 12),
-              if (_kind == SourceKind.xtream)
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  value: _guideFull,
-                  onChanged: (v) => setState(() => _guideFull = v),
-                  title: const Text('Guide complet du fournisseur'),
-                  subtitle: const Text(
-                    'Plusieurs jours de programmes pour toutes les chaînes, '
-                    'lu en arrière-plan. Sinon, seuls les prochains '
-                    'programmes sont demandés, chaîne par chaîne.',
-                  ),
-                ),
-              _field(
-                _guideUrl,
-                'Adresse d’un guide XMLTV (facultatif)',
-                hint: _kind == SourceKind.xtream
-                    ? 'https://…/guide.xml.gz'
-                    : 'Sinon, celle indiquée dans la liste M3U',
-                keyboard: TextInputType.url,
-              ),
-              SectionTitle('Avancé', padding: EdgeInsets.zero),
-              const SizedBox(height: 12),
-              if (_kind == SourceKind.xtream)
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  value: _liveHls,
-                  onChanged: (v) => setState(() => _liveHls = v),
-                  title: const Text('Chaînes en HLS (m3u8)'),
-                  subtitle: const Text(
-                    'Si les chaînes ne démarrent pas ou coupent souvent en '
-                    'MPEG-TS, le format habituel.',
-                  ),
-                ),
-              _field(
-                _userAgent,
-                'User-Agent (facultatif)',
-                hint:
-                    'Si le fournisseur n’accepte qu’un lecteur, ex. VLC/3.0.20',
-              ),
-              _field(
-                _referer,
-                'Referer (facultatif)',
-                keyboard: TextInputType.url,
-              ),
-              // Kept per source: shown once the source exists.
-              if (_editing case final source?)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Décalage du guide'),
-                  subtitle: const Text(
-                    'Si les programmes sont en avance ou en retard sur les '
-                    'chaînes.',
-                  ),
-                  trailing: DropdownButton<int?>(
-                    value: _shiftHours,
-                    items: [
-                      DropdownMenuItem(child: Text(_listShiftLabel(source.id))),
-                      for (var h = -12; h <= 12; h++)
-                        DropdownMenuItem(
-                          value: h,
-                          child: Text(
-                            h == 0 ? 'Aucun' : '${h > 0 ? '+' : ''}$h h',
-                          ),
-                        ),
-                    ],
-                    onChanged: (v) => setState(() => _shiftHours = v),
-                  ),
-                ),
+              ..._guide(),
+              ..._advanced(),
               if (_error != null)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 16),
@@ -350,6 +266,95 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
       ),
     );
   }
+
+  List<Widget> _access() => [
+    if (_kind == SourceKind.xtream) ...[
+      _field(
+        _server,
+        'Serveur (ou lien M3U Xtream complet)',
+        hint: 'http://exemple.com:8080',
+        onChanged: _onServerChanged,
+        keyboard: TextInputType.url,
+      ),
+      _field(_username, 'Identifiant'),
+      _field(_password, 'Mot de passe', obscure: true),
+    ] else
+      _field(
+        _m3u,
+        'Adresse ou chemin du fichier M3U',
+        hint: 'https://… ou C:\\…\\liste.m3u',
+        keyboard: TextInputType.url,
+      ),
+  ];
+
+  List<Widget> _guide() => [
+    SectionTitle('Guide des programmes', padding: EdgeInsets.zero),
+    const SizedBox(height: 12),
+    if (_kind == SourceKind.xtream)
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        value: _guideFull,
+        onChanged: (v) => setState(() => _guideFull = v),
+        title: const Text('Guide complet du fournisseur'),
+        subtitle: const Text(
+          'Plusieurs jours de programmes pour toutes les chaînes, '
+          'lu en arrière-plan. Sinon, seuls les prochains '
+          'programmes sont demandés, chaîne par chaîne.',
+        ),
+      ),
+    _field(
+      _guideUrl,
+      'Adresse d’un guide XMLTV (facultatif)',
+      hint: _kind == SourceKind.xtream
+          ? 'https://…/guide.xml.gz'
+          : 'Sinon, celle indiquée dans la liste M3U',
+      keyboard: TextInputType.url,
+    ),
+  ];
+
+  List<Widget> _advanced() => [
+    SectionTitle('Avancé', padding: EdgeInsets.zero),
+    const SizedBox(height: 12),
+    if (_kind == SourceKind.xtream)
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        value: _liveHls,
+        onChanged: (v) => setState(() => _liveHls = v),
+        title: const Text('Chaînes en HLS (m3u8)'),
+        subtitle: const Text(
+          'Si les chaînes ne démarrent pas ou coupent souvent en '
+          'MPEG-TS, le format habituel.',
+        ),
+      ),
+    _field(
+      _userAgent,
+      'User-Agent (facultatif)',
+      hint: 'Si le fournisseur n’accepte qu’un lecteur, ex. VLC/3.0.20',
+    ),
+    _field(_referer, 'Referer (facultatif)', keyboard: TextInputType.url),
+    // Kept per source: shown once the source exists.
+    if (_editing case final source?)
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Décalage du guide'),
+        subtitle: const Text(
+          'Si les programmes sont en avance ou en retard sur les '
+          'chaînes.',
+        ),
+        trailing: DropdownButton<int?>(
+          value: _shiftHours,
+          items: [
+            DropdownMenuItem(child: Text(_listShiftLabel(source.id))),
+            for (var h = -12; h <= 12; h++)
+              DropdownMenuItem(
+                value: h,
+                child: Text(h == 0 ? 'Aucun' : '${h > 0 ? '+' : ''}$h h'),
+              ),
+          ],
+          onChanged: (v) => setState(() => _shiftHours = v),
+        ),
+      ),
+  ];
 
   Widget _field(
     TextEditingController controller,

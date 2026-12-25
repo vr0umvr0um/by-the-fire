@@ -867,214 +867,10 @@ class _XtreamSeries extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final current = versions[version.clamp(0, versions.length - 1)];
-    final children = <Widget>[
-      // Like a movie: one line per version, with its languages, subtitles,
-      // quality and category; the chosen one shows its episodes.
-      _SectionTitle(
-        versions.length == 1 ? 'Version' : '${versions.length} versions',
-      ),
-      // Many versions: side by side, so that the episodes stay in sight.
-      if (versions.length > 3)
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final (i, v) in versions.indexed)
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 260),
-                child: FocusTile(
-                  autofocus: i == version,
-                  selected: i == version,
-                  onTap: () => onVersion(i),
-                  child: _VersionLabel(
-                    item: v,
-                    category: categories[v.categoryExternalId],
-                  ),
-                ),
-              ),
-          ],
-        )
-      else
-        for (final (i, v) in versions.indexed)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: FocusTile(
-              autofocus: i == version,
-              selected: i == version,
-              onTap: () => onVersion(i),
-              child: Row(
-                children: [
-                  Icon(
-                    i == version
-                        ? Icons.radio_button_checked
-                        : Icons.radio_button_unchecked,
-                    color: BtfColors.rose,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _VersionLabel(
-                      item: v,
-                      category: categories[v.categoryExternalId],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-      const SizedBox(height: 20),
-    ];
+    final children = <Widget>[..._versionPicker()];
     switch (details) {
       case AsyncData(value: final d?) when d.seasons.isNotEmpty:
-        final seasons = d.seasons.keys.toList();
-        final store = ref.watch(catalogStoreProvider);
-        final saved = store.progressOfWork(current.sourceId, current.groupKey);
-        final lastWatched = saved.values
-            .where((p) => p.parentId == current.externalId)
-            .fold<PlaybackProgress?>(
-              null,
-              (a, b) => a == null || b.updatedAt.isAfter(a.updatedAt) ? b : a,
-            );
-        final episodes = [for (final s in seasons) ...d.seasons[s]!];
-        // Seen here or marked in the tracker (the journal).
-        final next = nextEpisode(
-          [for (final e in episodes) e.id],
-          [
-            for (final e in episodes)
-              isWatched(
-                journal,
-                episodeTarget(current, e.season, e.number),
-                saved[e.id],
-              ),
-          ],
-          lastWatched?.resumable ?? false ? lastWatched!.externalId : null,
-        );
-        // Default season: the one of the next episode, else of the last one
-        // played.
-        final shown = season != null && d.seasons.containsKey(season)
-            ? season!
-            : next != null
-            ? episodes[next.index].season
-            : seasons.firstWhere(
-                (s) =>
-                    d.seasons[s]!.any((e) => e.id == lastWatched?.externalId),
-                orElse: () => seasons.first,
-              );
-        // Titles and summaries in the user's language, from TMDB, when the
-        // provider has them only in English.
-        final tmdbId = current.tmdb?.id;
-        final translated = tmdbId == null
-            ? const <int, TmdbEpisode>{}
-            : ref.watch(tmdbSeasonProvider((tmdbId, shown))).value ??
-                  const <int, TmdbEpisode>{};
-        TmdbEpisode? tmdbOf(SeriesEpisode e) =>
-            e.season == shown ? translated[e.number] : null;
-        String titleOf(SeriesEpisode e) => tmdbOf(e)?.name ?? e.title;
-        final queue = [
-          for (final s in seasons)
-            for (final e in d.seasons[s]!)
-              VodEntry(
-                sourceId: current.sourceId,
-                kind: ContentKind.episode,
-                externalId: e.id,
-                groupKey: current.groupKey,
-                title: current.title,
-                subtitle: '${e.code} · ${titleOf(e)}',
-                container: e.container,
-                parentId: current.externalId,
-                watch: episodeTarget(current, e.season, e.number),
-              ),
-        ];
-        int indexOf(SeriesEpisode e) =>
-            queue.indexWhere((q) => q.externalId == e.id);
-        VodEntry entryOf(SeriesEpisode e) => queue[indexOf(e)];
-        bool seen(VodEntry q) =>
-            isWatched(journal, q.watch, saved[q.externalId]);
-        void play(int index, {bool resume = true}) =>
-            Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) =>
-                    VodPlayerScreen(queue: queue, index: index, resume: resume),
-              ),
-            );
-        children.addAll([
-          if (next != null) ...[
-            Align(
-              alignment: Alignment.centerLeft,
-              child: FocusTile(
-                autofocus: versions.length == 1,
-                selected: true,
-                onTap: () => play(next.index),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 10,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.play_arrow, color: BtfColors.rose),
-                    const SizedBox(width: 8),
-                    Text(
-                      '${next.resume ? 'Reprendre' : 'Épisode suivant'} · '
-                      '${queue[next.index].subtitle}',
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-          ],
-          _AllWatchedButton(series: current, entries: queue, isWatched: seen),
-          if (seasons.length > 1) ...[
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final s in seasons)
-                  _Chip(
-                    label: seasonLabel(s, [
-                      for (final e in d.seasons[s]!) seen(entryOf(e)),
-                    ]),
-                    selected: s == shown,
-                    autofocus: false,
-                    onTap: () => onSeason(s),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 16),
-          ],
-          for (final (i, e) in d.seasons[shown]!.indexed)
-            _EpisodeTile(
-              code: e.code,
-              title: titleOf(e),
-              plot: tmdbOf(e)?.overview ?? e.plot,
-              // TMDB first: the provider's address is often dead.
-              image: tmdbOf(e)?.stillUrl ?? e.image,
-              duration: e.duration,
-              progress: saved[e.id],
-              watched: seen(entryOf(e)),
-              trailing: ref.watch(formFactorProvider).isTv
-                  ? null
-                  : DownloadButton(entryOf(e)),
-              onActions: (watched) => _episodeActions(
-                context,
-                ref,
-                entry: entryOf(e),
-                watched: watched,
-                season: [for (final x in d.seasons[shown]!) entryOf(x)],
-                upTo: queue.sublist(0, indexOf(e) + 1),
-                isWatched: seen,
-                onPlayFromStart: () => play(indexOf(e), resume: false),
-              ),
-              autofocus:
-                  versions.length == 1 &&
-                  seasons.length == 1 &&
-                  next == null &&
-                  (lastWatched == null
-                      ? i == 0
-                      : e.id == lastWatched.externalId),
-              onPlay: (resume) => play(indexOf(e), resume: resume),
-            ),
-        ]);
+        children.addAll(_episodes(context, ref, current, d));
       case AsyncData():
         children.add(const Text('Aucun épisode chez le fournisseur.'));
       case AsyncError(:final error):
@@ -1092,6 +888,213 @@ class _XtreamSeries extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: children,
     );
+  }
+
+  List<Widget> _versionPicker() => [
+    // Like a movie: one line per version, with its languages, subtitles,
+    // quality and category; the chosen one shows its episodes.
+    _SectionTitle(
+      versions.length == 1 ? 'Version' : '${versions.length} versions',
+    ),
+    // Many versions: side by side, so that the episodes stay in sight.
+    if (versions.length > 3)
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final (i, v) in versions.indexed)
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 260),
+              child: FocusTile(
+                autofocus: i == version,
+                selected: i == version,
+                onTap: () => onVersion(i),
+                child: _VersionLabel(
+                  item: v,
+                  category: categories[v.categoryExternalId],
+                ),
+              ),
+            ),
+        ],
+      )
+    else
+      for (final (i, v) in versions.indexed)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: FocusTile(
+            autofocus: i == version,
+            selected: i == version,
+            onTap: () => onVersion(i),
+            child: Row(
+              children: [
+                Icon(
+                  i == version
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_unchecked,
+                  color: BtfColors.rose,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _VersionLabel(
+                    item: v,
+                    category: categories[v.categoryExternalId],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+    const SizedBox(height: 20),
+  ];
+
+  List<Widget> _episodes(
+    BuildContext context,
+    WidgetRef ref,
+    CatalogItem current,
+    SeriesDetails d,
+  ) {
+    final seasons = d.seasons.keys.toList();
+    final store = ref.watch(catalogStoreProvider);
+    final saved = store.progressOfWork(current.sourceId, current.groupKey);
+    final lastWatched = saved.values
+        .where((p) => p.parentId == current.externalId)
+        .fold<PlaybackProgress?>(
+          null,
+          (a, b) => a == null || b.updatedAt.isAfter(a.updatedAt) ? b : a,
+        );
+    final episodes = [for (final s in seasons) ...d.seasons[s]!];
+    // Seen here or marked in the tracker (the journal).
+    final next = nextEpisode(
+      [for (final e in episodes) e.id],
+      [
+        for (final e in episodes)
+          isWatched(
+            journal,
+            episodeTarget(current, e.season, e.number),
+            saved[e.id],
+          ),
+      ],
+      lastWatched?.resumable ?? false ? lastWatched!.externalId : null,
+    );
+    // Default season: the one of the next episode, else of the last one
+    // played.
+    final shown = season != null && d.seasons.containsKey(season)
+        ? season!
+        : next != null
+        ? episodes[next.index].season
+        : seasons.firstWhere(
+            (s) => d.seasons[s]!.any((e) => e.id == lastWatched?.externalId),
+            orElse: () => seasons.first,
+          );
+    // Titles and summaries in the user's language, from TMDB, when the
+    // provider has them only in English.
+    final tmdbId = current.tmdb?.id;
+    final translated = tmdbId == null
+        ? const <int, TmdbEpisode>{}
+        : ref.watch(tmdbSeasonProvider((tmdbId, shown))).value ??
+              const <int, TmdbEpisode>{};
+    TmdbEpisode? tmdbOf(SeriesEpisode e) =>
+        e.season == shown ? translated[e.number] : null;
+    String titleOf(SeriesEpisode e) => tmdbOf(e)?.name ?? e.title;
+    final queue = [
+      for (final s in seasons)
+        for (final e in d.seasons[s]!)
+          VodEntry(
+            sourceId: current.sourceId,
+            kind: ContentKind.episode,
+            externalId: e.id,
+            groupKey: current.groupKey,
+            title: current.title,
+            subtitle: '${e.code} · ${titleOf(e)}',
+            container: e.container,
+            parentId: current.externalId,
+            watch: episodeTarget(current, e.season, e.number),
+          ),
+    ];
+    int indexOf(SeriesEpisode e) =>
+        queue.indexWhere((q) => q.externalId == e.id);
+    VodEntry entryOf(SeriesEpisode e) => queue[indexOf(e)];
+    bool seen(VodEntry q) => isWatched(journal, q.watch, saved[q.externalId]);
+    void play(int index, {bool resume = true}) => Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            VodPlayerScreen(queue: queue, index: index, resume: resume),
+      ),
+    );
+    return [
+      if (next != null) ...[
+        Align(
+          alignment: Alignment.centerLeft,
+          child: FocusTile(
+            autofocus: versions.length == 1,
+            selected: true,
+            onTap: () => play(next.index),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.play_arrow, color: BtfColors.rose),
+                const SizedBox(width: 8),
+                Text(
+                  '${next.resume ? 'Reprendre' : 'Épisode suivant'} · '
+                  '${queue[next.index].subtitle}',
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+      ],
+      _AllWatchedButton(series: current, entries: queue, isWatched: seen),
+      if (seasons.length > 1) ...[
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final s in seasons)
+              _Chip(
+                label: seasonLabel(s, [
+                  for (final e in d.seasons[s]!) seen(entryOf(e)),
+                ]),
+                selected: s == shown,
+                autofocus: false,
+                onTap: () => onSeason(s),
+              ),
+          ],
+        ),
+        const SizedBox(height: 16),
+      ],
+      for (final (i, e) in d.seasons[shown]!.indexed)
+        _EpisodeTile(
+          code: e.code,
+          title: titleOf(e),
+          plot: tmdbOf(e)?.overview ?? e.plot,
+          // TMDB first: the provider's address is often dead.
+          image: tmdbOf(e)?.stillUrl ?? e.image,
+          duration: e.duration,
+          progress: saved[e.id],
+          watched: seen(entryOf(e)),
+          trailing: ref.watch(formFactorProvider).isTv
+              ? null
+              : DownloadButton(entryOf(e)),
+          onActions: (watched) => _episodeActions(
+            context,
+            ref,
+            entry: entryOf(e),
+            watched: watched,
+            season: [for (final x in d.seasons[shown]!) entryOf(x)],
+            upTo: queue.sublist(0, indexOf(e) + 1),
+            isWatched: seen,
+            onPlayFromStart: () => play(indexOf(e), resume: false),
+          ),
+          autofocus:
+              versions.length == 1 &&
+              seasons.length == 1 &&
+              next == null &&
+              (lastWatched == null ? i == 0 : e.id == lastWatched.externalId),
+          onPlay: (resume) => play(indexOf(e), resume: resume),
+        ),
+    ];
   }
 }
 

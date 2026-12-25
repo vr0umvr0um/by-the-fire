@@ -191,40 +191,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       rating: ratingsOf(e.kind)[e.tmdbId],
       now: now,
     );
-    bool finished(LibraryEntry e) => progress[e.tmdbId]?.finished ?? false;
-    // Following, all that is out is seen: waiting for the next episode.
-    bool upToDate(LibraryEntry e) => switch (progress[e.tmdbId]) {
-      final p? => p.watched > 0 && !p.nextAvailable(now),
-      null => false,
-    };
-
-    // From the journal: known even before TMDB describes the series.
-    bool started(LibraryEntry e) => tvSeen.containsKey(e.tmdbId);
-    final following = pick(
-      TmdbKind.tv,
-      (e) =>
-          e.status == LibraryStatus.following &&
-          started(e) &&
-          !finished(e) &&
-          !upToDate(e),
-    );
-    final notStarted = pick(
-      TmdbKind.tv,
-      (e) => e.status == LibraryStatus.following && !started(e),
-    );
-    final waiting = pick(
-      TmdbKind.tv,
-      (e) => e.status == LibraryStatus.following && !finished(e) && upToDate(e),
-    );
-    final done = pick(TmdbKind.tv, finished);
-    final toWatch = pick(
-      TmdbKind.tv,
-      (e) => e.status == LibraryStatus.watchlist && !finished(e),
-    );
-    final stopped = pick(
-      TmdbKind.tv,
-      (e) => e.status == LibraryStatus.stopped && !finished(e),
-    );
     final moviesToWatch = pick(
       TmdbKind.movie,
       (e) => !seenIds.contains(e.tmdbId) && e.status != LibraryStatus.stopped,
@@ -248,32 +214,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             ),
           },
     ];
-    final seenShown = [
-      for (final m in seen)
-        if ((q.isEmpty || _fold(m.title ?? '').contains(q)) &&
-            shown(
-              TmdbKind.movie,
-              m.tmdbId,
-              year: store.libraryEntry(TmdbKind.movie, m.tmdbId)?.year,
-            ))
-          m,
-    ];
-    switch (_sort) {
-      case LibrarySort.lastSeen:
-        seenShown.sort((a, b) => b.at.compareTo(a.at));
-      case LibrarySort.title:
-        seenShown.sort(
-          (a, b) => _fold(a.title ?? '').compareTo(_fold(b.title ?? '')),
-        );
-      case LibrarySort.rating:
-        seenShown.sort(
-          (a, b) => (movieRatings[b.tmdbId] ?? 0).compareTo(
-            movieRatings[a.tmdbId] ?? 0,
-          ),
-        );
-      case LibrarySort.added || LibrarySort.year || LibrarySort.timeLeft:
-        break;
-    }
+    final seenShown = _seenShown(seen, q, movieRatings, shown);
     final searching = q.isNotEmpty;
     EmptyState? filteredOut(String none) => searching
         ? EmptyState(
@@ -318,15 +259,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                         ),
                     sections: [
                       ('Favoris', favorites(TmdbKind.tv)),
-                      for (final (title, entries) in [
-                        ('En cours', following),
-                        ('Pas commencées', notStarted),
-                        ('À jour', waiting),
-                        ('À commencer', toWatch),
-                        ('Terminées', done),
-                        ('Arrêtées', stopped),
-                      ])
-                        (title, [for (final e in entries) card(e)]),
+                      ..._seriesSections(
+                        pick,
+                        card,
+                        progress,
+                        tvSeen.keys,
+                        now,
+                      ),
                     ],
                   ),
                 ),
@@ -346,24 +285,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     sections: [
                       ('Favoris', favorites(TmdbKind.movie)),
                       ('À voir', [for (final e in moviesToWatch) card(e)]),
-                      (
-                        'Vus',
-                        [
-                          for (final m in seenShown)
-                            _PosterCard(
-                              kind: TmdbKind.movie,
-                              id: m.tmdbId,
-                              poster: store.posterOf(TmdbKind.movie, m.tmdbId),
-                              title: m.title ?? 'Film ${m.tmdbId}',
-                              line: [
-                                'Vu le ${formatDay(m.at)}',
-                                if (m.times > 1) '${m.times} fois',
-                                if (movieRatings[m.tmdbId] case final r?)
-                                  '★ $r',
-                              ].join(' · '),
-                            ),
-                        ],
-                      ),
+                      ('Vus', _seenCards(seenShown, movieRatings)),
                       ('Abandonnés', [for (final e in moviesStopped) card(e)]),
                     ],
                   ),
@@ -374,6 +296,115 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         ],
       ),
     );
+  }
+
+  List<(String, List<Widget>)> _seriesSections(
+    List<LibraryEntry> Function(TmdbKind, bool Function(LibraryEntry)) pick,
+    Widget Function(LibraryEntry) card,
+    Map<int, ShowProgress> progress,
+    Iterable<int> seen,
+    DateTime now,
+  ) {
+    bool finished(LibraryEntry e) => progress[e.tmdbId]?.finished ?? false;
+    // Following, all that is out is seen: waiting for the next episode.
+    bool upToDate(LibraryEntry e) => switch (progress[e.tmdbId]) {
+      final p? => p.watched > 0 && !p.nextAvailable(now),
+      null => false,
+    };
+
+    // From the journal: known even before TMDB describes the series.
+    bool started(LibraryEntry e) => seen.contains(e.tmdbId);
+    final following = pick(
+      TmdbKind.tv,
+      (e) =>
+          e.status == LibraryStatus.following &&
+          started(e) &&
+          !finished(e) &&
+          !upToDate(e),
+    );
+    final notStarted = pick(
+      TmdbKind.tv,
+      (e) => e.status == LibraryStatus.following && !started(e),
+    );
+    final waiting = pick(
+      TmdbKind.tv,
+      (e) => e.status == LibraryStatus.following && !finished(e) && upToDate(e),
+    );
+    final done = pick(TmdbKind.tv, finished);
+    final toWatch = pick(
+      TmdbKind.tv,
+      (e) => e.status == LibraryStatus.watchlist && !finished(e),
+    );
+    final stopped = pick(
+      TmdbKind.tv,
+      (e) => e.status == LibraryStatus.stopped && !finished(e),
+    );
+    return [
+      for (final (title, entries) in [
+        ('En cours', following),
+        ('Pas commencées', notStarted),
+        ('À jour', waiting),
+        ('À commencer', toWatch),
+        ('Terminées', done),
+        ('Arrêtées', stopped),
+      ])
+        (title, [for (final e in entries) card(e)]),
+    ];
+  }
+
+  /// The movies seen that the search and the filters keep, sorted.
+  List<SeenMovie> _seenShown(
+    List<SeenMovie> seen,
+    String q,
+    Map<int, int> movieRatings,
+    bool Function(TmdbKind kind, int id, {int? year}) shown,
+  ) {
+    final store = ref.read(catalogStoreProvider);
+    final seenShown = [
+      for (final m in seen)
+        if ((q.isEmpty || _fold(m.title ?? '').contains(q)) &&
+            shown(
+              TmdbKind.movie,
+              m.tmdbId,
+              year: store.libraryEntry(TmdbKind.movie, m.tmdbId)?.year,
+            ))
+          m,
+    ];
+    switch (_sort) {
+      case LibrarySort.lastSeen:
+        seenShown.sort((a, b) => b.at.compareTo(a.at));
+      case LibrarySort.title:
+        seenShown.sort(
+          (a, b) => _fold(a.title ?? '').compareTo(_fold(b.title ?? '')),
+        );
+      case LibrarySort.rating:
+        seenShown.sort(
+          (a, b) => (movieRatings[b.tmdbId] ?? 0).compareTo(
+            movieRatings[a.tmdbId] ?? 0,
+          ),
+        );
+      case LibrarySort.added || LibrarySort.year || LibrarySort.timeLeft:
+        break;
+    }
+    return seenShown;
+  }
+
+  List<Widget> _seenCards(List<SeenMovie> seen, Map<int, int> movieRatings) {
+    final store = ref.read(catalogStoreProvider);
+    return [
+      for (final m in seen)
+        _PosterCard(
+          kind: TmdbKind.movie,
+          id: m.tmdbId,
+          poster: store.posterOf(TmdbKind.movie, m.tmdbId),
+          title: m.title ?? 'Film ${m.tmdbId}',
+          line: [
+            'Vu le ${formatDay(m.at)}',
+            if (m.times > 1) '${m.times} fois',
+            if (movieRatings[m.tmdbId] case final r?) '★ $r',
+          ].join(' · '),
+        ),
+    ];
   }
 
   /// The search field, then the playlist, filter and sort buttons.

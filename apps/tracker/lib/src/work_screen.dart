@@ -543,74 +543,15 @@ class _Series extends ConsumerWidget {
             _ => null,
           },
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              for (final (status, label) in [
-                (
-                  LibraryStatus.following,
-                  round == null && (progress?.finished ?? false)
-                      ? 'Terminée'
-                      : 'Je regarde',
-                ),
-                (LibraryStatus.watchlist, 'À voir'),
-                (LibraryStatus.stopped, 'Arrêtée'),
-              ])
-                ChoiceChip(
-                  label: Text(label),
-                  selected: entry?.status == status,
-                  onSelected: (_) => put(status),
-                ),
-              if (entry != null)
-                TextButton.icon(
-                  icon: const Icon(Icons.bookmark_remove_outlined),
-                  label: const Text('Retirer'),
-                  onPressed: () => _remove(
-                    context,
-                    tracker,
-                    TmdbKind.tv,
-                    id,
-                    seen: watched.isNotEmpty,
-                  ),
-                ),
-              if (show != null &&
-                  round == null &&
-                  (progress?.finished ?? false))
-                TextButton.icon(
-                  icon: const Icon(Icons.replay),
-                  label: const Text('Revoir la série'),
-                  onPressed: () {
-                    store.startRewatch(show);
-                    tracker.put(
-                      TmdbKind.tv,
-                      id,
-                      status: LibraryStatus.following,
-                      title: show.title,
-                      originalTitle: show.originalTitle,
-                      year: show.year,
-                      poster: show.poster,
-                    );
-                  },
-                ),
-              if (round != null)
-                TextButton.icon(
-                  icon: const Icon(Icons.stop_circle_outlined),
-                  label: Text(
-                    rewatchNext == null
-                        ? 'Fin du revisionnage'
-                        : 'Arrêter de la revoir',
-                  ),
-                  onPressed: () {
-                    store.setRewatchRound(id, null);
-                    ref.read(userDataRevisionProvider.notifier).bump();
-                  },
-                ),
-            ],
-          ),
+        _statusChips(
+          context,
+          ref,
+          show: show,
+          finished: progress?.finished ?? false,
+          round: round,
+          rewatched: rewatchNext == null,
+          seen: watched.isNotEmpty,
+          put: put,
         ),
         _RatingTile(kind: TmdbKind.tv, id: id),
         if (show == null)
@@ -646,6 +587,78 @@ class _Series extends ConsumerWidget {
           ),
         _Related(kind: TmdbKind.tv, id: id),
       ],
+    );
+  }
+
+  Widget _statusChips(
+    BuildContext context,
+    WidgetRef ref, {
+    required TmdbShow? show,
+    required bool finished,
+    required int? round,
+    required bool rewatched,
+    required bool seen,
+    required void Function(LibraryStatus) put,
+  }) {
+    final store = ref.read(catalogStoreProvider);
+    final tracker = ref.read(trackerProvider);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          for (final (status, label) in [
+            (
+              LibraryStatus.following,
+              round == null && finished ? 'Terminée' : 'Je regarde',
+            ),
+            (LibraryStatus.watchlist, 'À voir'),
+            (LibraryStatus.stopped, 'Arrêtée'),
+          ])
+            ChoiceChip(
+              label: Text(label),
+              selected: entry?.status == status,
+              onSelected: (_) => put(status),
+            ),
+          if (entry != null)
+            TextButton.icon(
+              icon: const Icon(Icons.bookmark_remove_outlined),
+              label: const Text('Retirer'),
+              onPressed: () =>
+                  _remove(context, tracker, TmdbKind.tv, id, seen: seen),
+            ),
+          if (show != null && round == null && finished)
+            TextButton.icon(
+              icon: const Icon(Icons.replay),
+              label: const Text('Revoir la série'),
+              onPressed: () {
+                store.startRewatch(show);
+                tracker.put(
+                  TmdbKind.tv,
+                  id,
+                  status: LibraryStatus.following,
+                  title: show.title,
+                  originalTitle: show.originalTitle,
+                  year: show.year,
+                  poster: show.poster,
+                );
+              },
+            ),
+          if (round != null)
+            TextButton.icon(
+              icon: const Icon(Icons.stop_circle_outlined),
+              label: Text(
+                rewatched ? 'Fin du revisionnage' : 'Arrêter de la revoir',
+              ),
+              onPressed: () {
+                store.setRewatchRound(id, null);
+                ref.read(userDataRevisionProvider.notifier).bump();
+              },
+            ),
+        ],
+      ),
     );
   }
 }

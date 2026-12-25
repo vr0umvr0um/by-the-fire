@@ -242,28 +242,7 @@ class _ForYouScreenState extends ConsumerState<ForYouScreen> {
           ? const SliverFillRemaining(
               child: Center(child: Text('Rien de nouveau ici.')),
             )
-          : SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-              sliver: SliverGrid.builder(
-                gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: 120,
-                  mainAxisExtent:
-                      120 * 1.5 +
-                      44 * MediaQuery.textScalerOf(context).scale(1),
-                  crossAxisSpacing: 10,
-                  mainAxisSpacing: 12,
-                ),
-                itemCount: works.length,
-                itemBuilder: (context, i) => LayoutBuilder(
-                  builder: (context, box) => WorkCard(
-                    kind: kind,
-                    work: works[i],
-                    width: box.maxWidth,
-                    onHide: () => _hide(works[i]),
-                  ),
-                ),
-              ),
-            );
+          : _grid(works);
     } else if (data == null) {
       body = SliverFillRemaining(
         child: async.isLoading
@@ -277,53 +256,7 @@ class _ForYouScreenState extends ConsumerState<ForYouScreen> {
               ),
       );
     } else {
-      final movie = kind == TmdbKind.movie;
-      body = SliverList.list(
-        children: [
-          for (final (title, works) in data.because)
-            WorkRow(
-              title: 'Parce que tu as aimé $title',
-              kind: kind,
-              works: fresh(works),
-              onHide: _hide,
-            ),
-          if (data.because.isEmpty)
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 16, 16, 0),
-              child: Text(
-                'Note ce que tu as vu (★ sur une fiche) : des conseils '
-                'faits pour toi apparaîtront ici.',
-                style: TextStyle(color: BtfColors.blush),
-              ),
-            ),
-          if (movie)
-            WorkRow(
-              title: 'Prochains films de tes réalisateurs',
-              kind: kind,
-              works: fresh(ref.watch(directorsNextProvider).value ?? const []),
-              onHide: _hide,
-            ),
-          WorkRow(
-            title: 'Tendances de la semaine',
-            kind: kind,
-            works: fresh(data.trending),
-            onHide: _hide,
-          ),
-          WorkRow(
-            title: 'Populaires en France',
-            kind: kind,
-            works: fresh(data.popular),
-            onHide: _hide,
-          ),
-          WorkRow(
-            title: movie ? 'Bientôt au cinéma' : 'En diffusion cette semaine',
-            kind: kind,
-            works: fresh(data.upcoming),
-            onHide: _hide,
-          ),
-          const SizedBox(height: 24),
-        ],
-      );
+      body = _suggestions(data, fresh);
     }
 
     return RefreshIndicator(
@@ -359,72 +292,126 @@ class _ForYouScreenState extends ConsumerState<ForYouScreen> {
               ),
             ),
           ),
-          SliverToBoxAdapter(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-              child: Row(
-                children: [
-                  for (final g in genres)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: FilterChip(
-                        label: Text(g.name),
-                        selected: _genre == g.id,
-                        onSelected: (on) =>
-                            setState(() => _genre = on ? g.id : null),
-                      ),
-                    ),
-                ],
-              ),
-            ),
+          _chips(
+            8,
+            [for (final g in genres) (g.id, g.name)],
+            _genre,
+            (v) => _genre = v,
           ),
-          SliverToBoxAdapter(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-              child: Row(
-                children: [
-                  for (final (year, label) in _decades)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: FilterChip(
-                        label: Text(label),
-                        selected: _decade == year,
-                        onSelected: (on) =>
-                            setState(() => _decade = on ? year : null),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-          SliverToBoxAdapter(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-              child: Row(
-                children: [
-                  for (final (minutes, label)
-                      in kind == TmdbKind.movie
-                          ? const [(90, '1 h 30 au plus'), (120, '2 h au plus')]
-                          : const [(30, 'Épisodes courts')])
-                    Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: FilterChip(
-                        label: Text(label),
-                        selected: _maxRuntime == minutes,
-                        onSelected: (on) =>
-                            setState(() => _maxRuntime = on ? minutes : null),
-                      ),
-                    ),
-                ],
-              ),
-            ),
+          _chips(4, _decades, _decade, (v) => _decade = v),
+          _chips(
+            4,
+            kind == TmdbKind.movie
+                ? const [(90, '1 h 30 au plus'), (120, '2 h au plus')]
+                : const [(30, 'Épisodes courts')],
+            _maxRuntime,
+            (v) => _maxRuntime = v,
           ),
           body,
         ],
       ),
+    );
+  }
+
+  /// A row of filters; the chosen one touched again is taken off.
+  Widget _chips(
+    double top,
+    List<(int, String)> choices,
+    int? chosen,
+    void Function(int?) choose,
+  ) => SliverToBoxAdapter(
+    child: SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: EdgeInsets.fromLTRB(16, top, 16, 0),
+      child: Row(
+        children: [
+          for (final (value, label) in choices)
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: FilterChip(
+                label: Text(label),
+                selected: chosen == value,
+                onSelected: (on) => setState(() => choose(on ? value : null)),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _grid(List<TmdbCandidate> works) => SliverPadding(
+    padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+    sliver: SliverGrid.builder(
+      gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+        maxCrossAxisExtent: 120,
+        mainAxisExtent:
+            120 * 1.5 + 44 * MediaQuery.textScalerOf(context).scale(1),
+        crossAxisSpacing: 10,
+        mainAxisSpacing: 12,
+      ),
+      itemCount: works.length,
+      itemBuilder: (context, i) => LayoutBuilder(
+        builder: (context, box) => WorkCard(
+          kind: _kind,
+          work: works[i],
+          width: box.maxWidth,
+          onHide: () => _hide(works[i]),
+        ),
+      ),
+    ),
+  );
+
+  Widget _suggestions(
+    ForYou data,
+    List<TmdbCandidate> Function(List<TmdbCandidate>) fresh,
+  ) {
+    final kind = _kind;
+    final movie = kind == TmdbKind.movie;
+    return SliverList.list(
+      children: [
+        for (final (title, works) in data.because)
+          WorkRow(
+            title: 'Parce que tu as aimé $title',
+            kind: kind,
+            works: fresh(works),
+            onHide: _hide,
+          ),
+        if (data.because.isEmpty)
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 16, 16, 0),
+            child: Text(
+              'Note ce que tu as vu (★ sur une fiche) : des conseils '
+              'faits pour toi apparaîtront ici.',
+              style: TextStyle(color: BtfColors.blush),
+            ),
+          ),
+        if (movie)
+          WorkRow(
+            title: 'Prochains films de tes réalisateurs',
+            kind: kind,
+            works: fresh(ref.watch(directorsNextProvider).value ?? const []),
+            onHide: _hide,
+          ),
+        WorkRow(
+          title: 'Tendances de la semaine',
+          kind: kind,
+          works: fresh(data.trending),
+          onHide: _hide,
+        ),
+        WorkRow(
+          title: 'Populaires en France',
+          kind: kind,
+          works: fresh(data.popular),
+          onHide: _hide,
+        ),
+        WorkRow(
+          title: movie ? 'Bientôt au cinéma' : 'En diffusion cette semaine',
+          kind: kind,
+          works: fresh(data.upcoming),
+          onHide: _hide,
+        ),
+        const SizedBox(height: 24),
+      ],
     );
   }
 }

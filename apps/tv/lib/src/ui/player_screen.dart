@@ -792,10 +792,64 @@ class InfoOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final item = this.item;
     // A phone held upright: the buttons go under the channel.
     final narrow = MediaQuery.sizeOf(context).width < 600;
-    final info = <Widget>[
+    return Column(
+      children: [
+        SafeArea(
+          child: Row(
+            children: [
+              if (showButtons)
+                IconButton(
+                  tooltip: 'Retour',
+                  icon: const Icon(Icons.arrow_back),
+                  onPressed: onClose,
+                ),
+              const Spacer(),
+              const _Clock(),
+            ],
+          ),
+        ),
+        const Spacer(),
+        Container(
+          width: double.infinity,
+          padding: narrow
+              ? const EdgeInsets.fromLTRB(16, 32, 16, 16)
+              : const EdgeInsets.fromLTRB(32, 48, 32, 28),
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Colors.transparent, Colors.black87],
+            ),
+          ),
+          child: SafeArea(
+            top: false,
+            child: narrow
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Row(children: _info(context)),
+                      // A bit smaller rather than cut on an upright phone.
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: _buttons(),
+                        ),
+                      ),
+                    ],
+                  )
+                : Row(children: [..._info(context), ..._buttons()]),
+          ),
+        ),
+      ],
+    );
+  }
+
+  List<Widget> _info(BuildContext context) {
+    final item = this.item;
+    return [
       ChannelLogo(url: item?.logo, size: 64),
       const SizedBox(width: 20),
       Expanded(
@@ -843,110 +897,60 @@ class InfoOverlay extends StatelessWidget {
         ),
       ),
     ];
-    final buttons = <Widget>[
-      if (showButtons) ...[
-        IconButton(
-          icon: const Icon(Icons.keyboard_arrow_up),
-          onPressed: onPrevious,
-        ),
-        IconButton(
-          icon: const Icon(Icons.keyboard_arrow_down),
-          onPressed: onNext,
-        ),
-      ],
-      if (onBack != null)
-        IconButton(
-          tooltip: 'Chaîne précédente (0 ou R)',
-          icon: const Icon(Icons.history),
-          onPressed: onBack,
-        ),
-      IconButton(
-        focusNode: barFocus,
-        tooltip: favorite
-            ? 'Retirer des favoris (touche rouge ou S)'
-            : 'Ajouter aux favoris (touche rouge ou S)',
-        icon: Icon(
-          favorite ? Icons.star : Icons.star_border,
-          color: favorite ? BtfColors.rose : null,
-        ),
-        onPressed: onFavorite,
-      ),
-      IconButton(
-        tooltip: 'Pistes audio et sous-titres',
-        icon: const Icon(Icons.subtitles_outlined),
-        onPressed: onTracks,
-      ),
-      IconButton(
-        tooltip: 'Liste des chaînes (L ou Guide)',
-        icon: const Icon(Icons.format_list_numbered),
-        onPressed: onChannels,
-      ),
-      if (onSmall != null)
-        IconButton(
-          tooltip: 'Image dans l’image',
-          icon: const Icon(Icons.picture_in_picture_alt),
-          onPressed: onSmall,
-        ),
-      if (orientationLock != null) OrientationLock(key: orientationLock),
-      if (onFullscreen != null)
-        IconButton(
-          tooltip: fullscreen ? 'Quitter le plein écran' : 'Plein écran',
-          icon: Icon(fullscreen ? Icons.fullscreen_exit : Icons.fullscreen),
-          onPressed: onFullscreen,
-        ),
-    ];
-    return Column(
-      children: [
-        SafeArea(
-          child: Row(
-            children: [
-              if (showButtons)
-                IconButton(
-                  tooltip: 'Retour',
-                  icon: const Icon(Icons.arrow_back),
-                  onPressed: onClose,
-                ),
-              const Spacer(),
-              const _Clock(),
-            ],
-          ),
-        ),
-        const Spacer(),
-        Container(
-          width: double.infinity,
-          padding: narrow
-              ? const EdgeInsets.fromLTRB(16, 32, 16, 16)
-              : const EdgeInsets.fromLTRB(32, 48, 32, 28),
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [Colors.transparent, Colors.black87],
-            ),
-          ),
-          child: SafeArea(
-            top: false,
-            child: narrow
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Row(children: info),
-                      // A bit smaller rather than cut on an upright phone.
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: buttons,
-                        ),
-                      ),
-                    ],
-                  )
-                : Row(children: [...info, ...buttons]),
-          ),
-        ),
-      ],
-    );
   }
+
+  List<Widget> _buttons() => [
+    if (showButtons) ...[
+      IconButton(
+        icon: const Icon(Icons.keyboard_arrow_up),
+        onPressed: onPrevious,
+      ),
+      IconButton(
+        icon: const Icon(Icons.keyboard_arrow_down),
+        onPressed: onNext,
+      ),
+    ],
+    if (onBack != null)
+      IconButton(
+        tooltip: 'Chaîne précédente (0 ou R)',
+        icon: const Icon(Icons.history),
+        onPressed: onBack,
+      ),
+    IconButton(
+      focusNode: barFocus,
+      tooltip: favorite
+          ? 'Retirer des favoris (touche rouge ou S)'
+          : 'Ajouter aux favoris (touche rouge ou S)',
+      icon: Icon(
+        favorite ? Icons.star : Icons.star_border,
+        color: favorite ? BtfColors.rose : null,
+      ),
+      onPressed: onFavorite,
+    ),
+    IconButton(
+      tooltip: 'Pistes audio et sous-titres',
+      icon: const Icon(Icons.subtitles_outlined),
+      onPressed: onTracks,
+    ),
+    IconButton(
+      tooltip: 'Liste des chaînes (L ou Guide)',
+      icon: const Icon(Icons.format_list_numbered),
+      onPressed: onChannels,
+    ),
+    if (onSmall != null)
+      IconButton(
+        tooltip: 'Image dans l’image',
+        icon: const Icon(Icons.picture_in_picture_alt),
+        onPressed: onSmall,
+      ),
+    if (orientationLock != null) OrientationLock(key: orientationLock),
+    if (onFullscreen != null)
+      IconButton(
+        tooltip: fullscreen ? 'Quitter le plein écran' : 'Plein écran',
+        icon: Icon(fullscreen ? Icons.fullscreen_exit : Icons.fullscreen),
+        onPressed: onFullscreen,
+      ),
+  ];
 }
 
 /// The time, at the top right of the bar.

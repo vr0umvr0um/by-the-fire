@@ -421,15 +421,7 @@ class HomeRows extends ConsumerWidget {
     final now = watchGuideTime(ref, context);
     final width = mobile ? 110.0 : 150.0;
 
-    CatalogItem? workOf(PlaybackProgress p) => store
-        .versions(
-          source.id,
-          p.kind == ContentKind.episode
-              ? seriesKindOf(source)
-              : ContentKind.movie,
-          p.groupKey,
-        )
-        .firstOrNull;
+    CatalogItem? workOf(PlaybackProgress p) => _workOf(store, source, p);
     void open(CatalogItem item) => Navigator.of(context)
         .push(MaterialPageRoute<void>(builder: (_) => WorkScreen(item: item)));
     // Keyed by what they show: when a row changes (a channel played moves
@@ -450,29 +442,8 @@ class HomeRows extends ConsumerWidget {
       onTap: () => open(item),
       onLongPress: onLongPress,
     );
-    void startedActions(CatalogItem item) => showActions(
-      context,
-      item.tmdb?.title ?? item.title,
-      [
-        EditAction(Icons.playlist_remove, 'Retirer de « Continuer »', () {
-          // Its versions may have been started under several names.
-          for (final p in store.lastPlayed(source.id)) {
-            if (workOf(p)?.id != item.id) continue;
-            store.setSetting(
-              _leftKey(p),
-              '${p.updatedAt.millisecondsSinceEpoch}',
-            );
-            // Out of « En cours » too; what was seen to the end stays.
-            for (final saved
-                in store.progressOfWork(p.sourceId, p.groupKey).values) {
-              if (saved.finished) continue;
-              store.clearProgress(saved.sourceId, saved.kind, saved.externalId);
-            }
-          }
-          ref.read(userDataRevisionProvider.notifier).bump();
-        }),
-      ],
-    );
+    void startedActions(CatalogItem item) =>
+        _startedActions(context, ref, source, item);
 
     final started = [
       for (final p in store.continueWatching(source.id))
@@ -492,34 +463,8 @@ class HomeRows extends ConsumerWidget {
         if (!favoriteIds.contains(c.id)) c,
     ];
     final epg = ref.read(epgServiceProvider);
-    Widget channel(List<CatalogItem> list, int i) {
-      final c = list[i];
-      final current = epg.nowNext(c, now).current;
-      return CardTile(
-        key: ValueKey(c.id),
-        width: width * 1.4,
-        image: ColoredBox(
-          color: BtfColors.dusk,
-          child: Center(
-            child: ChannelLogo(url: c.logo, size: width * 0.6),
-          ),
-        ),
-        imageRatio: 1,
-        title: c.title,
-        line: current?.title,
-        progress: current == null
-            ? null
-            : now.difference(current.start).inSeconds /
-                  current.stop.difference(current.start).inSeconds,
-        onFocused: () => onFocus(null),
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) =>
-                PlayerScreen(playlist: LivePlaylist.of(list), index: i),
-          ),
-        ),
-      );
-    }
+    Widget channel(List<CatalogItem> list, int i) =>
+        _channelCard(context, ref, list, i, width: width, now: now);
 
     final rows = <Widget>[];
     var first = true;
@@ -586,29 +531,7 @@ class HomeRows extends ConsumerWidget {
           ]..sort((a, b) => a.start.compareTo(b.start));
           add(row, [
             for (final r in coming)
-              CardTile(
-                width: width * 1.4,
-                image: const ColoredBox(
-                  color: BtfColors.dusk,
-                  child: Center(child: Icon(Icons.alarm, size: 40)),
-                ),
-                imageRatio: 1,
-                title: r.title,
-                line: '${r.channel} · ${_when(r.start, now)}',
-                onFocused: () => onFocus(null),
-                onTap: () {
-                  final item = store.item(r.itemId);
-                  if (item == null) return;
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => PlayerScreen(
-                        playlist: LivePlaylist.of([item]),
-                        index: 0,
-                      ),
-                    ),
-                  );
-                },
-              ),
+              _reminderCard(context, store, r, width: width, now: now),
           ]);
         case HomeRow.newInPlaylist:
           final ids = [
@@ -631,30 +554,7 @@ class HomeRows extends ConsumerWidget {
               if (d.status == DownloadStatus.done) d.entry,
           ];
           add(row, [
-            for (final e in done)
-              CardTile(
-                width: width * 1.4,
-                image: ColoredBox(
-                  color: BtfColors.dusk,
-                  child: Center(
-                    child: Icon(
-                      e.kind == ContentKind.movie
-                          ? Icons.movie_outlined
-                          : Icons.video_library_outlined,
-                      size: 40,
-                    ),
-                  ),
-                ),
-                imageRatio: 1,
-                title: e.title,
-                line: e.subtitle,
-                onFocused: () => onFocus(null),
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => VodPlayerScreen(queue: [e], index: 0),
-                  ),
-                ),
-              ),
+            for (final e in done) _downloadCard(context, e, width: width),
           ]);
       }
     }
@@ -663,6 +563,141 @@ class HomeRows extends ConsumerWidget {
       children: rows,
     );
   }
+
+  CatalogItem? _workOf(
+    CatalogStore store,
+    CatalogSource source,
+    PlaybackProgress p,
+  ) => store
+      .versions(
+        source.id,
+        p.kind == ContentKind.episode
+            ? seriesKindOf(source)
+            : ContentKind.movie,
+        p.groupKey,
+      )
+      .firstOrNull;
+
+  void _startedActions(
+    BuildContext context,
+    WidgetRef ref,
+    CatalogSource source,
+    CatalogItem item,
+  ) {
+    final store = ref.read(catalogStoreProvider);
+    showActions(context, item.tmdb?.title ?? item.title, [
+      EditAction(Icons.playlist_remove, 'Retirer de « Continuer »', () {
+        // Its versions may have been started under several names.
+        for (final p in store.lastPlayed(source.id)) {
+          if (_workOf(store, source, p)?.id != item.id) continue;
+          store.setSetting(
+            _leftKey(p),
+            '${p.updatedAt.millisecondsSinceEpoch}',
+          );
+          // Out of « En cours » too; what was seen to the end stays.
+          for (final saved
+              in store.progressOfWork(p.sourceId, p.groupKey).values) {
+            if (saved.finished) continue;
+            store.clearProgress(saved.sourceId, saved.kind, saved.externalId);
+          }
+        }
+        ref.read(userDataRevisionProvider.notifier).bump();
+      }),
+    ]);
+  }
+
+  Widget _channelCard(
+    BuildContext context,
+    WidgetRef ref,
+    List<CatalogItem> list,
+    int i, {
+    required double width,
+    required DateTime now,
+  }) {
+    final epg = ref.read(epgServiceProvider);
+    final c = list[i];
+    final current = epg.nowNext(c, now).current;
+    return CardTile(
+      key: ValueKey(c.id),
+      width: width * 1.4,
+      image: ColoredBox(
+        color: BtfColors.dusk,
+        child: Center(
+          child: ChannelLogo(url: c.logo, size: width * 0.6),
+        ),
+      ),
+      imageRatio: 1,
+      title: c.title,
+      line: current?.title,
+      progress: current == null
+          ? null
+          : now.difference(current.start).inSeconds /
+                current.stop.difference(current.start).inSeconds,
+      onFocused: () => onFocus(null),
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) =>
+              PlayerScreen(playlist: LivePlaylist.of(list), index: i),
+        ),
+      ),
+    );
+  }
+
+  Widget _reminderCard(
+    BuildContext context,
+    CatalogStore store,
+    Reminder r, {
+    required double width,
+    required DateTime now,
+  }) => CardTile(
+    width: width * 1.4,
+    image: const ColoredBox(
+      color: BtfColors.dusk,
+      child: Center(child: Icon(Icons.alarm, size: 40)),
+    ),
+    imageRatio: 1,
+    title: r.title,
+    line: '${r.channel} · ${_when(r.start, now)}',
+    onFocused: () => onFocus(null),
+    onTap: () {
+      final item = store.item(r.itemId);
+      if (item == null) return;
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) =>
+              PlayerScreen(playlist: LivePlaylist.of([item]), index: 0),
+        ),
+      );
+    },
+  );
+
+  Widget _downloadCard(
+    BuildContext context,
+    VodEntry e, {
+    required double width,
+  }) => CardTile(
+    width: width * 1.4,
+    image: ColoredBox(
+      color: BtfColors.dusk,
+      child: Center(
+        child: Icon(
+          e.kind == ContentKind.movie
+              ? Icons.movie_outlined
+              : Icons.video_library_outlined,
+          size: 40,
+        ),
+      ),
+    ),
+    imageRatio: 1,
+    title: e.title,
+    line: e.subtitle,
+    onFocused: () => onFocus(null),
+    onTap: () => Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => VodPlayerScreen(queue: [e], index: 0),
+      ),
+    ),
+  );
 }
 
 /// « à 21:00 », « demain à 21:00 », « le 12/12 à 21:00 ».

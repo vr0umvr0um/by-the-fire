@@ -678,215 +678,220 @@ class _UpNextScreenState extends ConsumerState<UpNextScreen> {
         title: 'La liste n’a pas pu être lue.',
         text: 'Tire vers le bas pour réessayer.',
       ),
-      data: (all) {
-        if (all.isEmpty && films.isEmpty) {
-          return EmptyState(
-            icon: Icons.live_tv,
-            title: 'Aucune série suivie pour l’instant.',
-            text:
-                'Cherche une série et choisis « Je regarde » : son prochain '
-                'épisode arrivera ici.',
-            action: (
-              'Chercher une série',
-              () =>
-                  ref.read(trackerTabProvider.notifier).show(TrackerTab.search),
-            ),
-          );
-        }
-        final now = DateTime.now();
-        final available = ref.watch(availabilityProvider);
-        final inPlaylist = _inPlaylist && available.isNotEmpty;
-        bool shown(LibraryEntry e) =>
-            libraryMatches(e, _query) &&
-            (!inPlaylist || available.containsKey((e.kind, e.tmdbId)));
-        final items = [
-          for (final i in all)
-            if (shown(i.entry)) i,
-        ];
-        final (out, soon) = arrangeFilms([
-          for (final f in films)
-            if (shown(f.entry)) f,
-        ], now: now);
-        final s = arrangeUpNext(
-          items,
-          now: now,
-          sort: _sort,
-          pinned: _pinned,
-          paused: _paused,
-          postponed: _postponed,
-        );
-        final view = _view;
-        Widget tile(UpNext i, {DateTime? until}) => _Swipe(
-          i,
-          onLeft: () => _actions(i),
-          child: view == UpNextView.compact
-              ? _CompactTile(i, onLongPress: () => _actions(i))
-              : _UpNextTile(
-                  i,
-                  pinned: s.pinned.contains(i),
-                  until: until,
-                  onLongPress: () => _actions(i),
-                ),
-        );
-        List<Widget> series(List<UpNext> list, {bool resting = false}) =>
-            view == UpNextView.gallery
-            ? [
-                _Gallery([
-                  for (final i in list)
-                    _GalleryCard(
-                      poster: i.entry.poster,
-                      title: i.entry.title,
-                      line: i.progress?.next?.code ?? '',
-                      onTap: () => _openWork(context, i),
-                      onLongPress: () => _actions(i),
-                    ),
-                ]),
-              ]
-            : [
-                for (final i in list)
-                  tile(i, until: resting ? _postponed[i.entry.tmdbId] : null),
-              ];
-        List<Widget> movies(List<WatchlistFilm> list) =>
-            view == UpNextView.gallery
-            ? [
-                _Gallery([
-                  for (final f in list)
-                    _GalleryCard(
-                      poster: f.entry.poster,
-                      title: f.entry.title,
-                      line: filmLine(f, now),
-                      onTap: () => _openFilm(context, f.entry),
-                    ),
-                ]),
-              ]
-            : [
-                for (final f in list)
-                  _FilmTile(f, compact: view == UpNextView.compact),
-              ];
-        final upToDate = s.waiting.length + s.finished.length;
-        Widget fold(String label, bool open, VoidCallback toggle) => ListTile(
-          title: SectionTitle(label, padding: EdgeInsets.zero),
-          trailing: Icon(open ? Icons.expand_less : Icons.expand_more),
-          onTap: () => setState(toggle),
-        );
-        return ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.only(bottom: 24),
-          children: [
-            _Summary(
-              sections: s,
-              sort: _sort,
-              onSort: _setSort,
-              view: view,
-              onView: _setView,
-              searching: _searching,
-              onSearch: () => setState(() {
-                _searching = !_searching;
-                if (!_searching) _query = '';
-              }),
-              inPlaylist: available.isEmpty ? null : _inPlaylist,
-              onPlaylist: () => setState(() => _inPlaylist = !_inPlaylist),
-            ),
-            if (_searching)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-                child: TextField(
-                  autofocus: true,
-                  decoration: const InputDecoration(
-                    hintText: 'Chercher dans la liste',
-                    prefixIcon: Icon(Icons.search),
-                  ),
-                  onChanged: (q) => setState(() => _query = q),
-                ),
-              ),
-            if (s.resume case final r? when view != UpNextView.compact)
-              _Swipe(
-                r,
-                onLeft: () => _actions(r),
-                child: _ResumeCard(r, onLongPress: () => _actions(r)),
-              ),
-            if (s.resume case final r? when view == UpNextView.compact) ...[
-              const SectionTitle('Continuer'),
-              tile(r),
-            ],
-            if (s.pinned.isNotEmpty) ...[
-              const SectionTitle('Épinglées'),
-              ...series(s.pinned),
-            ],
-            if (s.oneLeft.isNotEmpty) ...[
-              const SectionTitle('Un épisode à voir'),
-              ...series(s.oneLeft),
-            ],
-            if (s.behind.isNotEmpty) ...[
-              const SectionTitle('En retard'),
-              ...series(s.behind),
-            ],
-            if (s.dormant.isNotEmpty) ...[
-              const SectionTitle('Pas vue depuis longtemps'),
-              ...series(s.dormant),
-            ],
-            if (s.coming.isNotEmpty) ...[
-              const SectionTitle('Bientôt'),
-              for (final (label, group) in s.coming) ...[
-                _SubHeader(label),
-                ...series(group),
-              ],
-            ],
-            if (out.isNotEmpty || soon.isNotEmpty) ...[
-              const SectionTitle('Films à voir'),
-              if (out.isNotEmpty) ...[
-                const _SubHeader('Sortis'),
-                ...movies(out),
-              ],
-              if (soon.isNotEmpty) ...[
-                const _SubHeader('À venir'),
-                ...movies(soon),
-              ],
-            ],
-            if (upToDate > 0) ...[
-              fold(
-                'À jour ($upToDate)',
-                _showUpToDate,
-                () => _showUpToDate = !_showUpToDate,
-              ),
-              if (_showUpToDate) ...[
-                if (s.waiting.isNotEmpty) ...[
-                  const _SubHeader('En attente de la suite'),
-                  ...series(s.waiting),
-                ],
-                if (s.finished.isNotEmpty) ...[
-                  const _SubHeader('Terminées'),
-                  ...series(s.finished),
-                ],
-              ],
-            ],
-            if (s.paused.isNotEmpty) ...[
-              fold(
-                'En pause (${s.paused.length})',
-                _showPaused,
-                () => _showPaused = !_showPaused,
-              ),
-              if (_showPaused) ...series(s.paused, resting: true),
-            ],
-            if (_query.isNotEmpty &&
-                items.isEmpty &&
-                out.isEmpty &&
-                soon.isEmpty)
-              Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(
-                  'Rien pour « $_query » ici.',
-                  textAlign: TextAlign.center,
-                ),
-              ),
-          ],
-        );
-      },
+      data: (all) => _content(all, films),
     );
     return RefreshIndicator(
       onRefresh: ref.read(trackerProvider).refresh,
       child: body,
     );
+  }
+
+  Widget _content(List<UpNext> all, List<WatchlistFilm> films) {
+    if (all.isEmpty && films.isEmpty) {
+      return EmptyState(
+        icon: Icons.live_tv,
+        title: 'Aucune série suivie pour l’instant.',
+        text:
+            'Cherche une série et choisis « Je regarde » : son prochain '
+            'épisode arrivera ici.',
+        action: (
+          'Chercher une série',
+          () => ref.read(trackerTabProvider.notifier).show(TrackerTab.search),
+        ),
+      );
+    }
+    final now = DateTime.now();
+    final available = ref.watch(availabilityProvider);
+    final inPlaylist = _inPlaylist && available.isNotEmpty;
+    bool shown(LibraryEntry e) =>
+        libraryMatches(e, _query) &&
+        (!inPlaylist || available.containsKey((e.kind, e.tmdbId)));
+    final items = [
+      for (final i in all)
+        if (shown(i.entry)) i,
+    ];
+    final (out, soon) = arrangeFilms([
+      for (final f in films)
+        if (shown(f.entry)) f,
+    ], now: now);
+    final s = arrangeUpNext(
+      items,
+      now: now,
+      sort: _sort,
+      pinned: _pinned,
+      paused: _paused,
+      postponed: _postponed,
+    );
+    final view = _view;
+    Widget tile(UpNext i, {DateTime? until}) => _Swipe(
+      i,
+      onLeft: () => _actions(i),
+      child: view == UpNextView.compact
+          ? _CompactTile(i, onLongPress: () => _actions(i))
+          : _UpNextTile(
+              i,
+              pinned: s.pinned.contains(i),
+              until: until,
+              onLongPress: () => _actions(i),
+            ),
+    );
+    List<Widget> series(List<UpNext> list, {bool resting = false}) =>
+        view == UpNextView.gallery
+        ? [
+            _Gallery([
+              for (final i in list)
+                _GalleryCard(
+                  poster: i.entry.poster,
+                  title: i.entry.title,
+                  line: i.progress?.next?.code ?? '',
+                  onTap: () => _openWork(context, i),
+                  onLongPress: () => _actions(i),
+                ),
+            ]),
+          ]
+        : [
+            for (final i in list)
+              tile(i, until: resting ? _postponed[i.entry.tmdbId] : null),
+          ];
+    List<Widget> movies(List<WatchlistFilm> list) => view == UpNextView.gallery
+        ? [
+            _Gallery([
+              for (final f in list)
+                _GalleryCard(
+                  poster: f.entry.poster,
+                  title: f.entry.title,
+                  line: filmLine(f, now),
+                  onTap: () => _openFilm(context, f.entry),
+                ),
+            ]),
+          ]
+        : [
+            for (final f in list)
+              _FilmTile(f, compact: view == UpNextView.compact),
+          ];
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.only(bottom: 24),
+      children: [
+        _Summary(
+          sections: s,
+          sort: _sort,
+          onSort: _setSort,
+          view: view,
+          onView: _setView,
+          searching: _searching,
+          onSearch: () => setState(() {
+            _searching = !_searching;
+            if (!_searching) _query = '';
+          }),
+          inPlaylist: available.isEmpty ? null : _inPlaylist,
+          onPlaylist: () => setState(() => _inPlaylist = !_inPlaylist),
+        ),
+        if (_searching)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+            child: TextField(
+              autofocus: true,
+              decoration: const InputDecoration(
+                hintText: 'Chercher dans la liste',
+                prefixIcon: Icon(Icons.search),
+              ),
+              onChanged: (q) => setState(() => _query = q),
+            ),
+          ),
+        ..._sections(s, out, soon, tile: tile, series: series, movies: movies),
+        if (_query.isNotEmpty && items.isEmpty && out.isEmpty && soon.isEmpty)
+          Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(
+              'Rien pour « $_query » ici.',
+              textAlign: TextAlign.center,
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _fold(String label, bool open, VoidCallback toggle) => ListTile(
+    title: SectionTitle(label, padding: EdgeInsets.zero),
+    trailing: Icon(open ? Icons.expand_less : Icons.expand_more),
+    onTap: () => setState(toggle),
+  );
+
+  List<Widget> _sections(
+    UpNextSections s,
+    List<WatchlistFilm> out,
+    List<WatchlistFilm> soon, {
+    required Widget Function(UpNext) tile,
+    required List<Widget> Function(List<UpNext>, {bool resting}) series,
+    required List<Widget> Function(List<WatchlistFilm>) movies,
+  }) {
+    final upToDate = s.waiting.length + s.finished.length;
+    return [
+      if (s.resume case final r? when _view != UpNextView.compact)
+        _Swipe(
+          r,
+          onLeft: () => _actions(r),
+          child: _ResumeCard(r, onLongPress: () => _actions(r)),
+        ),
+      if (s.resume case final r? when _view == UpNextView.compact) ...[
+        const SectionTitle('Continuer'),
+        tile(r),
+      ],
+      if (s.pinned.isNotEmpty) ...[
+        const SectionTitle('Épinglées'),
+        ...series(s.pinned),
+      ],
+      if (s.oneLeft.isNotEmpty) ...[
+        const SectionTitle('Un épisode à voir'),
+        ...series(s.oneLeft),
+      ],
+      if (s.behind.isNotEmpty) ...[
+        const SectionTitle('En retard'),
+        ...series(s.behind),
+      ],
+      if (s.dormant.isNotEmpty) ...[
+        const SectionTitle('Pas vue depuis longtemps'),
+        ...series(s.dormant),
+      ],
+      if (s.coming.isNotEmpty) ...[
+        const SectionTitle('Bientôt'),
+        for (final (label, group) in s.coming) ...[
+          _SubHeader(label),
+          ...series(group),
+        ],
+      ],
+      if (out.isNotEmpty || soon.isNotEmpty) ...[
+        const SectionTitle('Films à voir'),
+        if (out.isNotEmpty) ...[const _SubHeader('Sortis'), ...movies(out)],
+        if (soon.isNotEmpty) ...[const _SubHeader('À venir'), ...movies(soon)],
+      ],
+      if (upToDate > 0) ...[
+        _fold(
+          'À jour ($upToDate)',
+          _showUpToDate,
+          () => _showUpToDate = !_showUpToDate,
+        ),
+        if (_showUpToDate) ...[
+          if (s.waiting.isNotEmpty) ...[
+            const _SubHeader('En attente de la suite'),
+            ...series(s.waiting),
+          ],
+          if (s.finished.isNotEmpty) ...[
+            const _SubHeader('Terminées'),
+            ...series(s.finished),
+          ],
+        ],
+      ],
+      if (s.paused.isNotEmpty) ...[
+        _fold(
+          'En pause (${s.paused.length})',
+          _showPaused,
+          () => _showPaused = !_showPaused,
+        ),
+        if (_showPaused) ...series(s.paused, resting: true),
+      ],
+    ];
   }
 }
 

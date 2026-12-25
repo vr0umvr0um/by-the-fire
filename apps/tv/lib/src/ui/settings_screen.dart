@@ -186,219 +186,239 @@ class _PlaybackSettings extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     ref.watch(userDataRevisionProvider);
-    final store = ref.watch(catalogStoreProvider);
-    final formFactor = ref.watch(formFactorProvider);
-    Widget section(String title) => Padding(
-      padding: const EdgeInsets.only(top: 32, bottom: 8),
-      child: Text(title, style: Theme.of(context).textTheme.titleLarge),
-    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        section('Affichage'),
-        const HomeRowsTile(),
-        ListTile(
-          title: const Text('Taille des affiches'),
-          subtitle: Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Wrap(
-              children: [
-                SegmentedButton<String>(
-                  showSelectedIcon: false,
-                  segments: const [
-                    ButtonSegment(value: 'small', label: Text('Petites')),
-                    ButtonSegment(value: '', label: Text('Normales')),
-                    ButtonSegment(value: 'large', label: Text('Grandes')),
-                  ],
-                  selected: {store.setting(posterSizeKey) ?? ''},
-                  onSelectionChanged: (v) {
-                    store.setSetting(
-                      posterSizeKey,
-                      v.first.isEmpty ? null : v.first,
-                    );
-                    ref.read(userDataRevisionProvider.notifier).bump();
-                  },
-                ),
-              ],
-            ),
-          ),
-        ),
-        SwitchListTile(
-          title: const Text('Réduire les animations'),
-          subtitle: const Text(
-            'Les écrans s’ouvrent sans transition : plus vif sur une box '
-            'lente.',
-          ),
-          value: store.setting(reduceMotionKey) == 'true',
-          onChanged: (on) {
-            store.setSetting(reduceMotionKey, on ? 'true' : null);
-            ref.read(userDataRevisionProvider.notifier).bump();
-          },
-        ),
-        if (formFactor == FormFactor.desktop)
-          FutureBuilder<int>(
-            future: screenCount(),
-            builder: (context, count) {
-              final screens = count.data ?? 1;
-              if (screens < 2) return const SizedBox.shrink();
-              final chosen = int.tryParse(
-                store.setting(fullscreenScreenKey) ?? '',
-              );
-              return ListTile(
-                title: const Text('Plein écran sur'),
-                trailing: DropdownButton<int?>(
-                  value: chosen != null && chosen <= screens ? chosen : null,
-                  items: [
-                    const DropdownMenuItem(
-                      child: Text('L’écran de la fenêtre'),
-                    ),
-                    for (var i = 1; i <= screens; i++)
-                      DropdownMenuItem(value: i, child: Text('Écran $i')),
-                  ],
-                  onChanged: (v) {
-                    store.setSetting(fullscreenScreenKey, v?.toString());
-                    ref.read(userDataRevisionProvider.notifier).bump();
-                  },
-                ),
-              );
-            },
-          ),
-        section('Lecture'),
-        SwitchListTile(
-          title: const Text('Reprendre la dernière chaîne au lancement'),
-          subtitle: const Text(
-            'L’app s’ouvre directement sur la chaîne regardée en dernier.',
-          ),
-          value: store.setting(resumeChannelKey) == 'true',
-          onChanged: (on) {
-            store.setSetting(resumeChannelKey, on ? 'true' : null);
-            ref.read(userDataRevisionProvider.notifier).bump();
-          },
-        ),
-        SwitchListTile(
-          title: const Text('Inverser Haut et Bas pour zapper'),
-          subtitle: const Text(
-            'Haut passe à la chaîne suivante, Bas à la précédente.',
-          ),
-          value: store.setting(invertZapKey) == 'true',
-          onChanged: (on) {
-            store.setSetting(invertZapKey, on ? 'true' : null);
-            ref.read(userDataRevisionProvider.notifier).bump();
-          },
-        ),
-        if (formFactor == FormFactor.desktop)
-          SwitchListTile(
-            title: const Text('Désentrelacer les chaînes'),
-            subtitle: const Text(
-              'Windows : enlève les lignes en peigne des chaînes en 50i. '
-              'Sur Android, l’appareil s’en charge.',
-            ),
-            value: store.setting(deinterlaceKey) == 'true',
-            onChanged: (on) {
-              store.setSetting(deinterlaceKey, on ? 'true' : null);
-              ref.read(userDataRevisionProvider.notifier).bump();
-            },
-          ),
-        if (formFactor == FormFactor.desktop)
-          SwitchListTile(
-            title: const Text('Envoyer le son Dolby et DTS à l’ampli'),
-            subtitle: const Text(
-              'Windows : pour un ampli ou une barre de son en HDMI ou en '
-              'optique. Le volume se règle alors sur l’ampli.',
-            ),
-            value: store.setting(passthroughKey) == 'true',
-            onChanged: (on) {
-              store.setSetting(passthroughKey, on ? 'true' : null);
-              ref.read(userDataRevisionProvider.notifier).bump();
-            },
-          ),
-        // Default on; off for a TV that goes dark too long at each change.
-        if (formFactor.isTv)
-          SwitchListTile(
-            title: const Text('Adapter la fréquence de l’écran à la vidéo'),
-            subtitle: const Text(
-              'Mouvements fluides : la TV passe en 50 Hz pour les chaînes '
-              'françaises, en 24 Hz pour les films. L’écran peut devenir noir '
-              'une seconde au changement.',
-            ),
-            value: store.setting(matchRateKey) != 'false',
-            onChanged: (on) {
-              store.setSetting(matchRateKey, on ? null : 'false');
-              ref.read(userDataRevisionProvider.notifier).bump();
-            },
-          ),
-        ListTile(
-          title: const Text('Saut dans un film ou un épisode'),
-          subtitle: const Text(
-            'Flèches gauche et droite, boutons du lecteur et double appui.',
-          ),
-          trailing: DropdownButton<int>(
-            value: seekStepOf(store).inSeconds,
-            items: [
-              for (final s in seekSteps)
-                DropdownMenuItem(value: s, child: Text('$s s')),
-            ],
-            onChanged: (v) {
-              store.setSetting(seekStepKey, v == 10 ? null : '$v');
-              ref.read(userDataRevisionProvider.notifier).bump();
-            },
-          ),
-        ),
-        ListTile(
-          title: const Text('Bandeau du lecteur affiché'),
-          subtitle: const Text('Après la dernière touche appuyée.'),
-          trailing: DropdownButton<int>(
-            value: overlayDelayOf(store).inSeconds,
-            items: [
-              for (final s in overlayDelays)
-                DropdownMenuItem(value: s, child: Text('$s s')),
-            ],
-            onChanged: (v) {
-              store.setSetting(overlayDelayKey, v == 4 ? null : '$v');
-              ref.read(userDataRevisionProvider.notifier).bump();
-            },
-          ),
-        ),
-        section('Guide et playlists'),
-        ListTile(
-          title: const Text('Jours de guide gardés'),
-          subtitle: const Text(
-            'Au prochain chargement du guide. Moins de jours : moins de '
-            'place et un chargement plus court.',
-          ),
-          trailing: DropdownButton<int>(
-            value: store.guideDays,
-            items: [
-              for (final d in guideDayChoices)
-                DropdownMenuItem(value: d, child: Text('$d j')),
-            ],
-            onChanged: (v) {
-              store.setSetting(guideDaysKey, v == 3 ? null : '$v');
-              ref.read(userDataRevisionProvider.notifier).bump();
-            },
-          ),
-        ),
-        ListTile(
-          title: const Text('Mise à jour des playlists'),
-          subtitle: const Text(
-            'Chaque jour à l’heure choisie (si l’app est ouverte, sinon à son '
-            'lancement suivant). Auto : toutes les 12 h.',
-          ),
-          trailing: DropdownButton<int?>(
-            value: int.tryParse(store.setting(refreshHourKey) ?? ''),
-            items: [
-              const DropdownMenuItem(child: Text('Auto')),
-              for (var h = 0; h < 24; h++)
-                DropdownMenuItem(value: h, child: Text('$h h')),
-            ],
-            onChanged: (v) {
-              store.setSetting(refreshHourKey, v?.toString());
-              ref.read(userDataRevisionProvider.notifier).bump();
-            },
-          ),
-        ),
+        _section(context, 'Affichage'),
+        ..._display(ref),
+        _section(context, 'Lecture'),
+        ..._playback(ref),
+        _section(context, 'Guide et playlists'),
+        ..._guide(ref),
       ],
     );
+  }
+
+  Widget _section(BuildContext context, String title) => Padding(
+    padding: const EdgeInsets.only(top: 32, bottom: 8),
+    child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+  );
+
+  List<Widget> _display(WidgetRef ref) {
+    final store = ref.watch(catalogStoreProvider);
+    final formFactor = ref.watch(formFactorProvider);
+    return [
+      const HomeRowsTile(),
+      ListTile(
+        title: const Text('Taille des affiches'),
+        subtitle: Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Wrap(
+            children: [
+              SegmentedButton<String>(
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(value: 'small', label: Text('Petites')),
+                  ButtonSegment(value: '', label: Text('Normales')),
+                  ButtonSegment(value: 'large', label: Text('Grandes')),
+                ],
+                selected: {store.setting(posterSizeKey) ?? ''},
+                onSelectionChanged: (v) {
+                  store.setSetting(
+                    posterSizeKey,
+                    v.first.isEmpty ? null : v.first,
+                  );
+                  ref.read(userDataRevisionProvider.notifier).bump();
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+      SwitchListTile(
+        title: const Text('Réduire les animations'),
+        subtitle: const Text(
+          'Les écrans s’ouvrent sans transition : plus vif sur une box '
+          'lente.',
+        ),
+        value: store.setting(reduceMotionKey) == 'true',
+        onChanged: (on) {
+          store.setSetting(reduceMotionKey, on ? 'true' : null);
+          ref.read(userDataRevisionProvider.notifier).bump();
+        },
+      ),
+      if (formFactor == FormFactor.desktop)
+        FutureBuilder<int>(
+          future: screenCount(),
+          builder: (context, count) {
+            final screens = count.data ?? 1;
+            if (screens < 2) return const SizedBox.shrink();
+            final chosen = int.tryParse(
+              store.setting(fullscreenScreenKey) ?? '',
+            );
+            return ListTile(
+              title: const Text('Plein écran sur'),
+              trailing: DropdownButton<int?>(
+                value: chosen != null && chosen <= screens ? chosen : null,
+                items: [
+                  const DropdownMenuItem(child: Text('L’écran de la fenêtre')),
+                  for (var i = 1; i <= screens; i++)
+                    DropdownMenuItem(value: i, child: Text('Écran $i')),
+                ],
+                onChanged: (v) {
+                  store.setSetting(fullscreenScreenKey, v?.toString());
+                  ref.read(userDataRevisionProvider.notifier).bump();
+                },
+              ),
+            );
+          },
+        ),
+    ];
+  }
+
+  List<Widget> _playback(WidgetRef ref) {
+    final store = ref.watch(catalogStoreProvider);
+    final formFactor = ref.watch(formFactorProvider);
+    return [
+      SwitchListTile(
+        title: const Text('Reprendre la dernière chaîne au lancement'),
+        subtitle: const Text(
+          'L’app s’ouvre directement sur la chaîne regardée en dernier.',
+        ),
+        value: store.setting(resumeChannelKey) == 'true',
+        onChanged: (on) {
+          store.setSetting(resumeChannelKey, on ? 'true' : null);
+          ref.read(userDataRevisionProvider.notifier).bump();
+        },
+      ),
+      SwitchListTile(
+        title: const Text('Inverser Haut et Bas pour zapper'),
+        subtitle: const Text(
+          'Haut passe à la chaîne suivante, Bas à la précédente.',
+        ),
+        value: store.setting(invertZapKey) == 'true',
+        onChanged: (on) {
+          store.setSetting(invertZapKey, on ? 'true' : null);
+          ref.read(userDataRevisionProvider.notifier).bump();
+        },
+      ),
+      if (formFactor == FormFactor.desktop)
+        SwitchListTile(
+          title: const Text('Désentrelacer les chaînes'),
+          subtitle: const Text(
+            'Windows : enlève les lignes en peigne des chaînes en 50i. '
+            'Sur Android, l’appareil s’en charge.',
+          ),
+          value: store.setting(deinterlaceKey) == 'true',
+          onChanged: (on) {
+            store.setSetting(deinterlaceKey, on ? 'true' : null);
+            ref.read(userDataRevisionProvider.notifier).bump();
+          },
+        ),
+      if (formFactor == FormFactor.desktop)
+        SwitchListTile(
+          title: const Text('Envoyer le son Dolby et DTS à l’ampli'),
+          subtitle: const Text(
+            'Windows : pour un ampli ou une barre de son en HDMI ou en '
+            'optique. Le volume se règle alors sur l’ampli.',
+          ),
+          value: store.setting(passthroughKey) == 'true',
+          onChanged: (on) {
+            store.setSetting(passthroughKey, on ? 'true' : null);
+            ref.read(userDataRevisionProvider.notifier).bump();
+          },
+        ),
+      // Default on; off for a TV that goes dark too long at each change.
+      if (formFactor.isTv)
+        SwitchListTile(
+          title: const Text('Adapter la fréquence de l’écran à la vidéo'),
+          subtitle: const Text(
+            'Mouvements fluides : la TV passe en 50 Hz pour les chaînes '
+            'françaises, en 24 Hz pour les films. L’écran peut devenir noir '
+            'une seconde au changement.',
+          ),
+          value: store.setting(matchRateKey) != 'false',
+          onChanged: (on) {
+            store.setSetting(matchRateKey, on ? null : 'false');
+            ref.read(userDataRevisionProvider.notifier).bump();
+          },
+        ),
+      ListTile(
+        title: const Text('Saut dans un film ou un épisode'),
+        subtitle: const Text(
+          'Flèches gauche et droite, boutons du lecteur et double appui.',
+        ),
+        trailing: DropdownButton<int>(
+          value: seekStepOf(store).inSeconds,
+          items: [
+            for (final s in seekSteps)
+              DropdownMenuItem(value: s, child: Text('$s s')),
+          ],
+          onChanged: (v) {
+            store.setSetting(seekStepKey, v == 10 ? null : '$v');
+            ref.read(userDataRevisionProvider.notifier).bump();
+          },
+        ),
+      ),
+      ListTile(
+        title: const Text('Bandeau du lecteur affiché'),
+        subtitle: const Text('Après la dernière touche appuyée.'),
+        trailing: DropdownButton<int>(
+          value: overlayDelayOf(store).inSeconds,
+          items: [
+            for (final s in overlayDelays)
+              DropdownMenuItem(value: s, child: Text('$s s')),
+          ],
+          onChanged: (v) {
+            store.setSetting(overlayDelayKey, v == 4 ? null : '$v');
+            ref.read(userDataRevisionProvider.notifier).bump();
+          },
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _guide(WidgetRef ref) {
+    final store = ref.watch(catalogStoreProvider);
+    return [
+      ListTile(
+        title: const Text('Jours de guide gardés'),
+        subtitle: const Text(
+          'Au prochain chargement du guide. Moins de jours : moins de '
+          'place et un chargement plus court.',
+        ),
+        trailing: DropdownButton<int>(
+          value: store.guideDays,
+          items: [
+            for (final d in guideDayChoices)
+              DropdownMenuItem(value: d, child: Text('$d j')),
+          ],
+          onChanged: (v) {
+            store.setSetting(guideDaysKey, v == 3 ? null : '$v');
+            ref.read(userDataRevisionProvider.notifier).bump();
+          },
+        ),
+      ),
+      ListTile(
+        title: const Text('Mise à jour des playlists'),
+        subtitle: const Text(
+          'Chaque jour à l’heure choisie (si l’app est ouverte, sinon à son '
+          'lancement suivant). Auto : toutes les 12 h.',
+        ),
+        trailing: DropdownButton<int?>(
+          value: int.tryParse(store.setting(refreshHourKey) ?? ''),
+          items: [
+            const DropdownMenuItem(child: Text('Auto')),
+            for (var h = 0; h < 24; h++)
+              DropdownMenuItem(value: h, child: Text('$h h')),
+          ],
+          onChanged: (v) {
+            store.setSetting(refreshHourKey, v?.toString());
+            ref.read(userDataRevisionProvider.notifier).bump();
+          },
+        ),
+      ),
+    ];
   }
 }
 
