@@ -25,6 +25,7 @@ String downloadLine(Download d) => switch (d.status) {
         ? formatBytes(d.received)
         : '${formatBytes(d.received)} sur ${formatBytes(d.total!)}',
   DownloadStatus.done => 'Téléchargé · ${formatBytes(d.received)}',
+  DownloadStatus.failed when d.error != null => 'Interrompu : ${d.error}',
   DownloadStatus.failed => 'Interrompu, à reprendre',
 };
 

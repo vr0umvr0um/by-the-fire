@@ -5,6 +5,7 @@ import 'package:btf_catalog/btf_catalog.dart';
 import 'package:btf_tv/src/data/downloads.dart';
 import 'package:btf_tv/src/data/following_episode.dart';
 import 'package:btf_tv/src/data/providers.dart';
+import 'package:btf_tv/src/platform/download_host.dart';
 import 'package:btf_tv/src/ui/downloads_screen.dart';
 import 'package:btf_tv/src/ui/vod_player_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -23,6 +24,17 @@ const entry = VodEntry(
   watch: WatchTarget.episode(1396, 1, 2),
 );
 
+class _Host extends DownloadHost {
+  int? free;
+  final asked = <String?>[];
+
+  @override
+  Future<int?> freeSpace(Directory dir) async => free;
+
+  @override
+  Future<void> keepGoing(String? title) async => asked.add(title);
+}
+
 void main() {
   late Directory dir;
   late HttpServer server;
@@ -30,6 +42,8 @@ void main() {
   var wifi = true;
   var online = true;
   var stalls = false;
+  var status = HttpStatus.ok;
+  late _Host host;
   final video = List<int>.generate(200000, (i) => i % 251);
   var ranges = <String?>[];
 
@@ -39,6 +53,8 @@ void main() {
     wifi = true;
     online = true;
     stalls = false;
+    status = HttpStatus.ok;
+    host = _Host();
     store = CatalogStore.inMemory();
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((request) async {
@@ -48,6 +64,10 @@ void main() {
           ? 0
           : int.parse(RegExp(r'bytes=(\d+)-').firstMatch(range)!.group(1)!);
       final response = request.response;
+      if (status != HttpStatus.ok) {
+        response.statusCode = status;
+        return response.close();
+      }
       if (from > 0) response.statusCode = HttpStatus.partialContent;
       response.contentLength = video.length - from;
       if (stalls) {
@@ -82,6 +102,7 @@ void main() {
           (e) async => online ? after : throw const SocketException('offline'),
         ),
         onWifiProvider.overrideWithValue(() async => wifi),
+        downloadHostProvider.overrideWithValue(host),
         downloadRetryProvider.overrideWithValue(
           const Duration(milliseconds: 50),
         ),
@@ -140,6 +161,42 @@ void main() {
     await again.read(downloadsProvider.notifier).remove(entry);
     expect(again.read(downloadsProvider), isEmpty);
     expect(dir.listSync(), isEmpty);
+  });
+
+  test('the system is kept going only while something downloads', () async {
+    final c = container();
+    await c.read(downloadsProvider.notifier).add([entry, after]);
+    await settled(c);
+    await settled(c, after);
+    await pumpEventQueue();
+    expect(host.asked.nonNulls, [
+      'Breaking Bad · S01E02 · Le choix',
+      'Breaking Bad · S01E03 · La suite',
+    ]);
+    expect(host.asked.last, isNull);
+  });
+
+  test('a download that fails says why, and can be resumed', () async {
+    final c = container();
+    final downloads = c.read(downloadsProvider.notifier);
+    Future<String> line() async {
+      await downloads.add([entry]);
+      return downloadLine(await settled(c));
+    }
+
+    status = HttpStatus.forbidden;
+    expect(await line(), 'Interrompu : refusé par la source (403)');
+    status = HttpStatus.notFound;
+    expect(await line(), 'Interrompu : introuvable chez la source');
+    status = HttpStatus.ok;
+
+    host.free = 1000;
+    expect(await line(), 'Interrompu : il faut 0 Mo, il reste 0 Mo');
+    expect(File('${dir.path}/${downloadKey(entry)}.part').existsSync(), false);
+
+    host.free = video.length;
+    expect(await line(), startsWith('Téléchargé'));
+    expect(c.read(downloadsProvider).values.single.error, isNull);
   });
 
   test('the folder is only made by a download, even once deleted', () async {

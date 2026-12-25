@@ -8,6 +8,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../platform/android_apps.dart';
+import '../platform/download_host.dart';
+import '../ui/downloads_screen.dart' show formatBytes;
 import '../ui/vod_player_screen.dart' show VodEntry;
 import 'following_episode.dart';
 import 'providers.dart';
@@ -101,6 +103,7 @@ class Download {
     this.received = 0,
     this.total,
     this.file,
+    this.error,
   });
 
   final VodEntry entry;
@@ -116,6 +119,9 @@ class Download {
   /// The video, once done.
   final File? file;
 
+  /// Why it failed, when known.
+  final String? error;
+
   double? get fraction =>
       total == null || total == 0 ? null : (received / total!).clamp(0, 1);
 
@@ -124,6 +130,7 @@ class Download {
     int? received,
     int? total,
     File? file,
+    String? error,
   }) => Download(
     entry,
     dir: dir,
@@ -131,8 +138,32 @@ class Download {
     received: received ?? this.received,
     total: total ?? this.total,
     file: file ?? this.file,
+    error: error,
   );
 }
+
+/// Stops a download, for a reason to show.
+class _Stop implements Exception {
+  const _Stop(this.reason);
+
+  _Stop.http(int status)
+    : reason = switch (status) {
+        401 || 403 => 'refusé par la source ($status)',
+        404 || 410 => 'introuvable chez la source',
+        _ => 'erreur de la source ($status)',
+      };
+
+  final String reason;
+}
+
+String _reason(Object error) => switch (error) {
+  _Stop(:final reason) => reason,
+  // The disk is full: Linux, then Windows.
+  FileSystemException(osError: OSError(errorCode: 28 || 39 || 112)) =>
+    'plus de place',
+  FileSystemException() => 'dossier inaccessible',
+  _ => 'source injoignable',
+};
 
 /// Identifies [e], and names its files other than the video:
 /// `3-episode-12345`.
@@ -423,19 +454,22 @@ class Downloads extends Notifier<Map<String, Download>> {
       // What was received is in its first folder.
       final dir = d != null && await d.dir.exists() ? d.dir : await _dir;
       var status = DownloadStatus.queued;
+      String? error;
       try {
         // Made here: it may have been deleted since the launch.
         await dir.create(recursive: true);
         await File(_path(dir, key, '.json'))
             .writeAsString(jsonEncode(_describe(e)));
-      } on FileSystemException {
+      } on FileSystemException catch (e) {
         status = DownloadStatus.failed; // A disk unplugged.
+        error = _reason(e);
       }
       next[key] = Download(
         e,
         dir: dir,
         status: status,
         received: d?.received ?? 0,
+        error: error,
       );
     }
     state = next;
@@ -469,6 +503,7 @@ class Downloads extends Notifier<Map<String, Download>> {
   Future<void> _run() async {
     if (_running) return;
     _running = true;
+    final host = ref.read(downloadHostProvider);
     try {
       while (true) {
         if (_wanted.isNotEmpty) {
@@ -498,10 +533,14 @@ class Downloads extends Notifier<Map<String, Download>> {
         }
         // Removed meanwhile.
         if (!state.containsKey(next.key)) continue;
+        await host.keepGoing(
+          [next.value.entry.title, ?next.value.entry.subtitle].join(' · '),
+        );
         await _download(next.key, next.value);
       }
     } finally {
       _running = false;
+      unawaited(host.keepGoing(null));
     }
   }
 
@@ -526,7 +565,7 @@ class Downloads extends Notifier<Map<String, Download>> {
     _cancelled = false;
     try {
       final url = await ref.read(downloadUrlProvider)(e);
-      if (url == null) throw const FileSystemException('no address');
+      if (url == null) throw const _Stop('adresse introuvable');
       final client = _client ??= HttpClient();
       final request = await client.getUrl(url);
       ref
@@ -538,11 +577,20 @@ class Downloads extends Notifier<Map<String, Download>> {
       final response = await request.close();
       final resumed = response.statusCode == HttpStatus.partialContent;
       if (response.statusCode != HttpStatus.ok && !resumed) {
-        throw HttpException('HTTP ${response.statusCode}');
+        throw _Stop.http(response.statusCode);
       }
       var received = resumed ? had : 0;
       final length = response.contentLength;
       final total = length < 0 ? null : received + length;
+      final free = await ref.read(downloadHostProvider).freeSpace(dir);
+      if (free != null && free < length) {
+        // Not one byte of it is wanted.
+        _client?.close(force: true);
+        _client = null;
+        throw _Stop(
+          'il faut ${formatBytes(length)}, il reste ${formatBytes(free)}',
+        );
+      }
       final sink = part.openWrite(
         mode: resumed ? FileMode.append : FileMode.write,
       );
@@ -567,7 +615,7 @@ class Downloads extends Notifier<Map<String, Download>> {
         await sink.close();
       }
       if (total != null && received < total) {
-        throw const HttpException('incomplete');
+        throw const _Stop('connexion coupée');
       }
       if (_cancelled) throw const HttpException('removed');
       final video = _name(dir, e, part);
@@ -580,7 +628,7 @@ class Downloads extends Notifier<Map<String, Download>> {
           file: video,
         ),
       );
-    } on Object {
+    } on Object catch (e) {
       if (_cancelled) {
         // Windows deletes no open file: remove() could not, before now.
         if (!state.containsKey(key)) {
@@ -601,6 +649,7 @@ class Downloads extends Notifier<Map<String, Download>> {
         (d) => d.copyWith(
           status: status,
           received: part.existsSync() ? part.lengthSync() : 0,
+          error: status == DownloadStatus.failed ? _reason(e) : null,
         ),
       );
     }

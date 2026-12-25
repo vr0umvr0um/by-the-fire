@@ -6,8 +6,18 @@
 
 #include <iterator>
 #include <optional>
+#include <string>
 
 #include "flutter/generated_plugin_registrant.h"
+
+static std::wstring Utf16FromUtf8(const std::string& text) {
+  const int size = static_cast<int>(text.size());
+  const int length =
+      ::MultiByteToWideChar(CP_UTF8, 0, text.data(), size, nullptr, 0);
+  std::wstring wide(length, L'\0');
+  ::MultiByteToWideChar(CP_UTF8, 0, text.data(), size, wide.data(), length);
+  return wide;
+}
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -133,6 +143,25 @@ bool FlutterWindow::OnCreate() {
           const auto* on = std::get_if<bool>(call.arguments());
           SetMediaKeys(on != nullptr && *on);
           result->Success();
+        } else if (call.method_name() == "keepAwake") {
+          // While it downloads: the screen may go off, not the computer.
+          const auto* on = std::get_if<bool>(call.arguments());
+          ::SetThreadExecutionState(
+              on != nullptr && *on ? ES_CONTINUOUS | ES_SYSTEM_REQUIRED
+                                   : ES_CONTINUOUS);
+          result->Success();
+        } else if (call.method_name() == "freeSpace") {
+          // Bytes left in a folder; null when it cannot be read.
+          ULARGE_INTEGER free{};
+          const auto* path = std::get_if<std::string>(call.arguments());
+          if (path != nullptr &&
+              ::GetDiskFreeSpaceExW(Utf16FromUtf8(*path).c_str(), &free,
+                                    nullptr, nullptr)) {
+            result->Success(flutter::EncodableValue(
+                static_cast<int64_t>(free.QuadPart)));
+          } else {
+            result->Success();
+          }
         } else {
           result->NotImplemented();
         }
