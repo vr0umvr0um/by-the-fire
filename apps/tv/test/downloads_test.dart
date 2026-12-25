@@ -84,7 +84,7 @@ void main() {
         downloadRetryProvider.overrideWithValue(
           const Duration(milliseconds: 50),
         ),
-        downloadsDirProvider.overrideWith((ref) async => dir),
+        defaultDownloadsDirProvider.overrideWith((ref) async => dir),
         downloadUrlProvider.overrideWithValue(
           (e) async => Uri.parse(
             'http://127.0.0.1:${server.port}/series/user/secret/${e.externalId}.mkv',
@@ -212,6 +212,77 @@ void main() {
       File('${dir.path}/Mission Impossible Qui.mp4').existsSync(),
       isFalse,
     );
+  });
+
+  test('another folder can be chosen; what was downloaded stays', () async {
+    final other = await Directory.systemTemp.createTemp('btf_other');
+    addTearDown(() => other.delete(recursive: true));
+    final c = container();
+    await c.read(downloadsProvider.notifier).add([entry]);
+    await settled(c);
+
+    expect(await c.read(downloadsProvider.notifier).useFolder(other), isTrue);
+    expect((await c.read(downloadsDirProvider.future)).path, other.path);
+    expect(other.listSync(), isEmpty);
+    await c.read(downloadsProvider.notifier).add([after]);
+    final second = await settled(c, after);
+    expect(second.file!.parent.path, other.path);
+
+    // At the next launch both are found, and each is removed where it is.
+    final again = container();
+    expect((await settled(again)).file!.parent.path, dir.path);
+    expect((await settled(again, after)).file!.parent.path, other.path);
+    await again.read(downloadsProvider.notifier).remove(entry);
+    expect(dir.listSync(), isEmpty);
+    expect(other.listSync(), hasLength(2));
+    await again.read(downloadsProvider.notifier).remove(after);
+    expect(other.listSync(), isEmpty);
+  });
+
+  test('stopped midway, a download goes on in its first folder', () async {
+    final other = await Directory.systemTemp.createTemp('btf_other');
+    addTearDown(() => other.delete(recursive: true));
+    final key = downloadKey(entry);
+    await File('${dir.path}/$key.json').writeAsString(
+      jsonEncode({
+        'source': 3,
+        'kind': 'episode',
+        'id': '12345',
+        'title': 'Breaking Bad',
+        'container': 'mkv',
+      }),
+    );
+    await File('${dir.path}/$key.part').writeAsBytes(video.sublist(0, 50000));
+    final c = container();
+    await settled(c);
+    await c.read(downloadsProvider.notifier).useFolder(other);
+    await c.read(downloadsProvider.notifier).add([entry]);
+    for (
+      var i = 0;
+      i < 100 && c.read(downloadsProvider)[key]!.status != DownloadStatus.done;
+      i++
+    ) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    final d = c.read(downloadsProvider)[key]!;
+    expect(ranges, ['bytes=50000-']);
+    expect(d.file!.parent.path, dir.path);
+    expect(await d.file!.readAsBytes(), video);
+  });
+
+  test('a folder that cannot be used is refused, or said once gone', () async {
+    final c = container();
+    // A file, where a folder should be.
+    final file = await File('${dir.path}/film').create();
+    final downloads = c.read(downloadsProvider.notifier);
+    expect(await downloads.useFolder(Directory(file.path)), isFalse);
+    expect((await c.read(downloadsDirProvider.future)).path, dir.path);
+
+    // A disk unplugged since.
+    store.setSetting(downloadDirsKey, '${file.path}/gone');
+    c.invalidate(downloadsDirProvider);
+    await downloads.add([entry]);
+    expect((await settled(c)).status, DownloadStatus.failed);
   });
 
   test('a file named .video by an earlier version is renamed', () async {

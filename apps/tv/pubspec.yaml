@@ -25,6 +25,7 @@ dependencies:
   qr_flutter: ^4.1.0
   mobile_scanner: ^7.5.1
   url_launcher: ^6.3.3
+  file_picker: ^13.6.3
 
 dev_dependencies:
   flutter_test:

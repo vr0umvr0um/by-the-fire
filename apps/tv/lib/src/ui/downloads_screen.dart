@@ -1,5 +1,8 @@
+import 'dart:io';
+
 import 'package:btf_catalog/btf_catalog.dart';
 import 'package:btf_ui/btf_ui.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -54,6 +57,17 @@ Future<bool> _confirmRemove(
       ),
     ) ??
     false;
+
+/// The system's folder picker, replaced in the tests; null when cancelled.
+final pickFolderProvider = Provider<Future<String?> Function(String? from)>(
+  (ref) => (from) async {
+    final folder = await FilePicker.pickDirectory(
+      dialogTitle: 'Dossier des téléchargements',
+      initialDirectory: from,
+    );
+    return folder?.toFilePath();
+  },
+);
 
 /// Download, its progress, or remove: next to a movie or an episode.
 class DownloadButton extends ConsumerWidget {
@@ -117,7 +131,6 @@ class DownloadsScreen extends ConsumerWidget {
             ? t
             : (a.entry.subtitle ?? '').compareTo(b.entry.subtitle ?? '');
       });
-    final dir = ref.watch(downloadsDirProvider).value;
     return Scaffold(
       appBar: AppBar(title: const Text('Téléchargements')),
       body: ListView(
@@ -173,14 +186,6 @@ class DownloadsScreen extends ConsumerWidget {
                     )
                   : null,
             ),
-          if (dir != null)
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text(
-                'Dossier : ${dir.path}',
-                style: const TextStyle(fontSize: 12, color: BtfColors.blush),
-              ),
-            ),
         ],
       ),
     );
@@ -195,11 +200,67 @@ class _DownloadOptions extends ConsumerStatefulWidget {
 }
 
 class _DownloadOptionsState extends ConsumerState<_DownloadOptions> {
+  Future<void> _chooseFolder(Directory? current) async {
+    final places = await ref.read(downloadPlacesProvider.future);
+    if (!mounted) return;
+    final Directory? chosen;
+    if (places.isEmpty) {
+      final path = await ref.read(pickFolderProvider)(
+        current != null && current.existsSync() ? current.path : null,
+      );
+      chosen = path == null ? null : Directory(path);
+    } else {
+      chosen = await showDialog<Directory>(
+        context: context,
+        builder: (context) => SimpleDialog(
+          title: const Text('Dossier des téléchargements'),
+          children: [
+            for (final (label, dir) in places)
+              ListTile(
+                autofocus: dir.path == current?.path,
+                title: Text(label),
+                trailing: dir.path == current?.path
+                    ? const Icon(Icons.check)
+                    : null,
+                onTap: () => Navigator.pop(context, dir),
+              ),
+          ],
+        ),
+      );
+    }
+    if (chosen == null || chosen.path == current?.path) return;
+    final done = await ref.read(downloadsProvider.notifier).useFolder(chosen);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          done
+              ? 'Les prochains téléchargements iront dans ce dossier. '
+                    'Les autres restent où ils sont.'
+              : 'Impossible d’écrire dans ce dossier. Choisis-en un autre.',
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = ref.watch(catalogStoreProvider);
+    final dir = ref.watch(downloadsDirProvider).value;
+    final missing =
+        dir != null &&
+        store.setting(downloadDirsKey) != null &&
+        !dir.existsSync();
     return Column(
       children: [
+        ListTile(
+          title: const Text('Dossier des téléchargements'),
+          subtitle: dir == null
+              ? null
+              : Text(missing ? '${dir.path} (introuvable)' : dir.path),
+          trailing: const Icon(Icons.folder_open),
+          onTap: () => _chooseFolder(dir),
+        ),
         if (ref.watch(formFactorProvider).isMobile)
           SwitchListTile(
             title: const Text('Télécharger en Wi-Fi uniquement'),

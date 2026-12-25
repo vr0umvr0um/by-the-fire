@@ -11,9 +11,10 @@ import '../ui/vod_player_screen.dart' show VodEntry;
 import 'following_episode.dart';
 import 'providers.dart';
 
-/// Where the files go: the app's own folder on Android (no permission,
-/// removed with the app), « Téléchargements\By The Fire » on Windows.
-final downloadsDirProvider = FutureProvider<Directory>((ref) async {
+/// Where the files go unless another folder is chosen: the app's own on
+/// Android (no permission, removed with the app),
+/// « Téléchargements\By The Fire » on Windows.
+final defaultDownloadsDirProvider = FutureProvider<Directory>((ref) async {
   final base = Platform.isAndroid
       ? await getExternalStorageDirectory()
       : Platform.isWindows
@@ -24,6 +25,46 @@ final downloadsDirProvider = FutureProvider<Directory>((ref) async {
     '${Platform.pathSeparator}By The Fire',
   );
 });
+
+/// Setting: the folders chosen on this device, one per line, the one in use
+/// first. The others still hold what was downloaded there.
+const downloadDirsKey = 'tv.downloads.dirs';
+
+List<String> _chosenDirs(CatalogStore store) => [
+  for (final path in (store.setting(downloadDirsKey) ?? '').split('\n'))
+    if (path.isNotEmpty) path,
+];
+
+/// Where the next files go.
+final downloadsDirProvider = FutureProvider<Directory>((ref) async {
+  final chosen = _chosenDirs(ref.watch(catalogStoreProvider)).firstOrNull;
+  return chosen == null
+      ? await ref.watch(defaultDownloadsDirProvider.future)
+      : Directory(chosen);
+});
+
+/// The folders an Android app may write to without asking, from its own
+/// one on each storage (the device's first).
+List<(String, Directory)> androidPlaces(List<Directory> own) => [
+  for (final (i, dir) in own.indexed) ...[
+    (
+      i == 0 ? 'Dossier de l’application' : 'Carte SD ou clé USB',
+      Directory('${dir.path}/By The Fire'),
+    ),
+    if (i == 0)
+      (
+        'Téléchargements de l’appareil',
+        Directory('${dir.path.split('/Android/').first}/Download/By The Fire'),
+      ),
+  ],
+];
+
+/// The folders to choose from; empty where any can be picked (Windows).
+final downloadPlacesProvider = FutureProvider<List<(String, Directory)>>(
+  (ref) async => Platform.isAndroid
+      ? androidPlaces(await getExternalStorageDirectories() ?? const [])
+      : const [],
+);
 
 /// The address of an entry, built when needed: the Xtream one carries the
 /// credentials, so it is never written down.
@@ -54,6 +95,7 @@ enum DownloadStatus { queued, waiting, running, done, failed }
 class Download {
   const Download(
     this.entry, {
+    required this.dir,
     required this.status,
     this.received = 0,
     this.total,
@@ -61,6 +103,9 @@ class Download {
   });
 
   final VodEntry entry;
+
+  /// The folder of its files.
+  final Directory dir;
   final DownloadStatus status;
   final int received;
 
@@ -80,6 +125,7 @@ class Download {
     File? file,
   }) => Download(
     entry,
+    dir: dir,
     status: status ?? this.status,
     received: received ?? this.received,
     total: total ?? this.total,
@@ -198,14 +244,27 @@ class Downloads extends Notifier<Map<String, Download>> {
 
   /// The files already there, from an earlier launch.
   Future<void> _read() async {
-    final Directory dir;
+    final paths = {..._chosenDirs(ref.read(catalogStoreProvider))};
     try {
-      dir = await _dir;
+      paths.add((await ref.read(defaultDownloadsDirProvider.future)).path);
     } on Object {
-      return; // No folder to read (a platform without one, the tests).
+      // No folder of its own (a platform without one, the tests).
     }
-    if (!await dir.exists()) return;
     final found = <String, Download>{};
+    for (final path in paths) {
+      try {
+        await _readDir(Directory(path), found);
+      } on FileSystemException {
+        continue; // A disk unplugged.
+      }
+    }
+    if (!ref.mounted) return;
+    state = {...found, ...state};
+    if (_wanted.isNotEmpty) unawaited(_run());
+  }
+
+  Future<void> _readDir(Directory dir, Map<String, Download> found) async {
+    if (!await dir.exists()) return;
     await for (final f in dir.list()) {
       if (f is! File || !f.path.endsWith('.json')) continue;
       try {
@@ -214,6 +273,7 @@ class Downloads extends Notifier<Map<String, Download>> {
         final e = _entryOf(described);
         if (e == null) continue;
         final key = downloadKey(e);
+        if (found[key]?.file != null) continue;
         if (await File(_path(dir, key, '.next')).exists()) _wanted[key] = e;
         // Named `.video` by the versions up to 0.34.2.
         var video = File(
@@ -230,6 +290,7 @@ class Downloads extends Notifier<Map<String, Download>> {
           final size = await video.length();
           found[key] = Download(
             e,
+            dir: dir,
             status: DownloadStatus.done,
             received: size,
             total: size,
@@ -240,6 +301,7 @@ class Downloads extends Notifier<Map<String, Download>> {
           final part = File(_path(dir, key, '.part'));
           found[key] = Download(
             e,
+            dir: dir,
             status: DownloadStatus.failed,
             received: await part.exists() ? await part.length() : 0,
           );
@@ -248,21 +310,40 @@ class Downloads extends Notifier<Map<String, Download>> {
         continue;
       }
     }
-    state = {...found, ...state};
-    if (_wanted.isNotEmpty) unawaited(_run());
+  }
+
+  /// Puts the next downloads in [dir]; false when it cannot be written to.
+  /// Those already there stay where they are.
+  Future<bool> useFolder(Directory dir) async {
+    try {
+      await dir.create(recursive: true);
+      final probe = File(_path(dir, 'by-the-fire', '.part'));
+      await probe.writeAsString('');
+      await probe.delete();
+    } on FileSystemException {
+      return false;
+    }
+    final store = ref.read(catalogStoreProvider);
+    store.setSetting(
+      downloadDirsKey,
+      {dir.path, ..._chosenDirs(store)}.join('\n'),
+    );
+    ref.invalidate(downloadsDirProvider);
+    return true;
   }
 
   /// [e] was watched: the next episode is downloaded when [e] was, and the
   /// setting asks for it.
   Future<void> watched(VodEntry e) async {
     final key = downloadKey(e);
+    final d = state[key];
     if (e.kind != ContentKind.episode ||
-        fileOf(e) == null ||
+        d?.file == null ||
         ref.read(catalogStoreProvider).setting(downloadNextKey) != 'true') {
       return;
     }
     _wanted[key] = e;
-    await File(_path(await _dir, key, '.next')).create();
+    await File(_path(d!.dir, key, '.next')).create();
     await _run();
   }
 
@@ -279,7 +360,7 @@ class Downloads extends Notifier<Map<String, Download>> {
       }
       if (_wanted.remove(key) == null) continue; // Removed meanwhile.
       if (next != null) await add([next]);
-      final marker = File(_path(await _dir, key, '.next'));
+      final marker = File(_path(state[key]?.dir ?? await _dir, key, '.next'));
       if (await marker.exists()) await marker.delete();
     }
   }
@@ -289,18 +370,26 @@ class Downloads extends Notifier<Map<String, Download>> {
 
   /// Adds [entries] to the queue (those already there are left as they are).
   Future<void> add(Iterable<VodEntry> entries) async {
-    // Made here: it may have been deleted since the launch.
-    final dir = await (await _dir).create(recursive: true);
     final next = {...state};
     for (final e in entries) {
       final key = downloadKey(e);
       final d = next[key];
       if (d != null && d.status != DownloadStatus.failed) continue;
-      await File(_path(dir, key, '.json'))
-          .writeAsString(jsonEncode(_describe(e)));
+      // What was received is in its first folder.
+      final dir = d != null && await d.dir.exists() ? d.dir : await _dir;
+      var status = DownloadStatus.queued;
+      try {
+        // Made here: it may have been deleted since the launch.
+        await dir.create(recursive: true);
+        await File(_path(dir, key, '.json'))
+            .writeAsString(jsonEncode(_describe(e)));
+      } on FileSystemException {
+        status = DownloadStatus.failed; // A disk unplugged.
+      }
       next[key] = Download(
         e,
-        status: DownloadStatus.queued,
+        dir: dir,
+        status: status,
         received: d?.received ?? 0,
       );
     }
@@ -317,9 +406,9 @@ class Downloads extends Notifier<Map<String, Download>> {
       _client = null;
     }
     final video = fileOf(e);
+    final dir = state[key]?.dir ?? await _dir;
     state = {...state}..remove(key);
     _wanted.remove(key);
-    final dir = await _dir;
     for (final f in [
       ?video,
       for (final ext in ['.part', '.json', '.next']) File(_path(dir, key, ext)),
@@ -364,7 +453,7 @@ class Downloads extends Notifier<Map<String, Download>> {
         }
         // Removed meanwhile.
         if (!state.containsKey(next.key)) continue;
-        await _download(next.key, next.value.entry);
+        await _download(next.key, next.value);
       }
     } finally {
       _running = false;
@@ -385,9 +474,9 @@ class Downloads extends Notifier<Map<String, Download>> {
     if (d != null) state = {...state, key: change(d)};
   }
 
-  Future<void> _download(String key, VodEntry e) async {
+  Future<void> _download(String key, Download download) async {
+    final Download(entry: e, :dir) = download;
     _set(key, (d) => d.copyWith(status: DownloadStatus.running));
-    final dir = await _dir;
     final part = File(_path(dir, key, '.part'));
     _cancelled = false;
     try {
