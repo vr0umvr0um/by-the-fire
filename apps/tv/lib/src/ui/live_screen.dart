@@ -377,7 +377,8 @@ class ChannelRow extends ConsumerWidget {
                 Row(
                   children: [
                     SizedBox(
-                      width: 160,
+                      // A phone held upright: room for what comes next.
+                      width: MediaQuery.sizeOf(context).width < 600 ? 48 : 160,
                       child: LinearProgressIndicator(
                         value: current.progress(now),
                         minHeight: 2,
