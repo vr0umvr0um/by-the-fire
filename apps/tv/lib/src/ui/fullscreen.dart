@@ -9,6 +9,9 @@ import 'package:media_kit_video/media_kit_video.dart';
 
 const _window = MethodChannel('bythefire/window');
 
+/// Android: the keys of the players' media session (VideoPlayers.kt).
+const _session = MethodChannel('app.bythefire.tv/keys');
+
 /// Setting, Windows: the screen the players fill, 1, 2…; none for the one
 /// the window is on.
 const fullscreenScreenKey = 'tv.window.screen';
@@ -62,16 +65,17 @@ Future<void> setWindowPip(bool on, CatalogStore store) async {
 
 void Function(String key)? _mediaKey;
 
-/// Windows, while a player is open: the media keys (`playPause`, `next`,
-/// `previous`, `stop`) go to [onKey] even when another window has the
-/// focus. The last player opened has them.
+/// While a player is open, the media keys (`playPause`, `next`, `previous`,
+/// `stop`) go to [onKey]: even when another window has the focus (Windows),
+/// and those of a headset (Android). The last player opened has them.
 void holdMediaKeys(void Function(String key) onKey) {
-  if (defaultTargetPlatform != TargetPlatform.windows) return;
+  final windows = defaultTargetPlatform == TargetPlatform.windows;
+  if (!windows && defaultTargetPlatform != TargetPlatform.android) return;
   _mediaKey = onKey;
-  _window.setMethodCallHandler((call) async {
+  (windows ? _window : _session).setMethodCallHandler((call) async {
     if (call.method == 'mediaKey') _mediaKey?.call(call.arguments as String);
   });
-  _setMediaKeys(true);
+  if (windows) _setMediaKeys(true);
 }
 
 /// The player of [onKey] leaves: the media keys go back to Windows, unless
@@ -79,7 +83,7 @@ void holdMediaKeys(void Function(String key) onKey) {
 void releaseMediaKeys(void Function(String key) onKey) {
   if (_mediaKey != onKey) return;
   _mediaKey = null;
-  _setMediaKeys(false);
+  if (defaultTargetPlatform == TargetPlatform.windows) _setMediaKeys(false);
 }
 
 Future<void> _setMediaKeys(bool on) async {

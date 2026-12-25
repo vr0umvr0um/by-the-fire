@@ -15,6 +15,24 @@ void main() {
     (_) {},
   );
 
+  test('on Android, the media session gives its keys to the player', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    const session = MethodChannel('app.bythefire.tv/keys');
+    final keys = <String>[];
+    void toPlayer(String key) => keys.add(key);
+    Future<void> next() => messenger.handlePlatformMessage(
+      session.name,
+      session.codec.encodeMethodCall(const MethodCall('mediaKey', 'next')),
+      (_) {},
+    );
+    holdMediaKeys(toPlayer);
+    await next();
+    releaseMediaKeys(toPlayer);
+    await next();
+    expect(keys, ['next']);
+  });
+
   test('the media keys go to the last player open, until it leaves', () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);

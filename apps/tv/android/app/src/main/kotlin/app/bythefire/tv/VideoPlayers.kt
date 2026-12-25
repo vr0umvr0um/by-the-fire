@@ -1,11 +1,15 @@
 package app.bythefire.tv
 
 import android.app.Activity
+import android.content.Intent
 import android.graphics.Color
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
@@ -62,6 +66,35 @@ class VideoPlayers(private val activity: Activity, messenger: BinaryMessenger) :
     private var box: FrameLayout? = null
     private var surface: SurfaceView? = null
     private var shown: Entry? = null
+    private val keys = MethodChannel(messenger, "app.bythefire.tv/keys")
+
+    /**
+     * Tells the system something plays here, so that the buttons of a
+     * headset reach the player shown. The keys the app's window gets are
+     * read by the player screens themselves.
+     */
+    private val session = MediaSession(activity, "ByTheFire").apply {
+        setCallback(object : MediaSession.Callback() {
+            override fun onMediaButtonEvent(button: Intent): Boolean {
+                @Suppress("DEPRECATION")
+                val event = button.getParcelableExtra<KeyEvent>(Intent.EXTRA_KEY_EVENT) ?: return false
+                val playing = shown?.player?.playWhenReady == true
+                val key = when (event.keyCode) {
+                    KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> "playPause"
+                    KeyEvent.KEYCODE_MEDIA_PLAY -> if (playing) null else "playPause"
+                    KeyEvent.KEYCODE_MEDIA_PAUSE -> if (playing) "playPause" else null
+                    KeyEvent.KEYCODE_MEDIA_NEXT -> "next"
+                    KeyEvent.KEYCODE_MEDIA_PREVIOUS -> "previous"
+                    KeyEvent.KEYCODE_MEDIA_STOP -> "stop"
+                    else -> return false
+                }
+                if (key != null && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                    keys.invokeMethod("mediaKey", key)
+                }
+                return true
+            }
+        })
+    }
 
     init {
         MethodChannel(messenger, "app.bythefire.tv/exo").setMethodCallHandler(this)
@@ -90,6 +123,7 @@ class VideoPlayers(private val activity: Activity, messenger: BinaryMessenger) :
         for (entry in players.values.toList()) entry.release()
         players.clear()
         shown = null
+        session.release()
     }
 
     override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
@@ -168,6 +202,27 @@ class VideoPlayers(private val activity: Activity, messenger: BinaryMessenger) :
         val player = shown?.player
         surface?.keepScreenOn = player != null && player.playWhenReady &&
             (player.playbackState == Player.STATE_BUFFERING || player.playbackState == Player.STATE_READY)
+        updateSession()
+    }
+
+    private fun updateSession() {
+        val player = shown?.player
+        val state = when {
+            player == null -> PlaybackState.STATE_NONE
+            player.playWhenReady -> PlaybackState.STATE_PLAYING
+            else -> PlaybackState.STATE_PAUSED
+        }
+        session.setPlaybackState(
+            PlaybackState.Builder()
+                .setActions(
+                    PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
+                        PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS or
+                        PlaybackState.ACTION_STOP,
+                )
+                .setState(state, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f)
+                .build(),
+        )
+        session.isActive = player != null
     }
 
     /** The picture as large as it goes in the screen, its shape kept. */
