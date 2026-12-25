@@ -3,6 +3,7 @@ package app.bythefire.tv
 import android.app.PendingIntent
 import android.app.PictureInPictureParams
 import android.app.RemoteAction
+import android.Manifest
 import android.app.UiModeManager
 import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
@@ -19,6 +20,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.StatFs
 import android.provider.MediaStore
 import android.provider.Settings
 import android.speech.RecognizerIntent
@@ -164,6 +166,11 @@ class MainActivity : FlutterActivity() {
                     }
                     "openInSmartTube" -> result.success(openInSmartTube(call.argument<String>("url")!!))
                     "onWifi" -> result.success(onWifi())
+                    "freeSpace" -> result.success(freeSpace(call.argument<String>("path")!!))
+                    "keepDownloading" -> {
+                        keepDownloading(call.argument<String>("title"))
+                        result.success(null)
+                    }
                     "recognizeSpeech" -> recognizeSpeech(result)
                     "leavePlayback" -> {
                         leavePlayback()
@@ -172,6 +179,26 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    private fun freeSpace(path: String): Long? = try {
+        StatFs(path).availableBytes
+    } catch (_: IllegalArgumentException) {
+        null // Not a folder, or a card taken out.
+    }
+
+    private var askedToNotify = false
+
+    /** [title] downloads, null when nothing does; asks once to notify it. */
+    private fun keepDownloading(title: String?) {
+        DownloadService.update(this, title)
+        if (title == null || askedToNotify || isTelevision()) return
+        askedToNotify = true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIFY_REQUEST)
+        }
     }
 
     /** On Wi-Fi or cable, through a VPN too; false on mobile data or offline. */
@@ -354,6 +381,7 @@ class MainActivity : FlutterActivity() {
 
     private companion object {
         const val SPEECH_REQUEST = 4701
+        const val NOTIFY_REQUEST = 4703
         const val PIP_PLAY_PAUSE = "app.bythefire.tv.PIP_PLAY_PAUSE"
     }
 }
