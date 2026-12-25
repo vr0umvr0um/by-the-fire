@@ -71,11 +71,13 @@ class TmdbCandidate {
       originalLanguage: text(j['original_language']),
       genreIds: [
         for (final g in (j['genre_ids'] as List? ?? const [])) ?asInt(g),
+        for (final g in (j['genres'] as List? ?? const []))
+          if (g is Map) ?asInt(g['id']),
       ],
     );
   }
 
-  /// TMDB genres of a search result; empty for a detail.
+  /// TMDB genres.
   final List<int> genreIds;
 
   /// Language the work was made in (ISO 639-1), e.g. `ja`.

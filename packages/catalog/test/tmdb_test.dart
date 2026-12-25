@@ -462,6 +462,32 @@ void main() {
     expect(all.single.versions, hasLength(3));
   });
 
+  test('found by its German title, a film is described in French', () async {
+    store.db.execute(
+      "DELETE FROM items WHERE external_id <> 'http://x/movie/3.mkv'",
+    );
+    await matcher().run();
+    TmdbInfo pate() => store
+        .itemsByIds(store.workIds(sourceId, ContentKind.movie))
+        .single
+        .tmdb!;
+    expect(pate().id, 238);
+    expect(pate().title, 'Le Parrain');
+    expect(pate().overview, 'Résumé fr');
+
+    // Kept in German by an earlier version: put right, once.
+    store.db.execute(
+      "UPDATE tmdb_matches SET title = 'Der Pate', overview = 'Résumé de'",
+    );
+    store.setSetting('tmdb.ownLanguage', null);
+    await matcher().run();
+    expect(pate().title, 'Le Parrain');
+    expect(pate().overview, 'Résumé fr');
+    final before = tmdb.requests;
+    await matcher().run();
+    expect(tmdb.requests, before);
+  });
+
   test('older matches get their language and English title once', () async {
     await matcher().run();
     store.db.execute(

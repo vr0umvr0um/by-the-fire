@@ -4,6 +4,7 @@ import 'dart:collection';
 import '../parsing/language_table.dart';
 import '../parsing/normalize.dart';
 import '../store/catalog_store.dart';
+import '../tracking/watch_journal.dart';
 import 'tmdb_client.dart';
 
 /// A work waiting for its TMDB match.
@@ -14,6 +15,7 @@ class TmdbQuery {
     required this.title,
     this.year,
     this.language,
+    this.id,
   });
 
   final String groupKey;
@@ -25,8 +27,12 @@ class TmdbQuery {
   /// title in its own language.
   final String? language;
 
-  /// TMDB id already given by the provider (`movie:tmdb:603`).
+  /// TMDB id found before, for a work to describe again.
+  final int? id;
+
+  /// [id], or the one given by the provider (`movie:tmdb:603`).
   int? get knownId {
+    if (id != null) return id;
     final m = RegExp(r':tmdb:(\d+)$').firstMatch(groupKey);
     return m == null ? null : int.parse(m[1]!);
   }
@@ -82,12 +88,13 @@ class TmdbMatcher {
       for (final r in store.db.select(
         '''
         SELECT i.group_key, i.kind, MIN(i.title) AS title, MAX(i.year) AS year,
-          MIN(i.audio) AS audio, MIN(i.position) AS p
+          MIN(i.audio) AS audio, MIN(i.position) AS p, MAX(m.tmdb_id) AS id
         FROM items i LEFT JOIN tmdb_matches m ON m.group_key = i.group_key
         WHERE i.kind IN ('movie', 'series', 'episode')
           AND (m.group_key IS NULL
             OR (m.tmdb_id IS NULL AND m.manual = 0 AND m.checked_at < ?)
-            -- Found before the genres were kept: looked up once more.
+            -- To describe again: found before the genres were kept, or
+            -- see [_describeAgain].
             OR (m.tmdb_id IS NOT NULL AND m.manual = 0
               AND m.genre_ids IS NULL))
         GROUP BY i.group_key ORDER BY p
@@ -101,6 +108,7 @@ class TmdbMatcher {
           title: r['title'] as String,
           year: r['year'] as int?,
           language: _languageOf(r['audio'] as String),
+          id: r['id'] as int?,
         ),
     ];
   }
@@ -124,8 +132,24 @@ class TmdbMatcher {
       (r['tmdb_id'] as int, r['movie'] == 1 ? TmdbKind.movie : TmdbKind.tv),
   ];
 
+  /// Works found by their title in another language were kept with that
+  /// title and summary: described again, once, in the client's language.
+  void _describeAgain() {
+    const key = 'tmdb.ownLanguage';
+    if (store.setting(key) != null) return;
+    store.db.execute(
+      'UPDATE tmdb_matches SET genre_ids = NULL WHERE manual = 0 '
+      'AND tmdb_id IS NOT NULL AND title IS NOT original_title '
+      'AND NOT EXISTS (SELECT 1 FROM items i '
+      'WHERE i.group_key = tmdb_matches.group_key AND instr(i.audio, ?))',
+      [client.language.split('-').first],
+    );
+    store.setSetting(key, 'true');
+  }
+
   /// Matches every pending work. Returns how many were found.
   Future<int> run({int? limit}) async {
+    _describeAgain();
     final queue = Queue.of(pending(limit: limit));
     final languages = Queue.of(limit == null ? pendingLanguages() : const []);
     final total = queue.length + languages.length;
@@ -283,7 +307,10 @@ class TmdbMatcher {
         language: language,
       );
       final best = pick(results, q.title, q.year);
-      if (best != null) return best;
+      if (best == null) continue;
+      if (language == client.language) return best;
+      await throttle?.call();
+      return await client.details(q.kind, best.id) ?? best;
     }
     return null;
   }
