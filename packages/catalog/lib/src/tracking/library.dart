@@ -353,7 +353,7 @@ extension TrackerLibrary on CatalogStore {
             device: device,
             watched: watched,
             title: '${show.title} · ${e.code}',
-            at: watched ? watchedAt(t, when(e)) : when(e),
+            at: watchedAt(t, when(e), watched: watched),
           ),
     ]);
   }

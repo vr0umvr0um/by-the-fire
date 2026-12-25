@@ -129,21 +129,21 @@ extension WatchJournal on CatalogStore {
       device: device,
       watched: watched,
       title: title,
-      at: watched && at != null ? watchedAt(target, at) : at,
+      at: watchedAt(target, at ?? DateTime.now(), watched: watched),
     );
     mergeWatchEvents([event]);
     return event;
   }
 
-  /// [at], unless [target] was marked not watched later: then just after
-  /// that. The last event says the state, so watched on an older day after
-  /// being taken back would otherwise not count.
-  DateTime watchedAt(WatchTarget target, DateTime at) {
+  /// [at], unless [target] was marked the other way then or later: then just
+  /// after that. The last event says the state, so watched on an older day
+  /// after being taken back would otherwise not count.
+  DateTime watchedAt(WatchTarget target, DateTime at, {bool watched = true}) {
     final last =
         db.select(
               'SELECT MAX(at) AS at FROM watch_events '
-              'WHERE target = ? AND watched = 0',
-              [target.key],
+              'WHERE target = ? AND watched = ?',
+              [target.key, watched ? 0 : 1],
             ).first['at']
             as int?;
     if (last == null || at.millisecondsSinceEpoch > last) return at;

@@ -2,6 +2,20 @@ import 'package:btf_catalog/btf_catalog.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('taken back at the very moment it was marked, it is not watched', () {
+    final store = CatalogStore.inMemory();
+    addTearDown(store.close);
+    final at = DateTime(2026, 12, 25, 20);
+    for (var id = 1; id <= 20; id++) {
+      final film = WatchTarget.movie(id);
+      store.logWatch(film, device: 'Tel', at: at);
+      store.logWatch(film, device: 'Tel', at: at, watched: false);
+      expect(store.watchState(film), isFalse);
+      store.logWatch(film, device: 'Tel', at: at);
+      expect(store.watchState(film), isTrue);
+    }
+  });
+
   late CatalogStore store;
   setUp(() => store = CatalogStore.inMemory());
   tearDown(() => store.close());
