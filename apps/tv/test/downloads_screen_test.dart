@@ -15,6 +15,7 @@ void main() {
     WidgetTester tester,
     FormFactor device, {
     List<Override> overrides = const [],
+    Directory? downloads,
   }) async {
     final store = CatalogStore.inMemory();
     addTearDown(store.close);
@@ -24,7 +25,8 @@ void main() {
           formFactorProvider.overrideWithValue(device),
           catalogStoreProvider.overrideWithValue(store),
           defaultDownloadsDirProvider.overrideWith(
-            (ref) async => throw const FileSystemException('none'),
+            (ref) async =>
+                downloads ?? (throw const FileSystemException('none')),
           ),
           ...overrides,
         ],
@@ -75,6 +77,41 @@ void main() {
     await tester.tap(find.text('Dossier des téléchargements'));
     await written(tester);
     expect(find.text(dir.path), findsOneWidget);
+  });
+
+  testWidgets('a new folder: the videos already there can follow', (
+    tester,
+  ) async {
+    final old = Directory.systemTemp.createTempSync('btf_old');
+    final dir = Directory.systemTemp.createTempSync('btf_pick');
+    addTearDown(() => old.deleteSync(recursive: true));
+    addTearDown(() => dir.deleteSync(recursive: true));
+    File('${old.path}/1-movie-7.json').writeAsStringSync(
+      '{"source": 1, "kind": "movie", "id": "7", "title": "Film", "container": "mkv", '
+      '"file": "Film.mkv"}',
+    );
+    File('${old.path}/Film.mkv').writeAsStringSync('vidéo');
+    await open(
+      tester,
+      FormFactor.desktop,
+      downloads: old,
+      overrides: [
+        downloadPlacesProvider.overrideWith((ref) async => const []),
+        pickFolderProvider.overrideWithValue((from) async => dir.path),
+      ],
+    );
+    await written(tester);
+    await tester.tap(find.text('Dossier des téléchargements'));
+    await written(tester);
+    expect(
+      find.text('Déplacer aussi la vidéo déjà téléchargée ?'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Déplacer'));
+    await written(tester);
+    expect(find.text('Vidéo déplacée.'), findsOneWidget);
+    expect(File('${dir.path}/Film.mkv').existsSync(), isTrue);
+    expect(old.listSync(), isEmpty);
   });
 
   testWidgets('on Android, the folder is one of a few places', (tester) async {

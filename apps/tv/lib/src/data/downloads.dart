@@ -165,6 +165,23 @@ String _reason(Object error) => switch (error) {
   _ => 'source injoignable',
 };
 
+/// Copies [from] to [to] on another disk, and deletes it only once the
+/// copy is whole.
+Future<void> copyThenDelete(File from, String to) async {
+  final part = File('$to.copy');
+  try {
+    await from.copy(part.path);
+    if (await part.length() != await from.length()) {
+      throw const _Stop('copie incomplète');
+    }
+    await part.rename(to);
+  } on Object {
+    if (await part.exists()) await part.delete();
+    rethrow;
+  }
+  await from.delete();
+}
+
 /// Identifies [e], and names its files other than the video:
 /// `3-episode-12345`.
 String downloadKey(VodEntry e) =>
@@ -406,6 +423,88 @@ class Downloads extends Notifier<Map<String, Download>> {
     );
     ref.invalidate(downloadsDirProvider);
     return true;
+  }
+
+  /// The videos that are not in the folder in use.
+  Future<List<Download>> elsewhere() async {
+    final dir = await _dir;
+    return [
+      for (final d in state.values)
+        if (d.file != null && d.dir.path != dir.path) d,
+    ];
+  }
+
+  /// Moves [videos] to the folder in use, one by one. Stops at the first
+  /// that cannot be, and gives why; the rest stays where it was.
+  Future<String?> move(
+    List<Download> videos, {
+    void Function(int done)? onDone,
+  }) async {
+    final dir = await _dir;
+    for (final (i, d) in videos.indexed) {
+      final key = downloadKey(d.entry);
+      if (state[key]?.file?.path != d.file!.path) continue; // Removed.
+      try {
+        await _move(key, d, dir);
+      } on Object catch (e) {
+        return e is FileSystemException && e.osError?.errorCode == 32
+            ? 'vidéo ouverte dans un lecteur'
+            : _reason(e);
+      }
+      onDone?.call(i + 1);
+    }
+    return null;
+  }
+
+  Future<void> _move(String key, Download d, Directory dir) async {
+    final from = d.file!;
+    final to = _path(dir, key, '.video');
+    // First, so that a move cut short is found again at the next launch.
+    final described = File(_path(dir, key, '.json'));
+    await described.writeAsString(jsonEncode(_describe(d.entry)));
+    try {
+      try {
+        await from.rename(to);
+      } on FileSystemException catch (e) {
+        if (e.osError?.errorCode == 32) rethrow; // Windows: open somewhere.
+        final free = await ref.read(downloadHostProvider).freeSpace(dir);
+        final size = await from.length();
+        if (free != null && free < size) {
+          throw _Stop(
+            'il faut ${formatBytes(size)}, il reste ${formatBytes(free)}',
+          );
+        }
+        await copyThenDelete(from, to);
+      }
+    } on Object {
+      if (!await File(to).exists()) await described.delete();
+      rethrow;
+    }
+    final video = _name(dir, d.entry, File(to));
+    if (_wanted.containsKey(key)) {
+      await File(_path(dir, key, '.next')).create();
+    }
+    for (final ext in ['.json', '.next']) {
+      final old = File(_path(d.dir, key, ext));
+      if (await old.exists()) await old.delete();
+    }
+    if (state.containsKey(key)) {
+      state = {
+        ...state,
+        key: Download(
+          d.entry,
+          dir: dir,
+          status: DownloadStatus.done,
+          received: d.received,
+          total: d.total,
+          file: video,
+        ),
+      };
+    } else {
+      // Removed while it was copied.
+      await video.delete();
+      await described.delete();
+    }
   }
 
   /// [e] was watched: the next episode is downloaded when [e] was, and the

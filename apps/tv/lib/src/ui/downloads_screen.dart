@@ -201,6 +201,67 @@ class _DownloadOptions extends ConsumerStatefulWidget {
 }
 
 class _DownloadOptionsState extends ConsumerState<_DownloadOptions> {
+  /// « 1 sur 3 », while the videos are moved.
+  String? _moving;
+
+  Future<void> _offerToMove() async {
+    final downloads = ref.read(downloadsProvider.notifier);
+    final videos = await downloads.elsewhere();
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    void say(String text) =>
+        messenger.showSnackBar(SnackBar(content: Text(text)));
+    if (videos.isEmpty) {
+      return say('Les prochains téléchargements iront dans ce dossier.');
+    }
+    final many = videos.length > 1;
+    final size = formatBytes(videos.fold(0, (sum, d) => sum + d.received));
+    final move = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(
+          many
+              ? 'Déplacer aussi les ${videos.length} vidéos déjà téléchargées ?'
+              : 'Déplacer aussi la vidéo déjà téléchargée ?',
+        ),
+        content: Text(
+          '$size à mettre dans ce dossier. Sinon, '
+          '${many ? 'elles restent où elles sont et se lisent' : 'elle reste où elle est et se lit'} '
+          'toujours ici.',
+        ),
+        actions: [
+          TextButton(
+            autofocus: true,
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Laisser'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Déplacer'),
+          ),
+        ],
+      ),
+    );
+    if (move != true || !mounted) return;
+    void progress(int done) {
+      if (mounted && done < videos.length) {
+        setState(() => _moving = '${done + 1} sur ${videos.length}');
+      }
+    }
+
+    progress(0);
+    final error = await downloads.move(videos, onDone: progress);
+    if (mounted) setState(() => _moving = null);
+    if (!messenger.mounted) return;
+    say(
+      error != null
+          ? 'Déplacement arrêté : $error. Rien n’est perdu.'
+          : many
+          ? 'Vidéos déplacées.'
+          : 'Vidéo déplacée.',
+    );
+  }
+
   Future<void> _chooseFolder(Directory? current) async {
     final places = await ref.read(downloadPlacesProvider.future);
     if (!mounted) return;
@@ -229,16 +290,14 @@ class _DownloadOptionsState extends ConsumerState<_DownloadOptions> {
         ),
       );
     }
-    if (chosen == null || chosen.path == current?.path) return;
+    if (chosen == null) return;
     final done = await ref.read(downloadsProvider.notifier).useFolder(chosen);
     if (!mounted) return;
+    if (done) return _offerToMove();
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
+      const SnackBar(
         content: Text(
-          done
-              ? 'Les prochains téléchargements iront dans ce dossier. '
-                    'Les autres restent où ils sont.'
-              : 'Impossible d’écrire dans ce dossier. Choisis-en un autre.',
+          'Impossible d’écrire dans ce dossier. Choisis-en un autre.',
         ),
       ),
     );
@@ -256,7 +315,10 @@ class _DownloadOptionsState extends ConsumerState<_DownloadOptions> {
       children: [
         ListTile(
           title: const Text('Dossier des téléchargements'),
-          subtitle: dir == null
+          enabled: _moving == null,
+          subtitle: _moving != null
+              ? Text('Déplacement des vidéos… $_moving')
+              : dir == null
               ? null
               : Text(missing ? '${dir.path} (introuvable)' : dir.path),
           trailing: const Icon(Icons.folder_open),

@@ -344,6 +344,64 @@ void main() {
     }
   });
 
+  test('the videos can be moved to the folder chosen since', () async {
+    final other = await Directory.systemTemp.createTemp('btf_dl_other');
+    addTearDown(() => other.delete(recursive: true));
+    final c = container();
+    final downloads = c.read(downloadsProvider.notifier);
+    await downloads.add([entry, after]);
+    await settled(c);
+    await settled(c, after);
+    expect(await downloads.elsewhere(), isEmpty);
+
+    await downloads.useFolder(other);
+    final videos = await downloads.elsewhere();
+    expect(videos, hasLength(2));
+    final done = <int>[];
+    expect(await downloads.move(videos, onDone: done.add), isNull);
+    expect(done, [1, 2]);
+    expect(dir.listSync(), isEmpty);
+    expect(other.listSync(), hasLength(4));
+    final moved = c.read(downloadsProvider)[downloadKey(entry)]!;
+    expect(moved.file!.parent.path, other.path);
+    expect(await moved.file!.readAsBytes(), video);
+
+    // At the next launch.
+    final found = await settled(container());
+    expect(found.file!.path, moved.file!.path);
+  });
+
+  test('a video that cannot be moved stays where it was', () async {
+    final other = await Directory.systemTemp.createTemp('btf_dl_other');
+    addTearDown(() => other.delete(recursive: true));
+    final c = container();
+    final downloads = c.read(downloadsProvider.notifier);
+    await downloads.add([entry]);
+    final before = (await settled(c)).file!;
+    await downloads.useFolder(other);
+    // In the way: neither renamed nor copied there.
+    final wall = Directory('${other.path}/${downloadKey(entry)}.video');
+    await wall.create();
+    await File('${wall.path}/x').create();
+    expect(await downloads.move(await downloads.elsewhere()), isNotNull);
+    expect(await before.readAsBytes(), video);
+    expect(
+      c.read(downloadsProvider)[downloadKey(entry)]!.file!.path,
+      before.path,
+    );
+    expect(other.listSync().whereType<File>(), isEmpty);
+  });
+
+  test(
+    'from one disk to another, the copy is whole before the deletion',
+    () async {
+      final from = File('${dir.path}/a')..writeAsBytesSync(video);
+      await copyThenDelete(from, '${dir.path}/b');
+      expect(File('${dir.path}/b').readAsBytesSync(), video);
+      expect(dir.listSync(), hasLength(1));
+    },
+  );
+
   test('another folder can be chosen; what was downloaded stays', () async {
     final other = await Directory.systemTemp.createTemp('btf_other');
     addTearDown(() => other.delete(recursive: true));
