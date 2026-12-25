@@ -126,6 +126,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// goes into the bar (Up and Down change channel), Back out of it.
   final _rootFocus = FocusNode(debugLabel: 'Direct');
   final _barFocus = FocusNode(debugLabel: 'Favori');
+  final _orientationLock = GlobalKey();
   final _subscriptions = <StreamSubscription<Object?>>[];
 
   late int _index = widget.index;
@@ -585,7 +586,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                     if (_status != null) PlayerStatus(_status!),
                     PlayerControls(
                       visible: _overlay && !inPip && !isSmall,
-                      child: _InfoOverlay(
+                      child: InfoOverlay(
                         barFocus: _barFocus,
                         remoteHint: !mobile,
                         item: _item,
@@ -613,7 +614,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                         fullscreen: isFullscreen,
                         onFullscreen: desktop ? toggleFullscreen : null,
                         onSmall: desktop ? toggleSmall : null,
-                        orientationLock: mobile && !desktop,
+                        orientationLock: mobile && !desktop
+                            ? _orientationLock
+                            : null,
                       ),
                     ),
                     if (isSmall)
@@ -723,14 +726,16 @@ class _RadioScreen extends StatelessWidget {
   );
 }
 
-class _InfoOverlay extends StatelessWidget {
+@visibleForTesting
+class InfoOverlay extends StatelessWidget {
   /// The first button of the bar, where Left and Right lead.
   final FocusNode barFocus;
 
   /// Says how to reach the buttons with a remote.
   final bool remoteHint;
 
-  const _InfoOverlay({
+  const InfoOverlay({
+    super.key,
     required this.barFocus,
     this.remoteHint = false,
     required this.item,
@@ -750,7 +755,7 @@ class _InfoOverlay extends StatelessWidget {
     this.fullscreen = false,
     this.onFullscreen,
     this.onSmall,
-    this.orientationLock = false,
+    this.orientationLock,
   });
 
   final CatalogItem? item;
@@ -781,8 +786,9 @@ class _InfoOverlay extends StatelessWidget {
   /// Null where the window cannot shrink (TV, phone).
   final VoidCallback? onSmall;
 
-  /// On a phone: upright or sideways.
-  final bool orientationLock;
+  /// On a phone: upright or sideways. The key keeps the lock when turning
+  /// the phone lays the buttons out anew.
+  final GlobalKey? orientationLock;
 
   @override
   Widget build(BuildContext context) {
@@ -881,7 +887,7 @@ class _InfoOverlay extends StatelessWidget {
           icon: const Icon(Icons.picture_in_picture_alt),
           onPressed: onSmall,
         ),
-      if (orientationLock) const OrientationLock(),
+      if (orientationLock != null) OrientationLock(key: orientationLock),
       if (onFullscreen != null)
         IconButton(
           tooltip: fullscreen ? 'Quitter le plein écran' : 'Plein écran',
