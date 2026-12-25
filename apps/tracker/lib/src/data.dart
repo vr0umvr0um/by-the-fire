@@ -154,19 +154,25 @@ final upNextProvider = FutureProvider<List<UpNext>>((ref) async {
 /// A movie to watch, with its release day when TMDB answers.
 typedef WatchlistFilm = ({LibraryEntry entry, DateTime? released});
 
-/// The movies of « À voir », for « À suivre ».
+/// The movies of « À voir », for « À suivre ». Asked a few at a time: hundreds
+/// at once keep every other request waiting until it fails.
 final watchlistFilmsProvider = FutureProvider<List<WatchlistFilm>>((ref) async {
   ref.watch(userDataRevisionProvider);
   final films = ref
       .watch(catalogStoreProvider)
       .library(kind: TmdbKind.movie, status: LibraryStatus.watchlist);
-  final details = await Future.wait([
-    for (final e in films) ref.watch(movieProvider(e.tmdbId).future),
-  ]);
-  return [
-    for (var i = 0; i < films.length; i++)
-      (entry: films[i], released: details[i]?.released),
-  ];
+  final released = <int, DateTime?>{};
+  for (var i = 0; i < films.length; i += 6) {
+    final few = await Future.wait([
+      for (final e in films.skip(i).take(6))
+        ref.watch(movieProvider(e.tmdbId).future),
+    ]);
+    if (few.every((m) => m == null)) break; // Offline, or without a key.
+    for (final m in few.nonNulls) {
+      released[m.id] = m.released;
+    }
+  }
+  return [for (final e in films) (entry: e, released: released[e.tmdbId])];
 });
 
 final trackerProvider = Provider<Tracker>(Tracker.new);
