@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:btf_catalog/btf_catalog.dart';
@@ -127,8 +128,26 @@ class UpNext {
   final DateTime? lastWatched;
 }
 
+/// Asks TMDB for [ids] a few at a time: hundreds at once keep every other
+/// request waiting until it fails. Stops when a whole group gets nothing
+/// (offline). Whether something was read.
+Future<bool> _byFew(
+  Ref ref,
+  List<int> ids,
+  Future<bool> Function(int id) read,
+) async {
+  var any = false;
+  for (var i = 0; i < ids.length && ref.mounted; i += 6) {
+    final few = await Future.wait(ids.skip(i).take(6).map(read));
+    if (!few.contains(true)) break;
+    any = true;
+  }
+  return any;
+}
+
 /// The series followed, with their next episode: those to watch now first
-/// (most recently added first), then the coming ones by date.
+/// (most recently added first), then the coming ones by date. Those kept
+/// on the device show at once; the old ones are read again behind.
 final upNextProvider = FutureProvider<List<UpNext>>((ref) async {
   ref.watch(userDataRevisionProvider);
   final store = ref.watch(catalogStoreProvider);
@@ -136,9 +155,30 @@ final upNextProvider = FutureProvider<List<UpNext>>((ref) async {
     kind: TmdbKind.tv,
     status: LibraryStatus.following,
   );
+  final now = DateTime.now();
+  final kept = {
+    for (final e in followed) e.tmdbId: ?store.cachedShow(e.tmdbId),
+  };
   final shows = await Future.wait([
-    for (final e in followed) ref.watch(showProvider(e.tmdbId).future),
+    for (final e in followed)
+      if (kept[e.tmdbId] case final k?)
+        Future.value(k.show)
+      else
+        ref.watch(showProvider(e.tmdbId).future),
   ]);
+  final old = [
+    for (final MapEntry(key: id, value: k) in kept.entries)
+      if (now.difference(k.fetchedAt) >= showRefresh) id,
+  ];
+  unawaited(
+    _byFew(ref, old, (id) async {
+      final show = await ref.refresh(showProvider(id).future);
+      return show != null &&
+          store.cachedShow(id)?.fetchedAt != kept[id]?.fetchedAt;
+    }).then((any) {
+      if (any && ref.mounted) ref.invalidateSelf();
+    }),
+  );
   final last = store.lastEpisodeWatches();
   return [
     for (var i = 0; i < followed.length; i++)
@@ -154,25 +194,49 @@ final upNextProvider = FutureProvider<List<UpNext>>((ref) async {
 /// A movie to watch, with its release day when TMDB answers.
 typedef WatchlistFilm = ({LibraryEntry entry, DateTime? released});
 
-/// The movies of « À voir », for « À suivre ». Asked a few at a time: hundreds
-/// at once keep every other request waiting until it fails.
+/// A release day is read again after this long: once out, it hardly moves.
+Duration _releaseRefresh(DateTime? released, DateTime now) =>
+    released != null && released.isBefore(now)
+    ? const Duration(days: 60)
+    : const Duration(days: 1);
+
+/// The movies of « À voir », for « À suivre ». Their release days are kept
+/// on the device: only the new movies wait for TMDB.
 final watchlistFilmsProvider = FutureProvider<List<WatchlistFilm>>((ref) async {
   ref.watch(userDataRevisionProvider);
-  final films = ref
-      .watch(catalogStoreProvider)
-      .library(kind: TmdbKind.movie, status: LibraryStatus.watchlist);
-  final released = <int, DateTime?>{};
-  for (var i = 0; i < films.length; i += 6) {
-    final few = await Future.wait([
-      for (final e in films.skip(i).take(6))
-        ref.watch(movieProvider(e.tmdbId).future),
-    ]);
-    if (few.every((m) => m == null)) break; // Offline, or without a key.
-    for (final m in few.nonNulls) {
-      released[m.id] = m.released;
-    }
+  final store = ref.watch(catalogStoreProvider);
+  final films = store.library(
+    kind: TmdbKind.movie,
+    status: LibraryStatus.watchlist,
+  );
+  Future<bool> read(int id) async {
+    final movie = await ref.refresh(movieProvider(id).future);
+    if (movie != null) store.keepFilmRelease(id, movie.released);
+    return movie != null;
   }
-  return [for (final e in films) (entry: e, released: released[e.tmdbId])];
+
+  final before = store.filmReleases();
+  final missing = [
+    for (final e in films)
+      if (!before.containsKey(e.tmdbId)) e.tmdbId,
+  ];
+  await _byFew(ref, missing, read);
+  final kept = missing.isEmpty ? before : store.filmReleases();
+  final now = DateTime.now();
+  final old = [
+    for (final e in films)
+      if (kept[e.tmdbId] case final k?)
+        if (now.difference(k.fetchedAt) >= _releaseRefresh(k.released, now))
+          e.tmdbId,
+  ];
+  unawaited(
+    _byFew(ref, old, read).then((any) {
+      if (any && ref.mounted) ref.invalidateSelf();
+    }),
+  );
+  return [
+    for (final e in films) (entry: e, released: kept[e.tmdbId]?.released),
+  ];
 });
 
 final trackerProvider = Provider<Tracker>(Tracker.new);

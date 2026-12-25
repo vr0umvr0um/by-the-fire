@@ -26,7 +26,7 @@ class CatalogStore {
   /// categories come first until the user orders the list by hand.
   List<String> preferredLanguages = const [];
 
-  static const schemaVersion = 24;
+  static const schemaVersion = 25;
 
   static const _busyTimeoutMs = 10000;
 
@@ -93,6 +93,7 @@ class CatalogStore {
       if (version < 22) _createV22();
       if (version < 23) _createV23();
       if (version < 24) _createV24();
+      if (version < 25) _createV25();
       db.execute('PRAGMA user_version = $schemaVersion');
       db.execute('COMMIT');
     } catch (_) {
@@ -425,6 +426,18 @@ class CatalogStore {
     final columns = db.select('PRAGMA table_info(tmdb_matches)');
     if (columns.any((c) => c['name'] == 'genre_ids')) return;
     db.execute('ALTER TABLE tmdb_matches ADD COLUMN genre_ids TEXT');
+  }
+
+  /// The release day of the movies to watch, for « À suivre »; null when
+  /// TMDB has none.
+  void _createV25() {
+    db.execute('''
+      CREATE TABLE IF NOT EXISTS film_releases (
+        tmdb_id INTEGER PRIMARY KEY,
+        released TEXT,
+        fetched_at INTEGER NOT NULL
+      );
+    ''');
   }
 
   /// Logos the guide gives for the channels of a source (guide channel id

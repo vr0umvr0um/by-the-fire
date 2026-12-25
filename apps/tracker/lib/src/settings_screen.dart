@@ -85,6 +85,7 @@ class _SpecialsTile extends ConsumerWidget {
       onChanged: (on) {
         store.withSpecials = on;
         ref.invalidate(showProvider);
+        ref.invalidate(upNextProvider);
         ref.read(userDataRevisionProvider.notifier).bump();
       },
     );

@@ -290,6 +290,22 @@ extension TrackerLibrary on CatalogStore {
     _decodedShows[this]?.remove(show.id);
   }
 
+  /// The release days kept, and when they were read, by movie.
+  Map<int, ({DateTime? released, DateTime fetchedAt})> filmReleases() => {
+    for (final r in db.select('SELECT * FROM film_releases'))
+      r['tmdb_id'] as int: (
+        released: DateTime.tryParse(r['released'] as String? ?? ''),
+        fetchedAt: DateTime.fromMillisecondsSinceEpoch(r['fetched_at'] as int),
+      ),
+  };
+
+  void keepFilmRelease(int tmdbId, DateTime? released) =>
+      db.execute('INSERT OR REPLACE INTO film_releases VALUES (?, ?, ?)', [
+        tmdbId,
+        released?.toIso8601String(),
+        DateTime.now().millisecondsSinceEpoch,
+      ]);
+
   /// Episodes of [showId] the journal says were watched.
   Set<WatchTarget> watchedEpisodes(int showId) => {
     for (final MapEntry(:key, :value) in watchStates(showId).entries)
