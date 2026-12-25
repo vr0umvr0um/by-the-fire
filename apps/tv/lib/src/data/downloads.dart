@@ -87,7 +87,8 @@ class Download {
   );
 }
 
-/// The name of the files of [e]: `3-episode-12345`.
+/// Identifies [e], and names its files other than the video:
+/// `3-episode-12345`.
 String downloadKey(VodEntry e) =>
     '${e.sourceId}-${e.kind.name}-'
     '${e.externalId.replaceAll(RegExp(r'[^A-Za-z0-9_.-]'), '_')}';
@@ -103,6 +104,34 @@ String _extension(VodEntry e) {
   final said = (e.container ?? Uri.tryParse(e.url ?? '')?.path.split('.').last)
       ?.toLowerCase();
   return _videoExtensions.contains(said) ? said! : 'mp4';
+}
+
+/// `Breaking Bad - S01E02 - Le choix`, without what Windows refuses in a
+/// name, nor more than a name may hold.
+String _title(VodEntry e) {
+  final name = [e.title, ?e.subtitle]
+      .join(' - ')
+      .replaceAll(' · ', ' - ')
+      .replaceAll(RegExp(r'[\x00-\x1f<>:"/\\|?*]'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ');
+  final short = String.fromCharCodes(name.runes.take(80))
+      .replaceAll(RegExp(r'^[ .-]+|[ .-]+$'), '');
+  return short.isEmpty ? downloadKey(e) : short;
+}
+
+/// Gives [from], the video of [e], a name of its own in [dir], kept in its
+/// description. At once, so that a removal never comes in between.
+File _name(Directory dir, VodEntry e, File from) {
+  final base = '${dir.path}${Platform.pathSeparator}';
+  final title = _title(e), ext = _extension(e);
+  var name = '$title.$ext';
+  for (var n = 2; File('$base$name').existsSync(); n++) {
+    name = '$title ($n).$ext';
+  }
+  final video = from.renameSync('$base$name');
+  File('$base${downloadKey(e)}.json')
+      .writeAsStringSync(jsonEncode({..._describe(e), 'file': name}));
+  return video;
 }
 
 Map<String, Object?> _describe(VodEntry e) => {
@@ -180,20 +209,21 @@ class Downloads extends Notifier<Map<String, Download>> {
     await for (final f in dir.list()) {
       if (f is! File || !f.path.endsWith('.json')) continue;
       try {
-        final e = _entryOf(
-          jsonDecode(await f.readAsString()) as Map<String, Object?>,
-        );
+        final described =
+            jsonDecode(await f.readAsString()) as Map<String, Object?>;
+        final e = _entryOf(described);
         if (e == null) continue;
         final key = downloadKey(e);
         if (await File(_path(dir, key, '.next')).exists()) _wanted[key] = e;
-        var video = File(_path(dir, key, '.${_extension(e)}'));
-        // Named so by the versions up to 0.34.2.
-        final old = File(_path(dir, key, '.video'));
-        if (await old.exists()) {
+        // Named `.video` by the versions up to 0.34.2.
+        var video = File(
+          _path(dir, described['file'] as String? ?? '$key.video'),
+        );
+        if (described['file'] == null && await video.exists()) {
           try {
-            video = await old.rename(video.path);
+            video = _name(dir, e, video);
           } on FileSystemException {
-            video = old; // Open in another player: at a later launch.
+            // Open in another player: at a later launch.
           }
         }
         if (await video.exists()) {
@@ -405,7 +435,8 @@ class Downloads extends Notifier<Map<String, Download>> {
       if (total != null && received < total) {
         throw const HttpException('incomplete');
       }
-      final video = await part.rename(_path(dir, key, '.${_extension(e)}'));
+      if (_cancelled) throw const HttpException('removed');
+      final video = _name(dir, e, part);
       _set(
         key,
         (d) => d.copyWith(

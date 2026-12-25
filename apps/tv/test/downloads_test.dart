@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:btf_catalog/btf_catalog.dart';
@@ -177,15 +178,54 @@ void main() {
     expect(dir.listSync(), isEmpty);
   });
 
+  test('the file is named after what it holds', () async {
+    String name(Download d) => d.file!.uri.pathSegments.last;
+    const film = VodEntry(
+      sourceId: 3,
+      kind: ContentKind.movie,
+      externalId: '1',
+      groupKey: 'movie:1',
+      title: 'Mission: Impossible / Qui ?',
+      container: 'mp4',
+    );
+    const same = VodEntry(
+      sourceId: 4,
+      kind: ContentKind.movie,
+      externalId: '1',
+      groupKey: 'movie:1',
+      title: 'Mission: Impossible / Qui ?',
+      container: 'mp4',
+    );
+    final c = container();
+    await c.read(downloadsProvider.notifier).add([entry, film, same]);
+    expect(name(await settled(c)), 'Breaking Bad - S01E02 - Le choix.mkv');
+    expect(name(await settled(c, film)), 'Mission Impossible Qui.mp4');
+    expect(name(await settled(c, same)), 'Mission Impossible Qui (2).mp4');
+
+    // At the next launch, each finds its own; one goes, the other stays.
+    final again = container();
+    expect(name(await settled(again, film)), 'Mission Impossible Qui.mp4');
+    expect(name(await settled(again, same)), 'Mission Impossible Qui (2).mp4');
+    await again.read(downloadsProvider.notifier).remove(film);
+    expect(await (await settled(again, same)).file!.exists(), isTrue);
+    expect(
+      File('${dir.path}/Mission Impossible Qui.mp4').existsSync(),
+      isFalse,
+    );
+  });
+
   test('a file named .video by an earlier version is renamed', () async {
     final c = container();
     await c.read(downloadsProvider.notifier).add([entry]);
     final file = (await settled(c)).file!;
     await file.rename('${dir.path}/${downloadKey(entry)}.video');
+    final json = File('${dir.path}/${downloadKey(entry)}.json');
+    final described = jsonDecode(await json.readAsString()) as Map;
+    await json.writeAsString(jsonEncode(described..remove('file')));
 
     final found = await settled(container());
     expect(found.status, DownloadStatus.done);
-    expect(found.file!.path, endsWith('.mkv'));
+    expect(found.file!.path, endsWith('Breaking Bad - S01E02 - Le choix.mkv'));
     expect(await found.file!.readAsBytes(), video);
     expect(dir.listSync(), hasLength(2));
   });
