@@ -92,6 +92,19 @@ String downloadKey(VodEntry e) =>
     '${e.sourceId}-${e.kind.name}-'
     '${e.externalId.replaceAll(RegExp(r'[^A-Za-z0-9_.-]'), '_')}';
 
+const _videoExtensions = {
+  'mp4', 'mkv', 'avi', 'ts', 'm2ts', 'm4v', 'mov', 'webm', 'mpg', 'mpeg', //
+  'wmv', 'flv',
+};
+
+/// The extension of the video of [e]: as the provider says, else as its
+/// address ends; `mp4` when unknown, like the Xtream addresses.
+String _extension(VodEntry e) {
+  final said = (e.container ?? Uri.tryParse(e.url ?? '')?.path.split('.').last)
+      ?.toLowerCase();
+  return _videoExtensions.contains(said) ? said! : 'mp4';
+}
+
 Map<String, Object?> _describe(VodEntry e) => {
   'source': e.sourceId,
   'kind': e.kind.name,
@@ -99,7 +112,7 @@ Map<String, Object?> _describe(VodEntry e) => {
   'group': e.groupKey,
   'title': e.title,
   'subtitle': e.subtitle,
-  'container': e.container,
+  'container': e.container ?? _extension(e),
   'parent': e.parentId,
   'watch': e.watch?.key,
 };
@@ -173,7 +186,16 @@ class Downloads extends Notifier<Map<String, Download>> {
         if (e == null) continue;
         final key = downloadKey(e);
         if (await File(_path(dir, key, '.next')).exists()) _wanted[key] = e;
-        final video = File(_path(dir, key, '.video'));
+        var video = File(_path(dir, key, '.${_extension(e)}'));
+        // Named so by the versions up to 0.34.2.
+        final old = File(_path(dir, key, '.video'));
+        if (await old.exists()) {
+          try {
+            video = await old.rename(video.path);
+          } on FileSystemException {
+            video = old; // Open in another player: at a later launch.
+          }
+        }
         if (await video.exists()) {
           final size = await video.length();
           found[key] = Download(
@@ -264,11 +286,14 @@ class Downloads extends Notifier<Map<String, Download>> {
       _client?.close(force: true);
       _client = null;
     }
+    final video = fileOf(e);
     state = {...state}..remove(key);
     _wanted.remove(key);
     final dir = await _dir;
-    for (final ext in ['.video', '.part', '.json', '.next']) {
-      final f = File(_path(dir, key, ext));
+    for (final f in [
+      ?video,
+      for (final ext in ['.part', '.json', '.next']) File(_path(dir, key, ext)),
+    ]) {
       try {
         if (await f.exists()) await f.delete();
       } on FileSystemException {
@@ -380,7 +405,7 @@ class Downloads extends Notifier<Map<String, Download>> {
       if (total != null && received < total) {
         throw const HttpException('incomplete');
       }
-      final video = await part.rename(_path(dir, key, '.video'));
+      final video = await part.rename(_path(dir, key, '.${_extension(e)}'));
       _set(
         key,
         (d) => d.copyWith(

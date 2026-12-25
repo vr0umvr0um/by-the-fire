@@ -152,6 +152,44 @@ void main() {
     expect((await settled(c, after)).status, DownloadStatus.done);
   });
 
+  test('the file carries the extension of its video', () async {
+    const linked = VodEntry(
+      sourceId: 4,
+      kind: ContentKind.movie,
+      externalId: 'film',
+      groupKey: 'movie:1',
+      title: 'Film',
+      url: 'http://host/film.AVI?token=secret',
+    );
+    final c = container();
+    await c.read(downloadsProvider.notifier).add([entry, after, linked]);
+    expect((await settled(c)).file!.path, endsWith('.mkv'));
+    expect((await settled(c, after)).file!.path, endsWith('.mp4'));
+    expect((await settled(c, linked)).file!.path, endsWith('.avi'));
+
+    // At the next launch, the address is no longer known.
+    final again = container();
+    final found = await settled(again, linked);
+    expect(found.file!.path, endsWith('.avi'));
+    for (final e in [entry, after, linked]) {
+      await again.read(downloadsProvider.notifier).remove(e);
+    }
+    expect(dir.listSync(), isEmpty);
+  });
+
+  test('a file named .video by an earlier version is renamed', () async {
+    final c = container();
+    await c.read(downloadsProvider.notifier).add([entry]);
+    final file = (await settled(c)).file!;
+    await file.rename('${dir.path}/${downloadKey(entry)}.video');
+
+    final found = await settled(container());
+    expect(found.status, DownloadStatus.done);
+    expect(found.file!.path, endsWith('.mkv'));
+    expect(await found.file!.readAsBytes(), video);
+    expect(dir.listSync(), hasLength(2));
+  });
+
   test('stopped while it runs, a download leaves no file', () async {
     stalls = true;
     final c = container();
