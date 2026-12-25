@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:btf_catalog/btf_catalog.dart';
+import 'package:crypto/crypto.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -137,7 +138,15 @@ class Download {
 /// `3-episode-12345`.
 String downloadKey(VodEntry e) =>
     '${e.sourceId}-${e.kind.name}-'
-    '${e.externalId.replaceAll(RegExp(r'[^A-Za-z0-9_.-]'), '_')}';
+    '${_writtenId(e.externalId).replaceAll(RegExp(r'[^A-Za-z0-9_.-]'), '_')}';
+
+const _hashed = 'url-';
+
+/// The id of an M3U entry is its address, which may hold a password: only
+/// its hash is written down.
+String _writtenId(String id) => id.contains('://')
+    ? '$_hashed${sha1.convert(utf8.encode(id)).toString().substring(0, 16)}'
+    : id;
 
 const _videoExtensions = {
   'mp4', 'mkv', 'avi', 'ts', 'm2ts', 'm4v', 'mov', 'webm', 'mpg', 'mpeg', //
@@ -183,7 +192,7 @@ File _name(Directory dir, VodEntry e, File from) {
 Map<String, Object?> _describe(VodEntry e) => {
   'source': e.sourceId,
   'kind': e.kind.name,
-  'id': e.externalId,
+  'id': _writtenId(e.externalId),
   'group': e.groupKey,
   'title': e.title,
   'subtitle': e.subtitle,
@@ -192,13 +201,25 @@ Map<String, Object?> _describe(VodEntry e) => {
   'watch': e.watch?.key,
 };
 
-VodEntry? _entryOf(Map<String, Object?> j) {
+/// The entry described by [j]; [address] gives back that of an M3U one.
+VodEntry? _entryOf(
+  Map<String, Object?> j,
+  String? Function(int source, ContentKind kind, String id) address,
+) {
   final kind = ContentKind.values.asNameMap()[j['kind']];
   if (kind == null || j['source'] is! int || j['id'] is! String) return null;
+  final source = j['source']! as int;
+  final id = j['id']! as String;
+  final url = id.startsWith(_hashed)
+      ? address(source, kind, id)
+      : id.contains('://')
+      ? id
+      : null;
   return VodEntry(
-    sourceId: j['source']! as int,
+    sourceId: source,
     kind: kind,
-    externalId: j['id']! as String,
+    externalId: url ?? id,
+    url: url,
     groupKey: j['group'] as String? ?? '',
     title: j['title'] as String? ?? '',
     subtitle: j['subtitle'] as String?,
@@ -263,6 +284,15 @@ class Downloads extends Notifier<Map<String, Download>> {
     if (_wanted.isNotEmpty) unawaited(_run());
   }
 
+  /// The address of an M3U entry, from its playlist; null once it left it.
+  String? _address(int source, ContentKind kind, String id) {
+    for (final address
+        in ref.read(catalogStoreProvider).externalIds(source, kind)) {
+      if (_writtenId(address) == id) return address;
+    }
+    return null;
+  }
+
   Future<void> _readDir(Directory dir, Map<String, Download> found) async {
     if (!await dir.exists()) return;
     await for (final f in dir.list()) {
@@ -270,9 +300,24 @@ class Downloads extends Notifier<Map<String, Download>> {
       try {
         final described =
             jsonDecode(await f.readAsString()) as Map<String, Object?>;
-        final e = _entryOf(described);
+        final e = _entryOf(described, _address);
         if (e == null) continue;
         final key = downloadKey(e);
+        // The versions up to 0.34.2 named an M3U entry after its address.
+        final old = f.uri.pathSegments.last.replaceFirst(
+          RegExp(r'\.json$'),
+          '',
+        );
+        if (old != key) {
+          for (final ext in ['.video', '.part', '.next']) {
+            final file = File(_path(dir, old, ext));
+            if (await file.exists()) await file.rename(_path(dir, key, ext));
+          }
+          await File(_path(dir, key, '.json')).writeAsString(
+            jsonEncode({..._describe(e), 'file': ?described['file']}),
+          );
+          await f.delete();
+        }
         if (found[key]?.file != null) continue;
         if (await File(_path(dir, key, '.next')).exists()) _wanted[key] = e;
         // Named `.video` by the versions up to 0.34.2.

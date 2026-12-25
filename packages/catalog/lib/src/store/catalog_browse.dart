@@ -489,6 +489,14 @@ extension CatalogBrowse on CatalogStore {
       CatalogItem.fromRow(r),
   ];
 
+  /// The provider's ids of the entries of one kind.
+  Iterable<String> externalIds(int sourceId, ContentKind kind) => db
+      .select(
+        'SELECT external_id FROM items WHERE source_id = ? AND kind = ?',
+        [sourceId, kind.name],
+      )
+      .map((r) => r['external_id'] as String);
+
   CatalogItem? item(int id) {
     final rows = db.select('$itemSelect WHERE i.id = ?', [id]);
     return rows.isEmpty ? null : CatalogItem.fromRow(rows.first);

@@ -8,6 +8,7 @@ import 'package:btf_tv/src/data/providers.dart';
 import 'package:btf_tv/src/ui/downloads_screen.dart';
 import 'package:btf_tv/src/ui/vod_player_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 
 const entry = VodEntry(
@@ -73,7 +74,7 @@ void main() {
     subtitle: 'S01E03 · La suite',
   );
 
-  ProviderContainer container() {
+  ProviderContainer container({List<Override> overrides = const []}) {
     final c = ProviderContainer(
       overrides: [
         catalogStoreProvider.overrideWithValue(store),
@@ -85,11 +86,13 @@ void main() {
           const Duration(milliseconds: 50),
         ),
         defaultDownloadsDirProvider.overrideWith((ref) async => dir),
-        downloadUrlProvider.overrideWithValue(
-          (e) async => Uri.parse(
-            'http://127.0.0.1:${server.port}/series/user/secret/${e.externalId}.mkv',
+        if (overrides.isEmpty)
+          downloadUrlProvider.overrideWithValue(
+            (e) async => Uri.parse(
+              'http://127.0.0.1:${server.port}/series/user/secret/${e.externalId}.mkv',
+            ),
           ),
-        ),
+        ...overrides,
       ],
     );
     addTearDown(c.dispose);
@@ -212,6 +215,76 @@ void main() {
       File('${dir.path}/Mission Impossible Qui.mp4').existsSync(),
       isFalse,
     );
+  });
+
+  test('an M3U address, password included, is never written down', () async {
+    final source = store.addSource(kind: SourceKind.m3u, name: 'M', url: 'x');
+    final address = 'http://127.0.0.1:${server.port}/movie/me/s3cret/9.mkv';
+    store.db.execute(
+      'INSERT INTO items (source_id, kind, external_id, raw_name, title, '
+      'audio, subtitles, quality, language_source, url, position, group_key, '
+      "hash) VALUES (?, 'movie', ?, 'Film', 'Film', '', '', '', 'none', ?, 0, "
+      "'movie:film:', 0)",
+      [source, address, address],
+    );
+    final film = VodEntry(
+      sourceId: source,
+      kind: ContentKind.movie,
+      externalId: address,
+      groupKey: 'movie:film:',
+      title: 'Film',
+      url: address,
+    );
+    ProviderContainer m3u() => container(
+      overrides: [
+        downloadUrlProvider.overrideWithValue(
+          (e) async => e.url == null ? null : Uri.parse(e.url!),
+        ),
+      ],
+    );
+    final c = m3u();
+    wifi = false;
+    await c.read(downloadsProvider.notifier).add([film]);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    for (final f in dir.listSync().whereType<File>()) {
+      expect(f.path, isNot(contains('s3cret')));
+      expect(f.readAsStringSync(), isNot(contains('s3cret')));
+    }
+    c.dispose();
+
+    // At the next launch its address comes from the playlist.
+    wifi = true;
+    final again = m3u();
+    final stopped = (await settled(again, film)).entry;
+    expect(stopped.externalId, address);
+    await again.read(downloadsProvider.notifier).add([stopped]);
+    for (var i = 0; i < 100 && dir.listSync().length < 2; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    await pumpEventQueue();
+    expect((await settled(again, film)).status, DownloadStatus.done);
+
+    // Written by an earlier version: named again, without the address.
+    again.dispose();
+    final old = '3-movie-${address.replaceAll(RegExp('[^A-Za-z0-9_.-]'), '_')}';
+    for (final f in dir.listSync()) {
+      f.deleteSync();
+    }
+    File('${dir.path}/$old.json').writeAsStringSync(
+      jsonEncode({
+        'source': source,
+        'kind': 'movie',
+        'id': address,
+        'title': 'Film',
+      }),
+    );
+    File('${dir.path}/$old.video').writeAsBytesSync(video);
+    final found = await settled(m3u(), film);
+    expect(found.status, DownloadStatus.done);
+    expect(await found.file!.readAsBytes(), video);
+    for (final f in dir.listSync()) {
+      expect(f.path, isNot(contains('s3cret')));
+    }
   });
 
   test('another folder can be chosen; what was downloaded stays', () async {
