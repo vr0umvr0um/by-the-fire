@@ -648,6 +648,7 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
     LogicalKeyboardKey.mediaPlay,
     LogicalKeyboardKey.mediaPause,
   };
+
   @override
   Widget build(BuildContext context) {
     // Touch and mouse need buttons; the remote has its own keys.

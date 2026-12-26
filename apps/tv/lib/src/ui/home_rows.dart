@@ -462,15 +462,17 @@ class HomeRows extends ConsumerWidget {
         if (!_left(store, p))
           if (workOf(p) case final item?) (p, item),
     ];
+    final shownRows = [
+      for (final (row, shown) in homeRows(store))
+        if (shown) row,
+    ];
     // A series left in the middle of an episode: once, in « Continuer ».
     final continued = {
-      if (homeRows(store).any((r) => r.$1 == HomeRow.continueWatching && r.$2))
+      if (shownRows.contains(HomeRow.continueWatching))
         for (final (p, item) in started)
           if (p.kind == ContentKind.episode) ?item.tmdb?.id,
     };
-    final showResume = homeRows(store)
-        .any((r) => r.$1 == HomeRow.resume && r.$2);
-    final resume = showResume
+    final resume = shownRows.contains(HomeRow.resume)
         ? _resumed(store, source.id, workOf, ref.watch(followedProvider), now)
         : null;
     final favorites = store.favoriteChannels(source.id);
@@ -491,8 +493,7 @@ class HomeRows extends ConsumerWidget {
       rows.add(CardRow(key: ValueKey(row), title: row.label, cards: cards));
     }
 
-    for (final (row, shown) in homeRows(store)) {
-      if (!shown) continue;
+    for (final row in shownRows) {
       switch (row) {
         case HomeRow.favorites:
           add(row, [
