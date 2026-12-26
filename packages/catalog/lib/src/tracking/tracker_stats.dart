@@ -276,23 +276,8 @@ extension TrackerStatistics on CatalogStore {
     }
     stats.months.addAll(months.values);
     stats.activeDays = days.length;
-    final sorted = [for (final (y, m, d) in days) DateTime.utc(y, m, d)]
-      ..sort();
-    for (var i = 0, run = 0; i < sorted.length; i++) {
-      run = i > 0 && sorted[i].difference(sorted[i - 1]).inDays == 1
-          ? run + 1
-          : 1;
-      if (run > stats.longestStreak) stats.longestStreak = run;
-    }
-    final rated = ratings(TmdbKind.movie);
-    final seen = films.entries.where((f) => f.value.isNotEmpty).toList();
-    // Sorted by rating; the same rating keeps the order they were seen.
-    final order = {for (final (i, f) in seen.indexed) f.key: i};
-    seen.sort((a, b) {
-      final r = (rated[b.key] ?? -1).compareTo(rated[a.key] ?? -1);
-      return r != 0 ? r : order[a.key]!.compareTo(order[b.key]!);
-    });
-    stats.films.addAll([for (final f in seen) (f.value, rated[f.key])]);
+    stats.longestStreak = _longestStreak(days);
+    stats.films.addAll(_byRating(films, ratings(TmdbKind.movie)));
     final years = {
       for (final e in this.library(kind: TmdbKind.movie)) e.tmdbId: ?e.year,
     };
@@ -330,25 +315,7 @@ extension TrackerStatistics on CatalogStore {
         stats.finishedSeries.add(e.title);
       }
     }
-    final actors = <int, ({String name, String? photo, int works})>{};
-    for (final f in facts.values) {
-      for (final a in f?.cast ?? const <TmdbCastMember>[]) {
-        if (a.id case final id?) {
-          final had = actors[id];
-          actors[id] = (
-            name: a.name,
-            photo: had?.photo ?? a.photo,
-            works: (had?.works ?? 0) + 1,
-          );
-        }
-      }
-    }
-    final byWorks = actors.entries.where((e) => e.value.works >= 2).toList()
-      ..sort((a, b) => b.value.works.compareTo(a.value.works));
-    stats.topActors.addAll([
-      for (final MapEntry(key: id, :value) in byWorks.take(10))
-        (id: id, name: value.name, photo: value.photo, works: value.works),
-    ]);
+    stats.topActors.addAll(_topActors(facts.values));
     final top = episodesByShow.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
     for (final e in top.take(5)) {
@@ -357,4 +324,54 @@ extension TrackerStatistics on CatalogStore {
     }
     return stats;
   }
+}
+
+/// The most days in a row, of (year, month, day).
+int _longestStreak(Set<(int, int, int)> days) {
+  final sorted = [for (final (y, m, d) in days) DateTime.utc(y, m, d)]..sort();
+  var longest = 0;
+  for (var i = 0, run = 0; i < sorted.length; i++) {
+    run = i > 0 && sorted[i].difference(sorted[i - 1]).inDays == 1
+        ? run + 1
+        : 1;
+    if (run > longest) longest = run;
+  }
+  return longest;
+}
+
+/// The titled [films] with their rating, best first; the same rating keeps
+/// the order they were seen.
+List<(String, int?)> _byRating(Map<int, String> films, Map<int, int> ratings) {
+  final seen = films.entries.where((f) => f.value.isNotEmpty).toList();
+  final order = {for (final (i, f) in seen.indexed) f.key: i};
+  seen.sort((a, b) {
+    final r = (ratings[b.key] ?? -1).compareTo(ratings[a.key] ?? -1);
+    return r != 0 ? r : order[a.key]!.compareTo(order[b.key]!);
+  });
+  return [for (final f in seen) (f.value, ratings[f.key])];
+}
+
+/// The ten actors in the most works, two at least.
+List<({int id, String name, String? photo, int works})> _topActors(
+  Iterable<TmdbFacts?> facts,
+) {
+  final actors = <int, ({String name, String? photo, int works})>{};
+  for (final f in facts) {
+    for (final a in f?.cast ?? const <TmdbCastMember>[]) {
+      if (a.id case final id?) {
+        final had = actors[id];
+        actors[id] = (
+          name: a.name,
+          photo: had?.photo ?? a.photo,
+          works: (had?.works ?? 0) + 1,
+        );
+      }
+    }
+  }
+  final byWorks = actors.entries.where((e) => e.value.works >= 2).toList()
+    ..sort((a, b) => b.value.works.compareTo(a.value.works));
+  return [
+    for (final MapEntry(key: id, :value) in byWorks.take(10))
+      (id: id, name: value.name, photo: value.photo, works: value.works),
+  ];
 }
