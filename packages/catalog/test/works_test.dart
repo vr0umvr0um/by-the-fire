@@ -271,6 +271,42 @@ void main() {
     expect(store.progressOfWork(sourceId, works[0].groupKey), hasLength(1));
   });
 
+  test('progress: found from any version of a work, whatever its name', () {
+    importPlaylist(store, sourceId, [
+      Entry.movie('EN | MOVIES', 'Wrath of the Titans (2012)'),
+      Entry.movie('MULTI | MOVIES', 'La Colère des Titans (2012)'),
+      Entry.movie('EN | MOVIES', 'Alien (1979)'),
+    ]);
+    CatalogItem of(String title) => store
+        .itemsByIds(store.workIds(sourceId, ContentKind.movie))
+        .firstWhere((e) => e.title.contains(title));
+    final english = of('Wrath'), french = of('Colère');
+    expect(english.groupKey, isNot(french.groupKey));
+    store.setManualMatch(
+      [english.groupKey, french.groupKey],
+      const TmdbCandidate(
+        id: 57165,
+        title: 'La Colère des Titans',
+        originalTitle: 'Wrath of the Titans',
+      ),
+    );
+    store.saveProgress(
+      PlaybackProgress(
+        sourceId: sourceId,
+        kind: ContentKind.movie,
+        externalId: french.externalId,
+        groupKey: french.groupKey,
+        position: const Duration(minutes: 10),
+        duration: const Duration(minutes: 100),
+        updatedAt: DateTime(2026),
+      ),
+    );
+    expect(store.progressOfWork(sourceId, english.groupKey).keys, [
+      french.externalId,
+    ]);
+    expect(store.progressOfWork(sourceId, of('Alien').groupKey), isEmpty);
+  });
+
   test('progress: every position forgotten at once', () {
     final works = store.itemsByIds(store.workIds(sourceId, ContentKind.movie));
     for (final (i, item) in works.take(2).indexed) {

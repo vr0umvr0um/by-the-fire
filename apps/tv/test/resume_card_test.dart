@@ -181,6 +181,71 @@ void main() {
     expect(find.text('Lost · S01E01'), findsNothing);
   });
 
+  testWidgets('a film begun under another name than its first version leaves '
+      '« Continuer »', (tester) async {
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final store = CatalogStore.inMemory();
+    addTearDown(store.close);
+    final source = store.addSource(name: 'Test', url: 'x');
+    await tester.runAsync(
+      () async => importPlaylist(store, source, [
+        Entry.movie('EN | MOVIES', 'Wrath of the Titans (2012)'),
+        Entry.movie('MULTI | MOVIES', 'La Colère des Titans (2012)'),
+        Entry.movie('EN | MOVIES', 'Alien (1979)'),
+      ]),
+    );
+    store.setSetting(
+      ImportController.rulesSettingKey(source),
+      '${TitleParser.rulesVersion}',
+    );
+    final films = store.items(source, ContentKind.movie);
+    CatalogItem of(String title) =>
+        films.firstWhere((e) => e.title.contains(title));
+    store.setManualMatch(
+      [of('Wrath').groupKey, of('Colère').groupKey],
+      const TmdbCandidate(
+        id: 57165,
+        title: 'La Colère des Titans',
+        originalTitle: 'Wrath of the Titans',
+      ),
+    );
+    for (final (i, title) in ['Colère', 'Alien'].indexed) {
+      final film = of(title);
+      store.saveProgress(
+        PlaybackProgress(
+          sourceId: source,
+          kind: ContentKind.movie,
+          externalId: film.externalId,
+          groupKey: film.groupKey,
+          label: 'Version $title',
+          position: const Duration(minutes: 10),
+          duration: const Duration(minutes: 100),
+          updatedAt: DateTime(2026, 12, 14 + i),
+        ),
+      );
+    }
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          formFactorProvider.overrideWithValue(FormFactor.mobile),
+          catalogStoreProvider.overrideWithValue(store),
+        ],
+        child: const ByTheFireTvApp(),
+      ),
+    );
+    await tester.pump();
+    await tester.ensureVisible(find.text('Version Colère'));
+    await tester.pumpAndSettle();
+    await tester.longPress(find.text('Version Colère'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Retirer de « Continuer »'));
+    await tester.pumpAndSettle();
+    expect(find.text('Version Colère'), findsNothing);
+    expect(store.continueWatching(source).single.label, 'Version Alien');
+  });
+
   testWidgets('on a phone, the title has more room than the image and '
       '« Chercher » is whole', (tester) async {
     tester.view.physicalSize = const Size(360, 780);

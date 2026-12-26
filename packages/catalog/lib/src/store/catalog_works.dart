@@ -352,12 +352,18 @@ extension CatalogWorks on CatalogStore {
   /// the other devices too after the next sync. The journal stays.
   void clearAllProgress() => db.execute('DELETE FROM progress');
 
-  /// Progress of every episode of a series (or every version of a movie),
-  /// by external id.
+  /// Progress of every episode of a series (or every version of a movie,
+  /// under whatever name the provider gives it), by external id.
   Map<String, PlaybackProgress> progressOfWork(int sourceId, String groupKey) =>
       {
         for (final r in db.select(
-          'SELECT * FROM progress WHERE source_id = ? AND group_key = ?',
+          // TMDB numbers films and series apart: same kind only.
+          'SELECT * FROM progress WHERE source_id = ?1 AND group_key IN ('
+          'SELECT ?2 UNION SELECT s.group_key FROM tmdb_matches o '
+          'JOIN tmdb_matches s ON s.tmdb_id = o.tmdb_id '
+          "AND substr(s.group_key, 1, instr(s.group_key, ':')) = "
+          "substr(?2, 1, instr(?2, ':')) "
+          'WHERE o.group_key = ?2)',
           [sourceId, groupKey],
         ))
           r['external_id'] as String: _progress(r),
