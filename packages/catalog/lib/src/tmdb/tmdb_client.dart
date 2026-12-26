@@ -707,39 +707,10 @@ class TmdbClient {
     }
   }
 
-  /// What everyone watches: this week, or today.
-  Future<List<TmdbCandidate>> trending(
-    TmdbKind kind, {
-    bool today = false,
-  }) async => _works(
+  /// What everyone watches this week.
+  Future<List<TmdbCandidate>> trending(TmdbKind kind) async => _works(
     kind,
-    await _get('/trending/${kind.name}/${today ? 'day' : 'week'}', {
-      'language': language,
-    }),
-  );
-
-  /// The most popular works, in [region] (ISO 3166-1, e.g. `FR`).
-  Future<List<TmdbCandidate>> popular(
-    TmdbKind kind, {
-    String region = 'FR',
-  }) async => _works(
-    kind,
-    await _get('/${kind.name}/popular', {
-      'language': language,
-      'region': region,
-    }),
-  );
-
-  /// Films soon in cinemas in [region]; series airing this week.
-  Future<List<TmdbCandidate>> upcoming(
-    TmdbKind kind, {
-    String region = 'FR',
-  }) async => _works(
-    kind,
-    await _get(kind == TmdbKind.movie ? '/movie/upcoming' : '/tv/on_the_air', {
-      'language': language,
-      'region': region,
-    }),
+    await _get('/trending/${kind.name}/week', {'language': language}),
   );
 
   /// Works of some genres and years, the most popular first.
@@ -748,7 +719,6 @@ class TmdbClient {
     Set<int> genres = const {},
     int? fromYear,
     int? toYear,
-    int? maxRuntime,
   }) {
     final date = kind == TmdbKind.movie
         ? 'primary_release_date'
@@ -762,7 +732,6 @@ class TmdbClient {
       if (genres.isNotEmpty) 'with_genres': genres.join(','),
       if (fromYear != null) '$date.gte': '$fromYear-01-01',
       if (toYear != null) '$date.lte': '$toYear-12-31',
-      if (maxRuntime != null) 'with_runtime.lte': '$maxRuntime',
     }).then((json) => _works(kind, json));
   }
 

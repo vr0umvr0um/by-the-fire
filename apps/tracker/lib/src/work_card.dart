@@ -18,7 +18,6 @@ class WorkCard extends ConsumerWidget {
     required this.work,
     this.subtitle,
     this.width = 110,
-    this.onHide,
   });
 
   final TmdbKind kind;
@@ -27,9 +26,6 @@ class WorkCard extends ConsumerWidget {
   /// Under the title: a role, a year…
   final String? subtitle;
   final double width;
-
-  /// « Pas intéressé »: offered in the menu when given.
-  final VoidCallback? onHide;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -143,15 +139,6 @@ class WorkCard extends ConsumerWidget {
                       );
                   },
                 ),
-              if (onHide != null)
-                ListTile(
-                  leading: const Icon(Icons.visibility_off_outlined),
-                  title: const Text('Pas intéressé'),
-                  onTap: () {
-                    Navigator.pop(sheet);
-                    onHide!();
-                  },
-                ),
             ],
           ),
         ),
@@ -165,13 +152,11 @@ class WorkRow extends StatelessWidget {
     required this.title,
     required this.kind,
     required this.works,
-    this.onHide,
   });
 
   final String title;
   final TmdbKind kind;
   final List<TmdbCandidate> works;
-  final void Function(TmdbCandidate work)? onHide;
 
   @override
   Widget build(BuildContext context) {
@@ -188,11 +173,7 @@ class WorkRow extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             itemCount: works.length,
             separatorBuilder: (_, _) => const SizedBox(width: 10),
-            itemBuilder: (context, i) => WorkCard(
-              kind: kind,
-              work: works[i],
-              onHide: onHide == null ? null : () => onHide!(works[i]),
-            ),
+            itemBuilder: (context, i) => WorkCard(kind: kind, work: works[i]),
           ),
         ),
       ],

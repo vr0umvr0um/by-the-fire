@@ -356,7 +356,7 @@ void main() {
     expect(settings.right - text.right, greaterThanOrEqualTo(4));
   });
 
-  testWidgets('on a phone, the eight tabs show their icons only', (
+  testWidgets('on a phone, the seven tabs show their icons only', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(412, 900) * 2;
@@ -493,13 +493,7 @@ void main() {
           await tester.tap(find.text('Guide'));
           await settle();
         }
-        for (final tab in [
-          'Suivie',
-          'Films',
-          'Séries',
-          'Pour toi',
-          'Recherche',
-        ]) {
+        for (final tab in ['Suivie', 'Films', 'Séries', 'Recherche']) {
           screen = tab;
           await tester.tap(find.text(tab).last);
           await settle();

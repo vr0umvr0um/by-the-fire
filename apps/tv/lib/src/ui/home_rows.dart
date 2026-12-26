@@ -31,7 +31,7 @@ enum HomeRow {
   recentChannels('Chaînes récentes'),
   reminders('Bientôt à la télé'),
   newInPlaylist('Nouveautés dans ta playlist'),
-  recommended('Recommandé'),
+  trending('Tendances de la semaine'),
   downloads('Téléchargements');
 
   const HomeRow(this.label);
@@ -64,41 +64,49 @@ void saveHomeRows(CatalogStore store, List<(HomeRow, bool)> rows) =>
           .join(','),
     );
 
-/// What TMDB advises after the works liked, among those of the playlist.
-final recommendedProvider = FutureProvider<List<CatalogItem>>((ref) async {
-  final source = ref.watch(activeSourceProvider);
-  if (source == null) return const [];
+/// What everyone watches this week, by kind; empty offline or without a key.
+final trendingWorksProvider = FutureProvider<List<(TmdbKind, TmdbCandidate)>>((
+  ref,
+) async {
   final key = await ref.read(tmdbControllerProvider.notifier).key();
   if (key == null) return const [];
-  final store = ref.read(catalogStoreProvider);
   final client = TmdbClient(
     key,
     language: ref.read(preferredLanguagesProvider).first,
     retries: 1,
   );
-  final out = <CatalogItem>[];
   try {
-    for (final kind in TmdbKind.values) {
-      for (final (id, _) in likedWorks(store, kind).take(3)) {
-        final List<TmdbCandidate> advised;
-        try {
-          advised = await client.recommendations(kind, id);
-        } on Object {
-          continue;
-        }
-        for (final w in advised) {
-          if (store.libraryEntry(kind, w.id) != null) continue;
-          final item = store.itemForTmdb(source.id, kind, w.id);
-          if (item != null && !out.any((o) => o.groupKey == item.groupKey)) {
-            out.add(item);
-          }
-        }
-      }
-    }
+    return [
+      for (final kind in TmdbKind.values)
+        for (final w in await client.trending(kind)) (kind, w),
+    ];
+  } on Object {
+    return const [];
   } finally {
     client.close();
   }
-  return out.take(20).toList();
+});
+
+/// [trendingWorksProvider] reduced to the playlist, less what is kept or
+/// seen: again when these change, without asking TMDB again.
+final trendingProvider = FutureProvider<List<CatalogItem>>((ref) async {
+  ref.watch(userDataRevisionProvider);
+  ref.watch(catalogRevisionProvider);
+  final source = ref.watch(activeSourceProvider);
+  if (source == null) return const [];
+  final works = await ref.watch(trendingWorksProvider.future);
+  final store = ref.read(catalogStoreProvider);
+  final out = <CatalogItem>[];
+  for (final (kind, w) in works) {
+    if (store.libraryEntry(kind, w.id) != null) continue;
+    if (kind == TmdbKind.movie &&
+        (store.watchState(WatchTarget.movie(w.id)) ?? false)) {
+      continue;
+    }
+    final item = store.itemForTmdb(source.id, kind, w.id);
+    if (item != null) out.add(item);
+  }
+  return out;
 });
 
 /// « Accueil »: the header and the rows, over the image of the work
@@ -569,9 +577,9 @@ class HomeRows extends ConsumerWidget {
                   ?.take(10),
           ];
           add(row, [for (final item in store.itemsByIds(ids)) work(item)]);
-        case HomeRow.recommended:
+        case HomeRow.trending:
           add(row, [
-            for (final item in ref.watch(recommendedProvider).value ?? const [])
+            for (final item in ref.watch(trendingProvider).value ?? const [])
               work(item),
           ]);
         case HomeRow.downloads:
@@ -740,7 +748,7 @@ String _when(DateTime at, DateTime now) {
   };
 }
 
-/// A titled row of cards, scrolled sideways: « Suivie » and « Pour toi ».
+/// A titled row of cards, scrolled sideways.
 class CardRow extends StatelessWidget {
   const CardRow({super.key, required this.title, required this.cards});
 

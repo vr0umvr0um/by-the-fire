@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'data.dart';
-import 'for_you_screen.dart';
 import 'person_screen.dart';
 import 'poster.dart';
 import 'work_screen.dart';
@@ -20,6 +19,18 @@ enum SearchMode {
   final String label;
   final IconData icon;
 }
+
+/// The genres TMDB knows, for the filter.
+final genresProvider = FutureProvider.family<List<TmdbGenre>, TmdbKind>((
+  ref,
+  kind,
+) async {
+  try {
+    return await withTmdb(ref, (c) => c.genres(kind)) ?? const [];
+  } on Object {
+    return const [];
+  }
+});
 
 /// The works of [hits] from [year] and of [genre] (a TMDB id); people
 /// only when neither is asked.

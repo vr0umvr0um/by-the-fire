@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 
 import 'data.dart';
 import 'empty_state.dart';
-import 'for_you_screen.dart';
 import 'library_screen.dart';
 import 'playlist.dart';
 import 'poster.dart';
@@ -1404,21 +1403,28 @@ class TrackerAccueil extends ConsumerWidget {
       now.day,
     ).subtract(Duration(days: now.weekday - 1));
     final week = store.trackerStats(now: now, since: monday);
-    final advice = ref.watch(forYouProvider(TmdbKind.tv)).value;
-    final (adviceTitle, adviceWorks) = switch (advice) {
-      ForYou(because: [(final liked, final works), ...]) => (
-        'Parce que tu as aimé $liked',
-        works,
-      ),
-      ForYou(:final trending) => ('Tendances de la semaine', trending),
-      null => ('', const <TmdbCandidate>[]),
-    };
-    final suggestions = freshWorks(store, TmdbKind.tv, adviceWorks);
     final soon = [for (final (_, group) in s.coming) ...group].take(6).toList();
+    ref.watch(userDataRevisionProvider);
+    final seen = {for (final m in store.seenMovies()) m.tmdbId};
+    // What everyone watches, less what is kept or seen.
+    final trending = [
+      for (final kind in [TmdbKind.tv, TmdbKind.movie])
+        (
+          kind,
+          [
+            for (final w
+                in ref.watch(trendingProvider(kind)).value ??
+                    const <TmdbCandidate>[])
+              if (store.libraryEntry(kind, w.id) == null &&
+                  !(kind == TmdbKind.movie && seen.contains(w.id)))
+                w,
+          ],
+        ),
+    ];
     if (s.resume == null &&
         soon.isEmpty &&
         out.isEmpty &&
-        suggestions.isEmpty) {
+        trending.every((t) => t.$2.isEmpty)) {
       if (ref.watch(upNextProvider).isLoading ||
           ref.watch(watchlistFilmsProvider).isLoading) {
         return const SkeletonList();
@@ -1465,8 +1471,14 @@ class TrackerAccueil extends ConsumerWidget {
                 ),
             ]),
           ],
-          if (suggestions.isNotEmpty)
-            WorkRow(title: adviceTitle, kind: TmdbKind.tv, works: suggestions),
+          for (final (kind, works) in trending)
+            WorkRow(
+              title: kind == TmdbKind.tv
+                  ? 'Séries tendances de la semaine'
+                  : 'Films tendances de la semaine',
+              kind: kind,
+              works: works,
+            ),
         ],
       ),
     );

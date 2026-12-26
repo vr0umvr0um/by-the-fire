@@ -428,13 +428,25 @@ Future<T?> withTmdbFrom<T>(
 final trackerTabProvider = NotifierProvider<TrackerTab, int>(TrackerTab.new);
 
 class TrackerTab extends Notifier<int> {
-  static const home = 0, upNext = 1, library = 2, forYou = 3, search = 4;
+  static const home = 0, upNext = 1, library = 2, search = 3;
 
   @override
   int build() => home;
 
   void show(int tab) => state = tab;
 }
+
+/// What everyone watches this week; empty offline or without a key.
+final trendingProvider = FutureProvider.family<List<TmdbCandidate>, TmdbKind>((
+  ref,
+  kind,
+) async {
+  try {
+    return await withTmdb(ref, (c) => c.trending(kind)) ?? const [];
+  } on Object {
+    return const [];
+  }
+});
 
 /// What TMDB advises after a work, and the works like it; null offline or
 /// without a key.

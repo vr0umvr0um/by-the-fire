@@ -11,7 +11,6 @@ import '../data/source_account.dart';
 import 'add_source_screen.dart';
 import 'focus_tile.dart';
 import 'followed_screen.dart';
-import 'for_you_screen.dart';
 import 'home_rows.dart' show HomeTab;
 import 'live_screen.dart';
 import 'player_screen.dart';
@@ -32,7 +31,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   /// Opens on « Accueil ».
   int _tab = 0;
 
-  static const _searchTab = 6;
+  static const _searchTab = 5;
 
   /// « Dicter » from « Suivie »: the search listens as it opens.
   bool _dictate = false;
@@ -43,7 +42,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     (Icons.live_tv_outlined, Icons.live_tv, 'Direct'),
     (Icons.movie_outlined, Icons.movie, 'Films'),
     (Icons.video_library_outlined, Icons.video_library, 'Séries'),
-    (Icons.recommend_outlined, Icons.recommend, 'Pour toi'),
     (Icons.search, Icons.search, 'Recherche'),
     (Icons.settings_outlined, Icons.settings, 'Réglages'),
   ];
@@ -131,7 +129,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       2 => const LiveScreen(),
       3 => const WorksScreen(series: false),
       4 => const WorksScreen(series: true),
-      5 => const ForYouScreen(),
       _searchTab => SearchScreen(dictate: _dictate),
       _ => const SettingsScreen(),
     };
@@ -139,7 +136,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       return Scaffold(
         body: SafeArea(child: body),
         bottomNavigationBar: NavigationBar(
-          // Eight labels do not fit a phone's width: a long press names them.
+          // Seven labels do not fit a phone's width: a long press names them.
           labelBehavior: NavigationDestinationLabelBehavior.alwaysHide,
           selectedIndex: _tab,
           onDestinationSelected: (i) => setState(() {

@@ -3,7 +3,7 @@ import '../tmdb/tmdb_client.dart';
 import 'library.dart';
 import 'ratings.dart';
 
-/// The works the advice starts from: the best rated first, then the
+/// The works liked: the best rated first, then the
 /// series finished or followed and the films seen, most recent first.
 List<(int, String)> likedWorks(CatalogStore store, TmdbKind kind) {
   final ratings = store.ratings(kind);

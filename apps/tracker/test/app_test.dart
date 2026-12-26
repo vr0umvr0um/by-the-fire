@@ -4,7 +4,6 @@ import 'dart:convert';
 import 'package:btf_catalog/btf_catalog.dart';
 import 'package:btf_common/btf_common.dart';
 import 'package:btf_tracker/main.dart';
-import 'package:btf_tracker/src/for_you_screen.dart' show directorsNextProvider;
 import 'package:btf_tracker/src/notifications.dart';
 import 'package:btf_tracker/src/person_screen.dart';
 import 'package:btf_tracker/src/playlist.dart';
@@ -1386,51 +1385,6 @@ void main() {
     expect(find.text('Breaking Bad'), findsOneWidget);
   });
 
-  test('the next films of the directors of the films liked', () async {
-    store.putInLibrary(
-      LibraryEntry(
-        kind: TmdbKind.movie,
-        tmdbId: 603,
-        status: LibraryStatus.watchlist,
-        title: 'Matrix',
-        addedAt: DateTime(2026, 12, 2),
-      ),
-    );
-    store.logWatch(const WatchTarget.movie(603), device: 'TV');
-    TmdbCredit directed(int id, String title, DateTime released) => TmdbCredit(
-      kind: TmdbKind.movie,
-      crew: true,
-      work: TmdbCandidate(
-        id: id,
-        title: title,
-        originalTitle: title,
-        released: released,
-      ),
-    );
-    final container = ProviderContainer(
-      overrides: [
-        catalogStoreProvider.overrideWithValue(store),
-        sheetProvider((TmdbKind.movie, 603)).overrideWith(
-          (ref) async => const TmdbSheet(
-            makers: [TmdbCastMember(id: 9340, name: 'Lana Wachowski')],
-          ),
-        ),
-        personProvider(9340).overrideWith(
-          (ref) async => TmdbPersonSheet(
-            person: const TmdbPerson(id: 9340, name: 'Lana Wachowski'),
-            credits: [
-              directed(603, 'Matrix', DateTime(1999, 3, 31)),
-              directed(999, 'Le prochain', DateTime(2099)),
-            ],
-          ),
-        ),
-      ],
-    );
-    addTearDown(container.dispose);
-    final next = await container.read(directorsNextProvider.future);
-    expect([for (final w in next) w.title], ['Le prochain']);
-  });
-
   test('durations', () {
     expect(formatDuration(45), '45 min');
     expect(formatDuration(150), '2 h');
@@ -1569,7 +1523,7 @@ void main() {
     try {
       await start(tester, settle: false);
       await settle();
-      for (final tab in ['Bibliothèque', 'Pour toi', 'Rechercher']) {
+      for (final tab in ['Bibliothèque', 'Rechercher']) {
         screen = tab;
         await tester.tap(find.text(tab).last);
         await settle();
@@ -1760,14 +1714,34 @@ void main() {
     expect(store.watches(parrain).map((e) => e.at), [DateTime(2025, 6, 7)]);
   });
 
-  testWidgets('« Pour toi » without TMDB says what it needs', (tester) async {
-    await start(tester);
-    await tester.tap(find.text('Pour toi').last);
-    await tester.pumpAndSettle();
-    expect(find.text('Rien à proposer pour l’instant.'), findsOneWidget);
+  testWidgets('the home shows the trends, less what is kept', (tester) async {
+    follow();
+    TmdbCandidate work(int id, String title) =>
+        TmdbCandidate(id: id, title: title, originalTitle: title);
+    await start(
+      tester,
+      upNext: false,
+      overrides: [
+        trendingProvider(TmdbKind.tv).overrideWith(
+          (ref) async => [work(1396, 'Déjà suivie'), work(5, 'Une série')],
+        ),
+        trendingProvider(TmdbKind.movie)
+            .overrideWith((ref) async => [work(6, 'Un film')]),
+      ],
+    );
+    await tester.scrollUntilVisible(
+      find.text('Un film'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Séries tendances de la semaine'), findsOneWidget);
+    expect(find.text('Films tendances de la semaine'), findsOneWidget);
+    expect(find.text('Une série'), findsOneWidget);
+    expect(find.text('Déjà suivie'), findsNothing);
+    expect(find.text('Pour toi'), findsNothing);
   });
 
-  test('advice starts from the best rated, then from what was liked', () {
+  test('the works liked: the best rated, then the others', () {
     follow();
     store.putInLibrary(
       LibraryEntry(

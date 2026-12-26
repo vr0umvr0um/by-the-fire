@@ -7,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'data.dart';
-import 'for_you_screen.dart';
 import 'history_screen.dart';
 import 'library_screen.dart';
 import 'notifications.dart';
@@ -16,7 +15,7 @@ import 'settings_screen.dart';
 import 'stats_screen.dart';
 import 'up_next_screen.dart';
 
-/// The keys of the computer: Échap goes back, Ctrl+1 to 5 open a place,
+/// The keys of the computer: Échap goes back, Ctrl+1 to 4 open a place,
 /// Ctrl+F the search, F1 lists them. Above every screen of [navigator].
 class TrackerShortcuts extends ConsumerWidget {
   const TrackerShortcuts({
@@ -30,10 +29,7 @@ class TrackerShortcuts extends ConsumerWidget {
 
   static const _keys = [
     ('Échap', 'Revenir en arrière'),
-    (
-      'Ctrl+1 à Ctrl+5',
-      'Accueil, À suivre, Bibliothèque, Pour toi, Rechercher',
-    ),
+    ('Ctrl+1 à Ctrl+4', 'Accueil, À suivre, Bibliothèque, Rechercher'),
     ('Ctrl+F', 'Rechercher'),
     ('Clic droit, touche Menu, Maj+F10', 'Actions d’une affiche'),
     ('F1', 'Cette aide'),
@@ -96,7 +92,6 @@ class TrackerShortcuts extends ConsumerWidget {
           LogicalKeyboardKey.digit2,
           LogicalKeyboardKey.digit3,
           LogicalKeyboardKey.digit4,
-          LogicalKeyboardKey.digit5,
         ].indexed)
           SingleActivator(key, control: true): () => open(i),
       },
@@ -105,7 +100,7 @@ class TrackerShortcuts extends ConsumerWidget {
   }
 }
 
-/// The five places of the tracker, at the bottom of the screen; the
+/// The four places of the tracker, at the bottom of the screen; the
 /// settings behind the gear above.
 class TrackerHome extends ConsumerStatefulWidget {
   const TrackerHome({super.key});
@@ -136,13 +131,7 @@ class _TrackerHomeState extends ConsumerState<TrackerHome> {
 
   @override
   Widget build(BuildContext context) {
-    const titles = [
-      'Accueil',
-      'À suivre',
-      'Bibliothèque',
-      'Pour toi',
-      'Rechercher',
-    ];
+    const titles = ['Accueil', 'À suivre', 'Bibliothèque', 'Rechercher'];
     return Scaffold(
       appBar: AppBar(
         title: Row(
@@ -195,7 +184,6 @@ class _TrackerHomeState extends ConsumerState<TrackerHome> {
           TrackerAccueil(),
           UpNextScreen(),
           LibraryScreen(),
-          ForYouScreen(),
           SearchScreen(),
         ],
       ),
@@ -203,7 +191,7 @@ class _TrackerHomeState extends ConsumerState<TrackerHome> {
     );
   }
 
-  /// « Bibliothèque » on one line at a fifth of a small phone's width.
+  /// « Bibliothèque » on one line at a quarter of a small phone's width.
   Widget _bottomBar(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return MediaQuery.withClampedTextScaling(
@@ -236,11 +224,6 @@ class _TrackerHomeState extends ConsumerState<TrackerHome> {
             icon: Icon(Icons.video_library_outlined),
             selectedIcon: Icon(Icons.video_library),
             label: 'Bibliothèque',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.recommend_outlined),
-            selectedIcon: Icon(Icons.recommend),
-            label: 'Pour toi',
           ),
           NavigationDestination(icon: Icon(Icons.search), label: 'Rechercher'),
         ],
