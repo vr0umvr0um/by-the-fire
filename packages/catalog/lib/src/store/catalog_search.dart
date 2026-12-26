@@ -185,26 +185,9 @@ extension CatalogSearch on CatalogStore {
     // The playlist may name a work in another language than the app shows.
     final start = foldDiacritics(query.trim());
     if (long.isNotEmpty) {
-      final found = <(String, int, bool)>[];
-      for (final r in db.select(
-        'SELECT group_key, tmdb_id, title FROM tmdb_matches '
-        "WHERE tmdb_id IS NOT NULL${' AND title GLOB ?' * long.length}",
-        [for (final w in long) foldedGlob(w)],
-      )) {
-        final title = foldDiacritics(r['title'] as String);
-        if (!words.every(title.contains)) continue;
-        final id = r['tmdb_id'] as int;
-        final kind = (r['group_key'] as String).split(':').first;
-        final key = '$kind:tmdb:$id';
-        if (groups.containsKey(key)) continue;
-        found.add((key, id, title.startsWith(start)));
-      }
-      for (final begins in [true, false]) {
-        for (final (key, id, first) in found) {
-          if (byTitle.length == limit) break;
-          if (first == begins) byTitle[key] = id;
-        }
-      }
+      byTitle.addAll(
+        _worksByTitle(words, start, except: groups.keys.toSet(), limit: limit),
+      );
     }
 
     // A work found by one of its titles brings its versions under other
@@ -245,6 +228,34 @@ extension CatalogSearch on CatalogStore {
       for (var r = 0; r < 4; r++) ...results.where((g) => ranks[g] == r),
     ];
     return results.take(limit).toList();
+  }
+
+  /// The works whose TMDB title has all [words] (without accents), those
+  /// beginning with [start] first: their key (`movie:tmdb:238`) and TMDB id.
+  Map<String, int> _worksByTitle(
+    List<String> words,
+    String start, {
+    required Set<String> except,
+    required int limit,
+  }) {
+    final beginning = <String, int>{};
+    final others = <String, int>{};
+    for (final r in db.select(
+      'SELECT group_key, tmdb_id, title FROM tmdb_matches '
+      "WHERE tmdb_id IS NOT NULL${' AND title GLOB ?' * words.length}",
+      [for (final w in words) foldedGlob(w)],
+    )) {
+      final title = foldDiacritics(r['title'] as String);
+      if (!words.every(title.contains)) continue;
+      final id = r['tmdb_id'] as int;
+      final kind = (r['group_key'] as String).split(':').first;
+      final key = '$kind:tmdb:$id';
+      if (except.contains(key)) continue;
+      (title.startsWith(start) ? beginning : others)[key] = id;
+    }
+    return Map.fromEntries(
+      [...beginning.entries, ...others.entries].take(limit),
+    );
   }
 
   static Set<String> _split(String s) =>
