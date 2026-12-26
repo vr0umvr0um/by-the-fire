@@ -271,7 +271,7 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
     if (_kind == SourceKind.xtream) ...[
       _field(
         _server,
-        'Serveur (ou lien M3U Xtream complet)',
+        'Serveur ou lien M3U Xtream',
         hint: 'http://exemple.com:8080',
         onChanged: _onServerChanged,
         keyboard: TextInputType.url,

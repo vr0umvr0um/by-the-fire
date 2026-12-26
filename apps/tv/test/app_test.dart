@@ -684,7 +684,7 @@ void main() {
 
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pumpAndSettle();
-    const server = 'Serveur (ou lien M3U Xtream complet)';
+    const server = 'Serveur ou lien M3U Xtream';
     expect(field(server).focusNode.hasFocus, isTrue);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pumpAndSettle();
