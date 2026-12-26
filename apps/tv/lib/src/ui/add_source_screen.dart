@@ -235,7 +235,7 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
                   padding: const EdgeInsets.only(bottom: 16),
                   child: Text(
                     _error!,
-                    style: const TextStyle(color: Colors.redAccent),
+                    style: const TextStyle(color: BtfColors.error),
                   ),
                 ),
               FilledButton(

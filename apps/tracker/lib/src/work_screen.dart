@@ -232,15 +232,11 @@ class _Cast extends StatelessWidget {
                 width: 80,
                 child: Column(
                   children: [
-                    CircleAvatar(
-                      radius: 34,
-                      backgroundColor: BtfColors.dusk,
-                      foregroundImage: c.photo == null
+                    PersonAvatar(
+                      c.photo == null
                           ? null
-                          : NetworkImage(
-                              'https://image.tmdb.org/t/p/w185${c.photo}',
-                            ),
-                      child: const Icon(Icons.person, color: BtfColors.blush),
+                          : 'https://image.tmdb.org/t/p/w185${c.photo}',
+                      radius: 34,
                     ),
                     const SizedBox(height: 6),
                     Text(

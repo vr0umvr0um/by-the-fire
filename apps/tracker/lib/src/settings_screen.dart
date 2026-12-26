@@ -204,7 +204,7 @@ class _TmdbKeyTileState extends ConsumerState<_TmdbKeyTile> {
             padding: const EdgeInsets.only(top: 6),
             child: Text(
               _error!,
-              style: const TextStyle(color: Colors.redAccent),
+              style: const TextStyle(color: BtfColors.error),
             ),
           ),
         const SizedBox(height: 4),

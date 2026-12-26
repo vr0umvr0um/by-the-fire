@@ -17,4 +17,7 @@ abstract final class BtfColors {
 
   /// Secondary text.
   static const Color blush = Color(0xFFE8C1C5);
+
+  /// Error messages.
+  static const Color error = Color(0xFFFF5252);
 }

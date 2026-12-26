@@ -202,14 +202,7 @@ class _PersonScreenState extends ConsumerState<PersonScreen> {
         children: [
           Row(
             children: [
-              CircleAvatar(
-                radius: 44,
-                backgroundColor: BtfColors.dusk,
-                foregroundImage: person.photoUrl == null
-                    ? null
-                    : NetworkImage(person.photoUrl!),
-                child: const Icon(Icons.person, color: BtfColors.blush),
-              ),
+              PersonAvatar(person.photoUrl, radius: 44),
               const SizedBox(width: 16),
               Expanded(
                 child: Column(

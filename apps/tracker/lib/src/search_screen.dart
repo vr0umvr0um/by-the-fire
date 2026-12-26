@@ -277,7 +277,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             padding: const EdgeInsets.all(16),
             child: Text(
               _error!,
-              style: const TextStyle(color: Colors.redAccent),
+              style: const TextStyle(color: BtfColors.error),
             ),
           ),
         Expanded(
@@ -400,13 +400,7 @@ class _PersonTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListTile(
-    leading: CircleAvatar(
-      backgroundColor: BtfColors.dusk,
-      foregroundImage: person.photoUrl == null
-          ? null
-          : NetworkImage(person.photoUrl!),
-      child: const Icon(Icons.person, color: BtfColors.blush),
-    ),
+    leading: PersonAvatar(person.photoUrl),
     title: Text(person.name),
     subtitle: Text(
       [

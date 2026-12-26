@@ -78,7 +78,7 @@ class _UpdateDialog extends ConsumerWidget {
               ),
               UpdateFailed(:final message) => Text(
                 message,
-                style: const TextStyle(color: Colors.redAccent),
+                style: const TextStyle(color: BtfColors.error),
               ),
               _ => const Text(
                 'Le fichier est vérifié avant l’installation. '

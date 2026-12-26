@@ -878,7 +878,7 @@ class _XtreamSeries extends ConsumerWidget {
           Text(
             'Épisodes indisponibles, serveur injoignable : '
             '${unreachableReason(error)}.',
-            style: const TextStyle(color: Colors.redAccent),
+            style: const TextStyle(color: BtfColors.error),
           ),
         );
       default:

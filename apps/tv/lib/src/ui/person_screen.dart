@@ -156,14 +156,7 @@ class _Header extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          CircleAvatar(
-            radius: 40,
-            backgroundColor: BtfColors.dusk,
-            foregroundImage: person.photoUrl == null
-                ? null
-                : NetworkImage(person.photoUrl!),
-            child: const Icon(Icons.person, color: BtfColors.blush),
-          ),
+          PersonAvatar(person.photoUrl, radius: 40),
           const SizedBox(width: 16),
           Expanded(
             child: Column(

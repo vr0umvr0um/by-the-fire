@@ -123,7 +123,7 @@ class SyncSettingsTile extends ConsumerWidget {
             padding: const EdgeInsets.only(top: 6),
             child: Text(
               status.error!,
-              style: const TextStyle(color: Colors.redAccent),
+              style: const TextStyle(color: BtfColors.error),
             ),
           ),
       ],

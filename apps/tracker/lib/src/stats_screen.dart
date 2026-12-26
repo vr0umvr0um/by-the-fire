@@ -119,21 +119,6 @@ const _monthsShort = [
   'déc.',
 ];
 
-const _monthsLong = [
-  'janvier',
-  'février',
-  'mars',
-  'avril',
-  'mai',
-  'juin',
-  'juillet',
-  'août',
-  'septembre',
-  'octobre',
-  'novembre',
-  'décembre',
-];
-
 /// The statistics: totals, the last twelve months, genres, series.
 class StatsScreen extends ConsumerStatefulWidget {
   const StatsScreen({super.key});
@@ -206,12 +191,10 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
       for (final a in s.topActors)
         ListTile(
           contentPadding: EdgeInsets.zero,
-          leading: CircleAvatar(
-            backgroundColor: BtfColors.dusk,
-            foregroundImage: a.photo == null
+          leading: PersonAvatar(
+            a.photo == null
                 ? null
-                : NetworkImage('https://image.tmdb.org/t/p/w185${a.photo}'),
-            child: const Icon(Icons.person, color: BtfColors.blush),
+                : 'https://image.tmdb.org/t/p/w185${a.photo}',
           ),
           title: Text(a.name),
           trailing: Text('${a.works} titres'),
@@ -436,7 +419,7 @@ class _MonthChart extends StatelessWidget {
                   child: Tooltip(
                     triggerMode: TooltipTriggerMode.tap,
                     message:
-                        '${_monthsLong[m.month.month - 1]} ${m.month.year} : '
+                        '${monthNames[m.month.month - 1]} ${m.month.year} : '
                         '${formatDuration(m.minutes)}\n'
                         '${m.episodes} épisodes, ${m.movies} films',
                     child: Container(
@@ -589,7 +572,7 @@ class _YearRecap extends StatelessWidget {
         if (best != null)
           (
             Icons.calendar_month,
-            'Ton grand mois : ${_monthsLong[best.month.month - 1]} '
+            'Ton grand mois : ${monthNames[best.month.month - 1]} '
                 '(${formatDuration(best.minutes)})',
           ),
         if (s.genres.firstOrNull case (final genre, _))

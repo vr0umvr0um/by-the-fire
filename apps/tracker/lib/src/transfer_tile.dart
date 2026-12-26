@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:btf_catalog/btf_catalog.dart';
 import 'package:btf_common/btf_common.dart';
+import 'package:btf_ui/btf_ui.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -206,7 +207,7 @@ class _TransferTileState extends ConsumerState<TransferTile> {
           padding: const EdgeInsets.only(top: 8),
           child: Text(
             _message!,
-            style: _error ? const TextStyle(color: Colors.redAccent) : null,
+            style: _error ? const TextStyle(color: BtfColors.error) : null,
           ),
         ),
     ],

@@ -203,7 +203,7 @@ class _TmdbSearchDialogState extends State<_TmdbSearchDialog> {
                 padding: const EdgeInsets.all(8),
                 child: Text(
                   _error!,
-                  style: const TextStyle(color: Colors.redAccent),
+                  style: const TextStyle(color: BtfColors.error),
                 ),
               ),
             Expanded(

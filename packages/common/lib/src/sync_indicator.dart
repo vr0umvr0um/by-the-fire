@@ -38,7 +38,7 @@ class SyncIndicator extends ConsumerWidget {
     return (Icons.cloud_sync, null, 'Synchronisation en cours…');
   }
   if (status.error case final e?) {
-    return (Icons.cloud_off, Colors.redAccent, 'Synchronisation : $e');
+    return (Icons.cloud_off, BtfColors.error, 'Synchronisation : $e');
   }
   if (status.last case final last?) {
     return (

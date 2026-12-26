@@ -509,23 +509,9 @@ class _FollowedTile extends ConsumerWidget {
                     if (badge != null)
                       Align(
                         alignment: Alignment.topLeft,
-                        child: Container(
-                          margin: const EdgeInsets.all(4),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: BtfColors.violet,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: Text(
-                            badge,
-                            style: const TextStyle(
-                              fontSize: 11,
-                              color: Colors.white,
-                            ),
-                          ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(4),
+                          child: PosterBadge(badge),
                         ),
                       ),
                   ],

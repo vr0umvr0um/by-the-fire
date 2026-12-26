@@ -143,7 +143,7 @@ class _ReceiveSourceScreenState extends ConsumerState<ReceiveSourceScreen> {
                   Text(
                     _error!,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.redAccent),
+                    style: const TextStyle(color: BtfColors.error),
                   ),
                   const SizedBox(height: 12),
                   FilledButton(
@@ -285,7 +285,7 @@ class _SendSourceScreenState extends ConsumerState<SendSourceScreen> {
                         textAlign: TextAlign.center,
                         style: _error == null
                             ? null
-                            : const TextStyle(color: Colors.redAccent),
+                            : const TextStyle(color: BtfColors.error),
                       ),
               ),
             ],

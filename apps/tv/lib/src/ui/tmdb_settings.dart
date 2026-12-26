@@ -94,7 +94,7 @@ class _TmdbSettingsTileState extends ConsumerState<TmdbSettingsTile> {
           ),
         ],
         if (status.error != null)
-          Text(status.error!, style: const TextStyle(color: Colors.redAccent)),
+          Text(status.error!, style: const TextStyle(color: BtfColors.error)),
         if (status.result != null && !status.running)
           Text(
             status.result!,
@@ -117,7 +117,7 @@ class _TmdbSettingsTileState extends ConsumerState<TmdbSettingsTile> {
             onSubmitted: (_) => _save(),
           ),
           if (_error != null)
-            Text(_error!, style: const TextStyle(color: Colors.redAccent)),
+            Text(_error!, style: const TextStyle(color: BtfColors.error)),
           const SizedBox(height: 8),
           Row(
             children: [

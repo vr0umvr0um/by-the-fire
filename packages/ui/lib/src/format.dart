@@ -33,7 +33,7 @@ String formatPlayTime(Duration d) {
   return h > 0 ? '$h:${twoDigits(m)}:${twoDigits(s)}' : '$m:${twoDigits(s)}';
 }
 
-const _months = [
+const monthNames = [
   'janvier',
   'février',
   'mars',
@@ -53,6 +53,6 @@ String formatDay(DateTime d, {DateTime? now}) {
   final year = (now ?? DateTime.now()).year;
   final day = d.day == 1 ? '1er' : '${d.day}';
   return d.year == year
-      ? '$day ${_months[d.month - 1]}'
-      : '$day ${_months[d.month - 1]} ${d.year}';
+      ? '$day ${monthNames[d.month - 1]}'
+      : '$day ${monthNames[d.month - 1]} ${d.year}';
 }

@@ -768,20 +768,7 @@ class _PosterCard extends ConsumerWidget {
                 Positioned(
                   top: 4,
                   left: 4,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: BtfColors.violet,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: const Text(
-                      'Nouvel épisode',
-                      style: TextStyle(fontSize: 11, color: Colors.white),
-                    ),
-                  ),
+                  child: const PosterBadge('Nouvel épisode'),
                 ),
               Positioned(
                 top: 2,
