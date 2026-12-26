@@ -462,6 +462,12 @@ class HomeRows extends ConsumerWidget {
         if (!_left(store, p))
           if (workOf(p) case final item?) (p, item),
     ];
+    // A series left in the middle of an episode: once, in « Continuer ».
+    final continued = {
+      if (homeRows(store).any((r) => r.$1 == HomeRow.continueWatching && r.$2))
+        for (final (p, item) in started)
+          if (p.kind == ContentKind.episode) ?item.tmdb?.id,
+    };
     final showResume = homeRows(store)
         .any((r) => r.$1 == HomeRow.resume && r.$2);
     final resume = showResume
@@ -523,6 +529,7 @@ class HomeRows extends ConsumerWidget {
             for (final w in ref.watch(followedProvider))
               if ((w.item, w.next) case (final item?, final next?)
                   when w.watching &&
+                      !continued.contains(w.entry.tmdbId) &&
                       next.airedBy(now) &&
                       store.setting(_nextLeftKey(source, w)) != next.code)
                 work(

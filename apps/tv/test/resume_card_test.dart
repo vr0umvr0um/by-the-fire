@@ -101,6 +101,87 @@ void main() {
     expect(find.text('Dark · S01E01'), findsOneWidget);
   });
 
+  testWidgets('a series in « Continuer » is not in « Épisodes suivants » '
+      'too', (tester) async {
+    final store = (await tester.runAsync(playlist))!;
+    addTearDown(store.close);
+    final source = store.sources().single.id;
+    final series = store.items(source, ContentKind.series);
+    for (final (i, title) in ['Lost', 'Dark'].indexed) {
+      final item = series.firstWhere((e) => e.title.contains(title));
+      store.saveProgress(
+        PlaybackProgress(
+          sourceId: source,
+          kind: ContentKind.episode,
+          externalId: '$title-4',
+          parentId: item.externalId,
+          groupKey: item.groupKey,
+          label: '$title · S04E02',
+          position: const Duration(minutes: 10),
+          duration: const Duration(minutes: 40),
+          updatedAt: DateTime(2026, 12, 14 + i),
+        ),
+      );
+    }
+    final lost = series.firstWhere((e) => e.title.contains('Lost'));
+    store.setManualMatch([
+      lost.groupKey,
+    ], const TmdbCandidate(id: 4607, title: 'Lost', originalTitle: 'Lost'));
+    store.putInLibrary(
+      LibraryEntry(
+        kind: TmdbKind.tv,
+        tmdbId: 4607,
+        status: LibraryStatus.following,
+        title: 'Lost',
+        addedAt: DateTime(2026),
+      ),
+    );
+    final show = TmdbShow.fromJson({
+      'id': 4607,
+      'name': 'Lost',
+      'status': 'Ended',
+      'seasons': [
+        {'season_number': 1},
+      ],
+      'season/1': {
+        'season_number': 1,
+        'episodes': [
+          {'episode_number': 1, 'air_date': '2004-09-22'},
+          {'episode_number': 2, 'air_date': '2004-09-29'},
+        ],
+      },
+    });
+    store.cacheShow(show, language: 'fr');
+    store.markEpisodes(show, [show.episodes.first], device: 'test');
+
+    Future<void> home() async {
+      await tester.pumpWidget(
+        ProviderScope(
+          key: UniqueKey(),
+          overrides: [
+            formFactorProvider.overrideWithValue(FormFactor.desktop),
+            catalogStoreProvider.overrideWithValue(store),
+          ],
+          child: const ByTheFireTvApp(),
+        ),
+      );
+      await tester.pump();
+    }
+
+    await home();
+    expect(find.text('Lost · S04E02'), findsOneWidget);
+    expect(find.text('Épisodes suivants'), findsNothing);
+
+    // « Continuer » hidden: its next episode is the only way to it.
+    saveHomeRows(store, [
+      for (final (row, _) in homeRows(store))
+        (row, row != HomeRow.continueWatching),
+    ]);
+    await home();
+    expect(find.text('Épisodes suivants'), findsOneWidget);
+    expect(find.text('S01E02'), findsOneWidget);
+  });
+
   testWidgets('a long press takes a work out of « Continuer » and « En '
       'cours », until it is played again', (tester) async {
     final store = (await tester.runAsync(playlist))!;
