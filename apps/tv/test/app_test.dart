@@ -1372,6 +1372,29 @@ void main() {
       expect(find.text('Dicter'), findsNothing);
     });
 
+    testWidgets('search counts the episodes of an M3U series', (tester) async {
+      final store = (await tester.runAsync(
+        () => _storeWithChannels(
+          1,
+          extra: [
+            for (var i = 1; i <= 3; i++) ...[
+              '#EXTINF:-1 group-title="FR| SERIES",FR| Lupin S01E0$i',
+              'http://example.com/series/u/p/$i.mkv',
+            ],
+          ],
+        ),
+      ))!;
+      addTearDown(store.close);
+      await tester.pumpWidget(_app(store, FormFactor.desktop));
+      await tester.pump();
+      await tester.tap(find.text('Recherche'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'lupin');
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('3 épisodes'), findsOneWidget);
+      expect(find.text('3 versions'), findsNothing);
+    });
+
     testWidgets('search results are grouped by kind', (tester) async {
       final store = (await tester.runAsync(
         () => _storeWithChannels(

@@ -632,9 +632,12 @@ class _ResultTile extends StatelessWidget {
             ),
             if (r.versions.length > 1)
               Text(
-                live
-                    ? '${r.versions.length} copies'
-                    : '${r.versions.length} versions',
+                switch (r.kind) {
+                  ContentKind.live => '${r.versions.length} copies',
+                  // An M3U series: its episodes, one by one.
+                  ContentKind.episode => '${r.versions.length} épisodes',
+                  _ => '${r.versions.length} versions',
+                },
                 style: const TextStyle(color: BtfColors.blush, fontSize: 12),
               ),
           ],
