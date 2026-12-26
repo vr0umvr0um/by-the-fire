@@ -137,7 +137,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.meta.outputs.version }}
         run: |
-          previous=$(git tag --list "$APP-v*" --sort=-v:refname | grep -vx "$GITHUB_REF_NAME" | head -n 1 || true)
+          # A stable version follows the last stable one: its notes also cover
+          # its betas. The suffix setting sorts 1.2.0 after 1.2.0-beta.1.
+          skip="^$GITHUB_REF_NAME\$"
+          [[ "$VERSION" == *-* ]] || skip="$skip|-v[0-9.]+-"
+          previous=$(git -c versionsort.suffix=- tag --list "$APP-v*" --sort=-v:refname | grep -vE -- "$skip" | head -n 1 || true)
           # The notes the app shows before updating: the messages of the
           # commits of this version (the app and the catalog), in French.
           range="$GITHUB_REF_NAME"
