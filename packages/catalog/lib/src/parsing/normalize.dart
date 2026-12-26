@@ -29,6 +29,26 @@ String foldDiacritics(String input) {
   return out.toString();
 }
 
+/// SQLite GLOB pattern of the texts containing [folded], whatever their
+/// accents and capitals. Wider than the word (« œ », punctuation): check
+/// the texts found with [foldDiacritics].
+String foldedGlob(String folded) {
+  final out = StringBuffer('*');
+  for (final c in folded.replaceAll(RegExp('oe|ae|ss'), '*').split('')) {
+    if (c == '*' || _nonWord.hasMatch(c)) {
+      out.write('*');
+      continue;
+    }
+    final same = {
+      c,
+      for (var i = 0; i < _to.length; i++)
+        if (_to[i] == c) _from[i],
+    }.join();
+    out.write('[$same${same.toUpperCase()}]');
+  }
+  return '$out*';
+}
+
 final _nonWord = RegExp(r"[^\p{L}\p{N}]+", unicode: true);
 
 /// "2ème", "2e", "2nd", "2nde": an ordinal, written in many ways.

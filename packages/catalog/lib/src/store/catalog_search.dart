@@ -96,7 +96,7 @@ extension CatalogSearch on CatalogStore {
       COALESCE(ie.name, i.title) AS title, i.year, i.audio,
       i.subtitles, i.quality, i.logo, i.group_key,
       COALESCE(ce.name, c.name) AS category_name, ie.name AS edited_name,
-      m.tmdb_id, m.poster,
+      m.tmdb_id, m.poster, m.title AS tmdb_title,
       CASE WHEN m.original_language IS NOT NULL
         AND m.original_language NOT IN ('fr', 'en')
         AND COALESCE(m.english_title, '') <> ''
@@ -137,6 +137,8 @@ extension CatalogSearch on CatalogStore {
         '${r['kind'] == 'movie' ? 'movie' : 'series'}:tmdb:${r['tmdb_id']}';
 
     final groups = <String, SearchResult>{};
+    // Works found by their TMDB title only: key, TMDB id.
+    final byTitle = <String, int>{};
     final seen = <int>{};
     void add(Row r) {
       if (!seen.add(r['id'] as int)) return;
@@ -146,7 +148,9 @@ extension CatalogSearch on CatalogStore {
         () => SearchResult(
           groupKey: key,
           kind: ContentKind.byName(r['kind'] as String),
-          title: r['title'] as String,
+          title: byTitle.containsKey(key) && r['edited_name'] == null
+              ? r['tmdb_title'] as String
+              : r['title'] as String,
           year: r['year'] as int?,
         ),
       );
@@ -178,9 +182,37 @@ extension CatalogSearch on CatalogStore {
       add(r);
     }
 
+    // The playlist may name a work in another language than the app shows.
+    final start = foldDiacritics(query.trim());
+    if (long.isNotEmpty) {
+      final found = <(String, int, bool)>[];
+      for (final r in db.select(
+        'SELECT group_key, tmdb_id, title FROM tmdb_matches '
+        "WHERE tmdb_id IS NOT NULL${' AND title GLOB ?' * long.length}",
+        [for (final w in long) foldedGlob(w)],
+      )) {
+        final title = foldDiacritics(r['title'] as String);
+        if (!words.every(title.contains)) continue;
+        final id = r['tmdb_id'] as int;
+        final kind = (r['group_key'] as String).split(':').first;
+        final key = '$kind:tmdb:$id';
+        if (groups.containsKey(key)) continue;
+        found.add((key, id, title.startsWith(start)));
+      }
+      for (final begins in [true, false]) {
+        for (final (key, id, first) in found) {
+          if (byTitle.length == limit) break;
+          if (first == begins) byTitle[key] = id;
+        }
+      }
+    }
+
     // A work found by one of its titles brings its versions under other
     // titles ("god" finds The Godfather, Le Parrain and Der Pate).
-    final tmdbIds = {for (final r in rows) ?r['tmdb_id'] as int?};
+    final tmdbIds = {
+      for (final r in rows) ?r['tmdb_id'] as int?,
+      ...byTitle.values,
+    };
     if (tmdbIds.isNotEmpty) {
       for (final r in db.select(
         'SELECT $columns FROM items i $join '
@@ -189,7 +221,8 @@ extension CatalogSearch on CatalogStore {
         " AND i.kind IN ('movie', 'series')$kindFilter",
         [...tmdbIds, ...kindArgs],
       )) {
-        if (groups.containsKey(tmdbKey(r))) add(r);
+        final key = tmdbKey(r);
+        if (groups.containsKey(key) || byTitle.containsKey(key)) add(r);
       }
     }
 
@@ -200,7 +233,6 @@ extension CatalogSearch on CatalogStore {
     // Titles that begin with the search first ("dune": Dune (1984), even
     // without a version in the user's language, before Planet Dune); then
     // the user's languages; the index's relevance order inside each part.
-    final start = foldDiacritics(query.trim());
     bool begins(SearchResult g) =>
         foldDiacritics(g.title).startsWith(start) ||
         foldDiacritics(g.originalTitle ?? '').startsWith(start);

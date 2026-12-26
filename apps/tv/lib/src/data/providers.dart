@@ -492,6 +492,28 @@ List<int> _workIds(
   genre: order.genre,
 );
 
+/// A search in the catalog kept at [path], off the UI isolate: it reads the
+/// title of every work TMDB recognised.
+Future<List<SearchResult>> searchInIsolate(
+  String path,
+  String query, {
+  required Set<ContentKind> kinds,
+  required List<String> languages,
+  required int limit,
+}) => Isolate.run(() {
+  final store = CatalogStore.open(path);
+  try {
+    return store.search(
+      query,
+      kinds: kinds,
+      preferredLanguages: languages,
+      limit: limit,
+    );
+  } finally {
+    store.close();
+  }
+});
+
 /// Where the TMDB matching stands.
 class TmdbStatus {
   const TmdbStatus({

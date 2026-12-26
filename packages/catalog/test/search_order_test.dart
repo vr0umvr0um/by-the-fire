@@ -27,4 +27,62 @@ void main() {
       ['Dune Part Two', 'Dune', 'Planet Dune'],
     );
   });
+
+  group('a film the playlist names in English', () {
+    late CatalogStore store;
+
+    setUp(() {
+      store = CatalogStore.inMemory();
+      final id = store.addSource(name: 'T', url: 'x');
+      importPlaylist(store, id, const [
+        Entry.movie('EN | MOVIES', 'EN| Wrath of the Titans (2012)', id: '1'),
+        Entry.movie('DE | FILME', 'DE| Zorn der Titanen (2012)', id: '2'),
+        Entry.movie('EN | MOVIES', 'EN| Heart (2009)', id: '3'),
+        Entry.series('EN | SERIES', 'EN| Money Heist', id: '4'),
+      ]);
+      void match(String name, int tmdbId, String title, String original) =>
+          store.db.execute(
+            'INSERT INTO tmdb_matches (group_key, tmdb_id, title, '
+            'original_title, checked_at) SELECT group_key, ?, ?, ?, 0 '
+            'FROM items WHERE title = ?',
+            [tmdbId, title, original, name],
+          );
+      const wrath = 'Wrath of the Titans';
+      match(wrath, 57165, 'La Colère des Titans', wrath);
+      match('Zorn der Titanen', 57165, 'La Colère des Titans', wrath);
+      match('Heart', 12, 'Un cœur [à] prendre', 'Heart');
+      // Same number as the film: TMDB counts films and series apart.
+      match('Money Heist', 57165, 'La Casa de Papel', 'La casa de papel');
+    });
+    tearDown(() => store.close());
+
+    test('is found by its French title, with every version', () {
+      for (final q in ['colere des titans', 'COLÈRE', 'la colère']) {
+        final hit = store.search(q).single;
+        expect(hit.title, 'La Colère des Titans', reason: q);
+        expect(hit.originalTitle, 'Wrath of the Titans');
+        expect(hit.kind, ContentKind.movie);
+        expect(hit.versions, hasLength(2));
+      }
+      expect(store.search('coeur').single.title, 'Un cœur [à] prendre');
+      expect(store.search('[à]prendre*'), isEmpty);
+    });
+
+    test('is still found by the name of the playlist, once', () {
+      expect(store.search('wrath').single.title, 'Wrath of the Titans');
+      expect(store.search('titans').single.versions, hasLength(2));
+    });
+
+    test('follows the filters, and what is hidden', () {
+      expect(store.search('colere', kinds: {ContentKind.series}), isEmpty);
+      expect(store.search('colere', languages: {'de'}), hasLength(1));
+      expect(store.search('colere', languages: {'it'}), isEmpty);
+      store.db.execute(
+        'INSERT INTO item_edits (source_id, kind, external_id, '
+        "hidden) SELECT source_id, kind, external_id, 1 FROM items "
+        "WHERE title = 'Heart'",
+      );
+      expect(store.search('coeur'), isEmpty);
+    });
+  });
 }

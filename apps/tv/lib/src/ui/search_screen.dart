@@ -37,6 +37,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   /// The words of the last search, not of each key typed.
   String _searched = '';
 
+  /// The results of [_searched] are not there yet.
+  bool _searching = false;
+
   /// Opening the tab puts the cursor in the field: one can type at once.
   /// (autofocus alone does nothing while the menu keeps the focus.)
   final _field = FocusNode();
@@ -123,21 +126,50 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     );
   }
 
-  void _search() {
+  Future<void> _search() async {
+    _debounce?.cancel();
     final text = _query.text.trim();
-    _searched = text;
-    setState(
-      () => _results = text.isEmpty
-          ? const []
-          : ref
-                .read(catalogStoreProvider)
-                .search(
-                  text,
-                  kinds: {?_kind},
-                  preferredLanguages: ref.read(preferredLanguagesProvider),
-                  limit: 80,
-                ),
-    );
+    final kind = _kind;
+    final path = ref.read(dbPathProvider);
+    final languages = ref.read(preferredLanguagesProvider);
+    const limit = 80;
+    if (text.isEmpty || path == null) {
+      setState(() {
+        _searched = text;
+        _searching = false;
+        _results = ref
+            .read(catalogStoreProvider)
+            .search(
+              text,
+              kinds: {?kind},
+              preferredLanguages: languages,
+              limit: limit,
+            );
+      });
+      return;
+    }
+    setState(() {
+      _searched = text;
+      _searching = true;
+    });
+    var results = const <SearchResult>[];
+    try {
+      results = await searchInIsolate(
+        path,
+        text,
+        kinds: {?kind},
+        languages: languages,
+        limit: limit,
+      );
+    } finally {
+      // Other words, or another kind, may have been asked for since.
+      if (mounted && _searched == text && _kind == kind) {
+        setState(() {
+          _searching = false;
+          _results = results;
+        });
+      }
+    }
   }
 
   /// Fills the field with what the remote's microphone heard.
@@ -431,6 +463,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   Widget _body(List<TmdbPerson> people) {
     return _results.isEmpty && _query.text.trim().isEmpty
         ? _recentSearches()
+        : _results.isEmpty && people.isEmpty && _searching
+        ? const SizedBox.shrink()
         : _results.isEmpty && people.isEmpty
         ? ScreenMessage(switch (_kind) {
             null => 'Aucun résultat.',
