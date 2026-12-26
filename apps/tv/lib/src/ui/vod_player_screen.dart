@@ -183,6 +183,12 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
       )
       ..add(_player.stream.duration.listen((d) => _duration = d))
       ..add(
+        // The controls shown while it was loading leave from now on.
+        _player.stream.playing.listen((playing) {
+          if (playing && _overlay) _showOverlay();
+        }),
+      )
+      ..add(
         _player.stream.buffering.listen((b) {
           if (mounted && !_failed) {
             setState(() => _status = b ? 'Chargement…' : null);
