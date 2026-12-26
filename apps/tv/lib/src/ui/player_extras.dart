@@ -62,6 +62,7 @@ mixin PlayerChrome<T extends ConsumerStatefulWidget> on ConsumerState<T> {
 
   DisplayRate? _rate;
   PlayerWindow? _window;
+  bool _phone = false;
 
   /// Phone: in the system's small picture, without controls.
   bool inPip = false;
@@ -84,12 +85,15 @@ mixin PlayerChrome<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     player.setDeinterlace(store.setting(deinterlaceKey) == 'true');
     player.setPassthrough(store.setting(passthroughKey) == 'true');
     holdMediaKeys(onMediaKey);
+    _phone = formFactor.isMobile;
+    if (_phone) hideSystemBars();
   }
 
   /// To call from `dispose`, before the player goes.
   void detachChrome() {
     sleepTimer.cancel();
     releaseMediaKeys(onMediaKey);
+    if (_phone) showSystemBars();
     if (isFullscreen) setFullscreen(false);
     if (isSmall) setWindowPip(false, store);
     _rate?.leave();

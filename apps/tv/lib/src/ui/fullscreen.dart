@@ -45,6 +45,24 @@ Future<void> setFullscreen(bool on, {int? screen}) async {
   await (on ? defaultEnterNativeFullscreen() : defaultExitNativeFullscreen());
 }
 
+int _playersOverBars = 0;
+
+/// Phone: the clock and the system's icons leave the picture while a player
+/// is open. Counted: a reminder can open a player over another.
+void hideSystemBars() {
+  if (_playersOverBars++ > 0) return;
+  SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+}
+
+/// The player that called [hideSystemBars] leaves.
+void showSystemBars() {
+  if (--_playersOverBars > 0) return;
+  SystemChrome.setEnabledSystemUIMode(
+    SystemUiMode.manual,
+    overlays: SystemUiOverlay.values,
+  );
+}
+
 /// Setting: "x,y,width,height", where the small window was last left and
 /// its size.
 const pipPlaceKey = 'tv.window.pip';
