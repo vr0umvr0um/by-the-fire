@@ -902,10 +902,12 @@ class InfoOverlay extends StatelessWidget {
   List<Widget> _buttons() => [
     if (showButtons) ...[
       IconButton(
+        tooltip: 'Chaîne du dessus',
         icon: const Icon(Icons.keyboard_arrow_up),
         onPressed: onPrevious,
       ),
       IconButton(
+        tooltip: 'Chaîne du dessous',
         icon: const Icon(Icons.keyboard_arrow_down),
         onPressed: onNext,
       ),
