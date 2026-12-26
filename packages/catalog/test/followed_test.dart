@@ -152,6 +152,74 @@ void main() {
     expect(works.single.newEpisode, isFalse); // Not in the playlist.
   });
 
+  test('a series seen and watched again: the episode after the last one', () {
+    import([series('Person of Interest')]);
+    match(ContentKind.series, {'Person of Interest': 1411});
+    store.putInLibrary(
+      entry(
+        TmdbKind.tv,
+        1411,
+        'Person of Interest',
+        2,
+        LibraryStatus.following,
+      ),
+    );
+    final show = TmdbShow.fromJson({
+      'id': 1411,
+      'name': 'Person of Interest',
+      'status': 'Ended',
+      'seasons': [
+        {'season_number': 1},
+        {'season_number': 2},
+      ],
+      'season/1': {
+        'season_number': 1,
+        'episodes': [
+          for (final n in [1, 2, 3])
+            {'episode_number': n, 'air_date': '2011-09-2$n'},
+        ],
+      },
+      // Announced by TMDB, without a date.
+      'season/2': {
+        'season_number': 2,
+        'episodes': [
+          {'episode_number': 1},
+        ],
+      },
+    });
+    store.cacheShow(show, language: 'fr');
+    final aired = show.episodes.take(3).toList();
+    final now = DateTime(2026, 12, 26);
+    FollowedWork work() => store.followedWorks(source, now: now).single;
+
+    store.markEpisodes(show, aired, device: 'TV', at: DateTime(2020));
+    expect(work().next!.code, 'S02E01');
+    store.markEpisodes(
+      show,
+      [aired.first],
+      device: 'TV',
+      at: DateTime(2026, 12, 20),
+    );
+    expect(work().next!.code, 'S01E02');
+    expect(work().watching, isTrue);
+    // Seen twice long ago: no longer being watched again.
+    expect(
+      store.followedWorks(source, now: DateTime(2027, 6)).single.next!.code,
+      'S02E01',
+    );
+    // The figures of the series do not change.
+    expect(store.showProgress(show).next!.code, 'S02E01');
+
+    // Seen again to the end.
+    store.markEpisodes(
+      show,
+      aired.skip(1),
+      device: 'TV',
+      at: DateTime(2026, 12, 21),
+    );
+    expect(work().next!.code, 'S02E01');
+  });
+
   test('a series given up leaves « Continuer »', () async {
     import([series('Lost')]);
     match(ContentKind.series, {'Lost': 4607});

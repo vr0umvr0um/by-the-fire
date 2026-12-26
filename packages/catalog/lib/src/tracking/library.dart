@@ -312,9 +312,14 @@ extension TrackerLibrary on CatalogStore {
       if (value && key.isEpisode) key,
   };
 
-  ShowProgress showProgress(TmdbShow show) {
+  /// With [rewatch], a series seen and watched again goes on from there.
+  ShowProgress showProgress(
+    TmdbShow show, {
+    bool rewatch = false,
+    DateTime? at,
+  }) {
     final watched = watchedEpisodes(show.id);
-    final now = DateTime.now();
+    final now = at ?? DateTime.now();
     final episodes = show.episodes;
     bool seen(ShowEpisode e) =>
         watched.contains(WatchTarget.episode(show.id, e.season, e.number));
@@ -331,6 +336,16 @@ extension TrackerLibrary on CatalogStore {
       if (e.airedBy(now)) {
         toWatch++;
         minutes += e.runtime ?? 0;
+      }
+    }
+    if (rewatch && toWatch == 0) {
+      if (_nextAgain(show, now) case final again?) {
+        next = again;
+        for (final e in episodes.skip(episodes.indexOf(again))) {
+          if (!e.airedBy(now)) break;
+          toWatch++;
+          minutes += e.runtime ?? 0;
+        }
       }
     }
     return ShowProgress(
@@ -417,6 +432,41 @@ extension TrackerLibrary on CatalogStore {
       if (n < round) return e;
     }
     return null;
+  }
+
+  /// How long after its last episode a series is still being watched again.
+  static const rewatchFor = Duration(days: 30);
+
+  /// The next episode of a series watched again: of the round started by
+  /// hand, else the one after the last watched when it was not the first
+  /// time.
+  ShowEpisode? _nextAgain(TmdbShow show, DateTime now) {
+    if (rewatchRound(show.id) case final round?) {
+      return rewatchNext(show, round, now);
+    }
+    final seen = {
+      for (final r in db.select(
+        'SELECT target, MAX(at) AS at, COUNT(*) AS n FROM watch_events '
+        'WHERE watched = 1 AND target LIKE ? GROUP BY target',
+        ['episode:${show.id}:%'],
+      ))
+        r['target'] as String: (at: r['at'] as int, times: r['n'] as int),
+    };
+    final episodes = show.episodes;
+    var last = -1;
+    var at = 0;
+    var times = 0;
+    for (final (i, e) in episodes.indexed) {
+      final s = seen[WatchTarget.episode(show.id, e.season, e.number).key];
+      if (s != null && s.at >= at) (last, at, times) = (i, s.at, s.times);
+    }
+    if (times < 2 ||
+        last + 1 >= episodes.length ||
+        now.difference(DateTime.fromMillisecondsSinceEpoch(at)) > rewatchFor) {
+      return null;
+    }
+    final next = episodes[last + 1];
+    return next.airedBy(now) ? next : null;
   }
 
   /// The episodes up to [last] (included) not yet watched: « tout

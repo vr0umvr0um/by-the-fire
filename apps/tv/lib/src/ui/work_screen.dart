@@ -279,8 +279,9 @@ class _WorkScreenState extends ConsumerState<WorkScreen> {
           watched ? Icons.remove_done : Icons.done_all,
           watched ? 'Marquer comme non vu' : 'Marquer comme vu',
           () {
-            if (target == null && watched) {
-              for (final p in saved.values) {
+            // Watched: a version left in the middle is not to be resumed.
+            for (final p in saved.values) {
+              if (watched ? target == null : !p.finished) {
                 store.clearProgress(p.sourceId, p.kind, p.externalId);
               }
             }
@@ -983,6 +984,7 @@ class _XtreamSeries extends ConsumerWidget {
           ),
       ],
       lastWatched?.resumable ?? false ? lastWatched!.externalId : null,
+      lastPlayed: lastWatched?.externalId,
     );
     // Default season: the one of the next episode, else of the last one
     // played.
@@ -1407,12 +1409,14 @@ Future<void> _episodeActions(
 
 /// The episode to play next among [ids], in order: the one left in the
 /// middle ([inProgress]), else the first not [seen] after the last one
-/// seen. Null when nothing was seen yet, or everything was.
+/// seen; everything seen, the one after [lastPlayed] (watched again). Null
+/// when nothing was seen yet, or everything was, up to the end.
 ({int index, bool resume})? nextEpisode(
   List<String> ids,
   List<bool> seen,
-  String? inProgress,
-) {
+  String? inProgress, {
+  String? lastPlayed,
+}) {
   if (inProgress != null) {
     final i = ids.indexOf(inProgress);
     if (i >= 0) return (index: i, resume: true);
@@ -1420,7 +1424,9 @@ Future<void> _episodeActions(
   final last = seen.lastIndexOf(true);
   if (last < 0) return null;
   final i = seen.indexOf(false, last + 1);
-  return i < 0 ? null : (index: i, resume: false);
+  if (i >= 0) return (index: i, resume: false);
+  final again = lastPlayed == null ? 0 : ids.indexOf(lastPlayed) + 1;
+  return again > 0 && again < ids.length ? (index: again, resume: false) : null;
 }
 
 /// « Saison 2 », « Saison 2 · 3 à voir » once started, « Saison 1 ✓ » when

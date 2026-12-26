@@ -29,6 +29,15 @@ void main() {
 
   test('everything seen: nothing next', () {
     expect(nextEpisode(ids, [true, true, true, true], null), isNull);
+    // Watched again: the one after the last played, until the end.
+    expect(
+      nextEpisode(ids, [true, true, true, true], null, lastPlayed: ids[1]),
+      (index: 2, resume: false),
+    );
+    expect(
+      nextEpisode(ids, [true, true, true, true], null, lastPlayed: ids[3]),
+      isNull,
+    );
   });
 
   test('season labels say what is left', () {

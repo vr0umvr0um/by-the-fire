@@ -68,7 +68,7 @@ extension Followed on CatalogStore {
       if (entry.kind == TmdbKind.movie) {
         if (watchState(WatchTarget.movie(entry.tmdbId)) ?? false) continue;
       } else if (cachedShow(entry.tmdbId)?.show case final show?) {
-        final progress = showProgress(show);
+        final progress = showProgress(show, rewatch: true, at: at);
         if (progress.finished) continue;
         next = progress.next;
         watching =

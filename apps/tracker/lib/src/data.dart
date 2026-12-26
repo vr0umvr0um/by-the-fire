@@ -185,7 +185,7 @@ final upNextProvider = FutureProvider<List<UpNext>>((ref) async {
       UpNext(
         followed[i],
         shows[i],
-        shows[i] == null ? null : store.showProgress(shows[i]!),
+        shows[i] == null ? null : store.showProgress(shows[i]!, rewatch: true),
         lastWatched: last[followed[i].tmdbId],
       ),
   ];
