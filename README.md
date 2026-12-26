@@ -20,7 +20,7 @@ Les fichiers à installer sont dans les [releases du dépôt `by-the-fire-releas
 - `ByTheFireTracker-<version>-windows-setup.exe` et `ByTheFireTracker-<version>-android-*.apk` : app de suivi.
 - `SHA256SUMS.txt` : empreintes des fichiers. Pour vérifier un téléchargement sous Windows, comparer avec `Get-FileHash <fichier>`.
 
-**Mises à jour** : à partir de la 0.3.0, By The Fire TV cherche une nouvelle version au démarrage (et dans Réglages), dans `by-the-fire-releases` depuis la 0.9.0. Les workflows de release y publient chaque version avec le secret `RELEASES_TOKEN` : un jeton GitHub limité au contenu de ce dépôt. Elle la télécharge, vérifie son empreinte SHA-256, puis l'installe par-dessus : sources et réglages sont conservés. Sur Windows l'app redémarre seule ; sur Android, le système demande de confirmer l'installation (la première fois, il faut autoriser l'app à installer des applications).
+**Mises à jour** : l'app cherche une nouvelle version au démarrage (et dans Réglages) dans `by-the-fire-releases`. Elle la télécharge, vérifie son empreinte SHA-256, puis l'installe par-dessus : sources et réglages sont conservés. Sur Windows l'app redémarre seule ; sur Android, le système demande de confirmer l'installation (la première fois, il faut autoriser l'app à installer des applications).
 
 **TMDB** : avec une clé API TMDB (gratuite, sur themoviedb.org → Paramètres → API), l'app reconnaît films et séries en arrière-plan : titre original sous l'affiche, affiches manquantes, versions traduites regroupées. La clé se saisit dans Réglages → TMDB ; elle est gardée dans le stockage sécurisé de l'appareil. Une clé peut aussi être intégrée aux releases via le secret GitHub `TMDB_API_KEY` (elle est alors lisible par quiconque décompile l'app).
 
@@ -30,6 +30,7 @@ Les fichiers à installer sont dans les [releases du dépôt `by-the-fire-releas
 apps/tv/          By The Fire TV
 apps/tracker/     By The Fire Tracker
 packages/ui/      thème et composants partagés
+packages/common/  base, secrets, synchronisation Google Drive et mises à jour
 packages/catalog/ catalogue IPTV : import Xtream et M3U, langues, base SQLite, recherche
 installer/        script de l'installateur Windows (Inno Setup)
 .github/workflows/
@@ -53,13 +54,13 @@ Toutes les constructions passent par GitHub Actions ; rien n'est compilé à la 
   git push origin tv-v0.1.0
   ```
 
-  Le numéro de version vient du tag. Une version avec un suffixe (`tv-v0.2.0-beta.1`) est publiée en préversion.
+  Le numéro de version vient du tag. Les fichiers sont publiés dans `by-the-fire-releases` avec le secret `RELEASES_TOKEN`, un jeton GitHub limité au contenu de ce dépôt. Une version avec un suffixe (`tv-v0.2.0-beta.1`) est publiée en préversion.
 
 Vérifications locales (Flutter 3.50.1) :
 
 ```powershell
 flutter pub get
-flutter analyze apps/tv apps/tracker packages/ui
+flutter analyze
 ```
 
 ## Banc d'essai du catalogue
