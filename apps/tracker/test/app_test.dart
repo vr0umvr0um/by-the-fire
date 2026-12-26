@@ -773,6 +773,11 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
     expect(find.textContaining('Ajoute ta clé TMDB'), findsOneWidget);
+    // The filters start at the left, under the kinds.
+    expect(
+      tester.getTopLeft(find.widgetWithText(InputChip, 'Année')).dx,
+      tester.getTopLeft(find.byType(ChoiceChip).first).dx,
+    );
   });
 
   testWidgets('the keyboard opens the search and the help', (tester) async {

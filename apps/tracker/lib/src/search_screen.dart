@@ -179,6 +179,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         : ref.watch(genresProvider(kind)).value ?? const <TmdbGenre>[];
     final genreName = genres.where((g) => g.id == _genre).firstOrNull?.name;
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
