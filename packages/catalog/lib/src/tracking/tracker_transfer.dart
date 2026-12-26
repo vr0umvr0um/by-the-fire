@@ -93,7 +93,6 @@ extension TrackerTransfer on CatalogStore {
         ],
       });
 
-  /// The library as CSV.
   String exportLibraryCsv() => _csv([
     ['type', 'tmdb', 'statut', 'titre', 'titre original', 'année', 'ajouté le'],
     for (final e in library())

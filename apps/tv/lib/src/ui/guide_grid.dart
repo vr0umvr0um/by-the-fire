@@ -42,8 +42,8 @@ int guideTickMinutes({required double perMinute}) =>
     30 * perMinute >= 40 ? 30 : 60;
 
 /// The programme guide: one row per channel, the programmes of a two to
-/// four hour window laid out along the time. A programme on air plays the channel, a
-/// later one tells what it is about.
+/// four hour window laid out along the time. A programme on air plays the
+/// channel, a later one tells what it is about.
 class GuideGrid extends ConsumerStatefulWidget {
   const GuideGrid({super.key, required this.playlist, this.onLongPress});
 

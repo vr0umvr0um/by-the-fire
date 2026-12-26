@@ -30,8 +30,8 @@ class PendingSource {
 /// `item:["<source uid>","live","1234"]`. Elements of a source are named
 /// by its uid, the same on every device; its local id is not shared.
 ///
-/// Never shared: credentials, guide addresses, and
-/// anything the providers give again (the catalogs, the guide).
+/// Never shared: credentials, guide addresses, and anything the providers
+/// give again (the catalogs, the guide).
 extension CatalogSync on CatalogStore {
   /// Settings worth sharing; the others are about this device.
   static const sharedSettings = {'watch.threshold'};

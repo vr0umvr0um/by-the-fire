@@ -69,8 +69,8 @@ extension CatalogWorks on CatalogStore {
   /// [sort]; with [minRating], only the works rated that much (TMDB, else
   /// the provider); with [decade] (1990), only the works of those ten years;
   /// with [language], only those with a version in it; with [genre], only
-  /// those of this TMDB genre. On a huge list this takes a fraction of a second: call
-  /// it off the UI isolate.
+  /// those of this TMDB genre. On a huge list this takes a fraction of a
+  /// second: call it off the UI isolate.
   List<int> workIds(
     int sourceId,
     ContentKind kind, {
