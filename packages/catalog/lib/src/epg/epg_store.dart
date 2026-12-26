@@ -128,58 +128,6 @@ extension CatalogEpg on CatalogStore {
     [sourceId],
   ).isNotEmpty;
 
-  /// Saves the programmes of one channel (short guide of an Xtream
-  /// channel), replacing those they overlap. Old programmes are dropped.
-  void saveProgrammes(
-    int sourceId,
-    String channel,
-    List<EpgProgramme> programmes,
-  ) {
-    if (programmes.isEmpty) return;
-    final from = programmes
-        .map((p) => p.start.millisecondsSinceEpoch)
-        .reduce((a, b) => a < b ? a : b);
-    final to = programmes
-        .map((p) => p.stop.millisecondsSinceEpoch)
-        .reduce((a, b) => a > b ? a : b);
-    db.execute('BEGIN IMMEDIATE');
-    try {
-      db.execute(
-        'DELETE FROM epg_programmes WHERE source_id = ? AND channel = ? '
-        'AND ((start < ? AND stop > ?) OR stop < ?)',
-        [
-          sourceId,
-          channel,
-          to,
-          from,
-          DateTime.now()
-              .subtract(const Duration(days: 1))
-              .millisecondsSinceEpoch,
-        ],
-      );
-      final insert = db.prepare(
-        'INSERT OR REPLACE INTO epg_programmes '
-        '(source_id, channel, start, stop, title, description) '
-        'VALUES (?, ?, ?, ?, ?, ?)',
-      );
-      for (final p in programmes) {
-        insert.execute([
-          sourceId,
-          channel,
-          p.start.millisecondsSinceEpoch,
-          p.stop.millisecondsSinceEpoch,
-          p.title,
-          p.description,
-        ]);
-      }
-      insert.close();
-      db.execute('COMMIT');
-    } catch (_) {
-      db.execute('ROLLBACK');
-      rethrow;
-    }
-  }
-
   /// Guide channels whose name or id contains [query].
   List<EpgChannel> epgChannels(int sourceId, String query, {int limit = 50}) {
     final like = '%${query.trim().replaceAll('%', '').replaceAll('_', '')}%';

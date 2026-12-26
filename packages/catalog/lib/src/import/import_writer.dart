@@ -52,7 +52,6 @@ class KindImportStats {
   int deleted = 0;
   Duration duration = Duration.zero;
 
-  int get unchanged => total - inserted - updated - moved;
   bool get changed => inserted + updated + moved + deleted > 0;
 
   @override

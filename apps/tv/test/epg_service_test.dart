@@ -6,6 +6,8 @@ import 'package:btf_tv/src/data/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/programmes.dart';
+
 void main() {
   test(
     'now/next is read again only when the clock or the guide moves',
@@ -32,7 +34,7 @@ void main() {
         stop: DateTime(2026, 12, 11, 21),
         title: title,
       );
-      store.saveProgrammes(source, 'tf1', [show('JT')]);
+      saveProgrammes(store, source, 'tf1', [show('JT')]);
 
       final container = ProviderContainer(
         overrides: [catalogStoreProvider.overrideWithValue(store)],
@@ -42,11 +44,11 @@ void main() {
       String? title(DateTime at) => epg.nowNext(item, at).current?.title;
 
       expect(title(now), 'JT');
-      store.saveProgrammes(source, 'tf1', [show('Film')]);
+      saveProgrammes(store, source, 'tf1', [show('Film')]);
       expect(title(now), 'JT');
       container.read(guideRevisionProvider.notifier).bump();
       expect(title(now), 'Film');
-      store.saveProgrammes(source, 'tf1', [show('Série')]);
+      saveProgrammes(store, source, 'tf1', [show('Série')]);
       expect(title(now.add(const Duration(seconds: 30))), 'Série');
 
       store.setGuideShift(source, const Duration(hours: 1));

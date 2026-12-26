@@ -22,6 +22,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import 'support/programmes.dart';
+
 Widget _app(CatalogStore store, FormFactor formFactor) => ProviderScope(
   overrides: [
     formFactorProvider.overrideWithValue(formFactor),
@@ -737,7 +739,7 @@ void main() {
     final source = store.sources().single;
     final channel = store.items(source.id, ContentKind.live).first;
     final now = DateTime.now();
-    store.saveProgrammes(source.id, channel.epgKey, [
+    saveProgrammes(store, source.id, channel.epgKey, [
       EpgProgramme(
         start: now.subtract(const Duration(minutes: 20)),
         stop: now.add(const Duration(minutes: 40)),

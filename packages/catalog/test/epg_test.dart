@@ -267,17 +267,12 @@ void main() {
     addTearDown(client.close);
     final listings = await client.shortEpg('42');
     expect(listings.map((p) => p.title), ['Les infos', 'Série']);
+    expect(listings.first.description, 'Tout sur tout');
     expect(await client.shortEpg('nope'), isEmpty);
 
     final store = CatalogStore.inMemory();
     addTearDown(store.close);
     final id = store.addSource(kind: SourceKind.xtream, name: 'X', url: 'x');
-    store.saveProgrammes(id, 'stream:42', listings);
-    store.saveProgrammes(id, 'stream:42', listings); // Twice: no duplicates.
-    final nn = store.nowNext(id, 'stream:42', DateTime.now());
-    expect(nn.current!.description, 'Tout sur tout');
-    expect(nn.next!.title, 'Série');
-
     server.xmltv =
         '<tv><channel id="a"><display-name>A</display-name>'
         '</channel></tv>';
