@@ -8,6 +8,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/providers.dart';
 
+/// OK on a remote, a keyboard or a gamepad.
+final okKeys = {
+  LogicalKeyboardKey.select,
+  LogicalKeyboardKey.enter,
+  LogicalKeyboardKey.numpadEnter,
+  LogicalKeyboardKey.gameButtonA,
+};
+
 /// A clickable row or card that shows clearly when it has the focus
 /// (remote control, keyboard): rose border and a light zoom.
 ///
@@ -67,17 +75,10 @@ class _FocusTileState extends ConsumerState<FocusTile> {
   bool _pressed = false;
   bool _held = false;
 
-  static final _okKeys = {
-    LogicalKeyboardKey.select,
-    LogicalKeyboardKey.enter,
-    LogicalKeyboardKey.numpadEnter,
-    LogicalKeyboardKey.gameButtonA,
-  };
-
   /// With a long-press action, OK opens on release, and holding it opens
   /// the menu instead.
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
-    if (widget.onLongPress == null || !_okKeys.contains(event.logicalKey)) {
+    if (widget.onLongPress == null || !okKeys.contains(event.logicalKey)) {
       return KeyEventResult.ignored;
     }
     switch (event) {

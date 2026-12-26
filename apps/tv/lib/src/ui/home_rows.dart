@@ -117,12 +117,17 @@ class _HomeTabState extends ConsumerState<HomeTab> {
   /// The film or series focused last; a channel leaves it in place.
   CatalogItem? _focused;
 
+  /// Keeps the rows, their focus and their open menu when the image and the
+  /// card of the work focused come around them.
+  final _rows = GlobalKey();
+
   @override
   Widget build(BuildContext context) {
     final mobile = ref.watch(formFactorProvider).isMobile;
     final focused = mobile ? null : _focused;
     final backdrop = focused?.tmdb?.backdropUrl;
     final rows = ListView(
+      key: _rows,
       children: [
         HomeHeader(onSearch: widget.onSearch),
         HomeRows(
@@ -373,6 +378,10 @@ bool _left(CatalogStore store, PlaybackProgress p) =>
     p.updatedAt.millisecondsSinceEpoch <=
     (int.tryParse(store.setting(_leftKey(p)) ?? '') ?? -1);
 
+/// Followed by the source and the TMDB id of a series: its next episode when
+/// it was taken out of « Épisodes suivants ». Back with the following one.
+const _nextLeftPrefix = 'tv.home.nextleft.';
+
 /// The last work played that has a sequel: where it was left, or the next
 /// episode out when the last one is finished (then without progress).
 (CatalogItem, String?, PlaybackProgress?)? _resumed(
@@ -442,6 +451,8 @@ class HomeRows extends ConsumerWidget {
       onTap: () => open(item),
       onLongPress: onLongPress,
     );
+    String nextLeftKey(FollowedWork w) =>
+        '$_nextLeftPrefix${source.id}.${w.entry.tmdbId}';
     void startedActions(CatalogItem item) =>
         _startedActions(context, ref, source, item);
 
@@ -510,8 +521,24 @@ class HomeRows extends ConsumerWidget {
           add(row, [
             for (final w in ref.watch(followedProvider))
               if ((w.item, w.next) case (final item?, final next?)
-                  when w.watching && next.airedBy(now))
-                work(item, line: next.code),
+                  when w.watching &&
+                      next.airedBy(now) &&
+                      store.setting(nextLeftKey(w)) != next.code)
+                work(
+                  item,
+                  line: next.code,
+                  onLongPress: () =>
+                      showActions(context, item.tmdb?.title ?? item.title, [
+                        EditAction(
+                          Icons.playlist_remove,
+                          'Retirer de « Épisodes suivants »',
+                          () {
+                            store.setSetting(nextLeftKey(w), next.code);
+                            ref.read(userDataRevisionProvider.notifier).bump();
+                          },
+                        ),
+                      ]),
+                ),
           ]);
         case HomeRow.onNow:
           final live = [

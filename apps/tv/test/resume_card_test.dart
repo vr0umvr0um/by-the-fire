@@ -4,6 +4,7 @@ import 'package:btf_tv/src/data/providers.dart';
 import 'package:btf_tv/src/platform/form_factor.dart';
 import 'package:btf_tv/src/ui/home_rows.dart';
 import 'package:btf_tv/src/ui/work_screen.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -181,6 +182,62 @@ void main() {
     expect(find.text('Lost · S01E01'), findsNothing);
   });
 
+  testWidgets('holding OK on the remote opens the menu of « Continuer », and '
+      'chooses nothing by itself', (tester) async {
+    final store = (await tester.runAsync(playlist))!;
+    addTearDown(store.close);
+    final source = store.sources().single.id;
+    for (final (i, show) in store.items(source, ContentKind.series).indexed) {
+      store.saveProgress(
+        PlaybackProgress(
+          sourceId: source,
+          kind: ContentKind.episode,
+          externalId: '${show.title}-1',
+          parentId: show.externalId,
+          groupKey: show.groupKey,
+          label: '${show.title} · S01E01',
+          position: const Duration(minutes: 10),
+          duration: const Duration(minutes: 40),
+          updatedAt: DateTime(2026, 12, 14 + i),
+        ),
+      );
+    }
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          formFactorProvider.overrideWithValue(FormFactor.tv),
+          catalogStoreProvider.overrideWithValue(store),
+        ],
+        child: const ByTheFireTvApp(),
+      ),
+    );
+    await tester.pump();
+    final label = store.continueWatching(source).last.label!;
+    final card = find.descendant(
+      of: find.byType(CardRow),
+      matching: find.text(label),
+    );
+    await tester.ensureVisible(card);
+    Focus.of(tester.element(card)).requestFocus();
+    await tester.pumpAndSettle();
+    // The image and the card above came: the focus is still there.
+    expect(Focus.of(tester.element(card)).hasFocus, isTrue);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.select);
+    await tester.sendKeyRepeatEvent(LogicalKeyboardKey.select);
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 5; i++) {
+      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.select);
+    }
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.select);
+    await tester.pumpAndSettle();
+    expect(find.text('Retirer de « Continuer »'), findsOneWidget);
+    expect(store.continueWatching(source), hasLength(2));
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    await tester.pumpAndSettle();
+    expect(card, findsNothing);
+    expect(store.continueWatching(source), hasLength(1));
+  });
+
   testWidgets('a film begun under another name than its first version leaves '
       '« Continuer »', (tester) async {
     tester.view.physicalSize = const Size(360, 780);
@@ -330,6 +387,7 @@ void main() {
           'episodes': [
             {'episode_number': 1, 'air_date': '2004-09-22'},
             {'episode_number': 2, 'air_date': '2004-09-29'},
+            {'episode_number': 3, 'air_date': '2004-10-06'},
           ],
         },
       });
@@ -362,8 +420,25 @@ void main() {
       of: find.text('Épisodes suivants'),
       matching: find.byType(CardRow),
     );
+    final card = find.descendant(of: row, matching: find.text('S01E02'));
     expect(find.descendant(of: row, matching: find.text('Lost')), findsWidgets);
     expect(find.descendant(of: row, matching: find.text('Dark')), findsNothing);
+
+    // Taken out by a long press, until another episode is seen.
+    await tester.ensureVisible(card);
+    await tester.pumpAndSettle();
+    await tester.longPress(card);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Retirer de « Épisodes suivants »'));
+    await tester.pumpAndSettle();
+    expect(find.text('Épisodes suivants'), findsNothing);
+    expect(watching()['Lost'], isTrue);
+    store.markEpisodes(lost, [lost.episodes[1]], device: 'test');
+    ProviderScope.containerOf(tester.element(find.byType(HomeRows)))
+        .read(userDataRevisionProvider.notifier)
+        .bump();
+    await tester.pumpAndSettle();
+    expect(find.text('S01E03'), findsOneWidget);
 
     // Put back in « À voir »: no longer being watched.
     store.putInLibrary(

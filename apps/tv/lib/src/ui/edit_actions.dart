@@ -1,9 +1,11 @@
 import 'package:btf_catalog/btf_catalog.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/guide.dart';
 import '../data/providers.dart';
+import 'focus_tile.dart';
 import 'player_screen.dart' show recentChannelsRevisionProvider;
 import 'screen_message.dart';
 
@@ -24,17 +26,26 @@ Future<void> showActions(
 ) async {
   final chosen = await showDialog<EditAction>(
     context: context,
-    builder: (context) => SimpleDialog(
-      title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
-      children: [
-        for (final (i, a) in actions.indexed)
-          ListTile(
-            autofocus: i == 0,
-            leading: Icon(a.icon),
-            title: Text(a.label),
-            onTap: () => Navigator.pop(context, a),
-          ),
-      ],
+    // Opened by holding OK: its repeats would choose the first line.
+    builder: (context) => Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: (_, event) =>
+          event is KeyRepeatEvent && okKeys.contains(event.logicalKey)
+          ? KeyEventResult.handled
+          : KeyEventResult.ignored,
+      child: SimpleDialog(
+        title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
+        children: [
+          for (final (i, a) in actions.indexed)
+            ListTile(
+              autofocus: i == 0,
+              leading: Icon(a.icon),
+              title: Text(a.label),
+              onTap: () => Navigator.pop(context, a),
+            ),
+        ],
+      ),
     ),
   );
   chosen?.onSelected();
