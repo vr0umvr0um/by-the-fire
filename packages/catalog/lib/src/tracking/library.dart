@@ -410,8 +410,23 @@ extension TrackerLibrary on CatalogStore {
   int? rewatchRound(int showId) =>
       int.tryParse(setting('tracker.rewatch.$showId') ?? '');
 
-  void setRewatchRound(int showId, int? round) =>
-      setSetting('tracker.rewatch.$showId', round?.toString());
+  /// Null to stop: only an episode seen again after [at] (now) then makes
+  /// it a rewatch.
+  void setRewatchRound(int showId, int? round, {DateTime? at}) => setSetting(
+    'tracker.rewatch.$showId',
+    round?.toString() ??
+        '$_stopped${(at ?? DateTime.now()).millisecondsSinceEpoch}',
+  );
+
+  static const _stopped = 'stopped:';
+
+  /// When the last rewatch of [showId] was stopped (epoch ms); 0 if never.
+  int _rewatchStopped(int showId) {
+    final saved = setting('tracker.rewatch.$showId') ?? '';
+    return saved.startsWith(_stopped)
+        ? int.tryParse(saved.substring(_stopped.length)) ?? 0
+        : 0;
+  }
 
   /// Starts watching [show] again: the next time is one more than the
   /// fewest times an episode was seen.
@@ -467,6 +482,7 @@ extension TrackerLibrary on CatalogStore {
       if (s != null && s.at >= at) (last, at, times) = (i, s.at, s.times);
     }
     if (times < 2 ||
+        at <= _rewatchStopped(show.id) ||
         last + 1 >= episodes.length ||
         now.difference(DateTime.fromMillisecondsSinceEpoch(at)) > rewatchFor) {
       return null;

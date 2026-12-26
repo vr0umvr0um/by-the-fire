@@ -278,6 +278,24 @@ void main() {
     expect(store.startRewatch(show), 3);
   });
 
+  test('a rewatch stopped stays so, until an episode is seen again', () {
+    final show = TmdbShow.fromJson(_showJson(status: 'Ended'));
+    final now = DateTime.now();
+    final aired = show.episodes.where((e) => e.airedBy(now)).toList();
+    DateTime ago(int days) => now.subtract(Duration(days: days));
+    String? next() => store.showProgress(show, rewatch: true).next?.code;
+    store.markEpisodes(show, aired, device: 'TV', at: ago(100));
+    store.startRewatch(show);
+    store.markEpisodes(show, [aired.first], device: 'TV', at: ago(3));
+    expect(next(), aired[1].code);
+    store.setRewatchRound(show.id, null, at: ago(2));
+    expect(store.rewatchRound(show.id), isNull);
+    expect(next(), isNot(aired[1].code));
+
+    store.markEpisodes(show, [aired.first], device: 'TV', at: ago(1));
+    expect(next(), aired[1].code);
+  });
+
   test('movies seen come from the journal, taken back ones left out', () {
     final t = DateTime(2026, 12, 1);
     store.logWatch(
