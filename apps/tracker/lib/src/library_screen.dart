@@ -425,7 +425,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             decoration: InputDecoration(
               isDense: true,
               prefixIcon: const Icon(Icons.search),
-              hintText: 'Chercher dans ma bibliothèque',
+              hintText: 'Chercher un titre',
               suffixIcon: _query.isEmpty
                   ? null
                   : IconButton(

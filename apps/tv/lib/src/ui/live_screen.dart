@@ -229,10 +229,10 @@ class _ChannelListState extends ConsumerState<ChannelList> {
           Expanded(
             child: TextField(
               key: ValueKey(categoryKey),
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 isDense: true,
-                prefixIcon: Icon(Icons.search),
-                hintText: 'Chercher une chaîne',
+                prefixIcon: const Icon(Icons.search),
+                hintText: wide ? 'Chercher une chaîne' : 'Filtrer',
               ),
               onChanged: (v) => setState(() => _query = v),
             ),
