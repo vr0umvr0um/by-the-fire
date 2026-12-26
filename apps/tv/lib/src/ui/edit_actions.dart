@@ -38,10 +38,9 @@ Future<void> showActions(
         title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
         children: [
           for (final (i, a) in actions.indexed)
-            ListTile(
+            _ActionLine(
+              a,
               autofocus: i == 0,
-              leading: Icon(a.icon),
-              title: Text(a.label),
               onTap: () => Navigator.pop(context, a),
             ),
         ],
@@ -49,6 +48,40 @@ Future<void> showActions(
     ),
   );
   chosen?.onSelected();
+}
+
+class _ActionLine extends ConsumerStatefulWidget {
+  const _ActionLine(
+    this.action, {
+    required this.autofocus,
+    required this.onTap,
+  });
+
+  final EditAction action;
+  final bool autofocus;
+  final VoidCallback onTap;
+
+  @override
+  ConsumerState<_ActionLine> createState() => _ActionLineState();
+}
+
+class _ActionLineState extends ConsumerState<_ActionLine> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    autofocus: widget.autofocus,
+    onFocusChange: (focused) => setState(() => _focused = focused),
+    shape: _focused && ref.watch(formFactorProvider).isTv
+        ? const RoundedRectangleBorder(
+            side: focusSide,
+            borderRadius: BorderRadius.all(Radius.circular(10)),
+          )
+        : null,
+    leading: Icon(widget.action.icon),
+    title: Text(widget.action.label),
+    onTap: widget.onTap,
+  );
 }
 
 /// Asks for a name. Returns null if cancelled, an empty string to go back

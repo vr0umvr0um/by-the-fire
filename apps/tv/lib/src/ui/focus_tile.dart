@@ -16,6 +16,16 @@ final okKeys = {
   LogicalKeyboardKey.gameButtonA,
 };
 
+/// The border of what the remote is on.
+const focusSide = BorderSide(color: BtfColors.rose, width: 3);
+
+/// A button with that border when the remote is on it.
+final focusRing = ButtonStyle(
+  side: WidgetStateProperty.resolveWith(
+    (states) => states.contains(WidgetState.focused) ? focusSide : null,
+  ),
+);
+
 /// A clickable row or card that shows clearly when it has the focus
 /// (remote control, keyboard): rose border and a light zoom.
 ///

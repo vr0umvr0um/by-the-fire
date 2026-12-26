@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'src/data/providers.dart';
 import 'src/platform/form_factor.dart';
+import 'src/ui/focus_tile.dart';
 import 'src/ui/home_screen.dart';
 import 'src/ui/keyboard_help.dart';
 import 'src/ui/reminder_watcher.dart';
@@ -72,11 +73,18 @@ class ByTheFireTvApp extends ConsumerWidget {
     ref.watch(userDataRevisionProvider);
     final reduceMotion =
         ref.watch(catalogStoreProvider).setting(reduceMotionKey) == 'true';
+    var theme = BtfTheme.dark();
+    if (ref.watch(formFactorProvider).isTv) {
+      theme = theme.copyWith(
+        textButtonTheme: TextButtonThemeData(style: focusRing),
+        filledButtonTheme: FilledButtonThemeData(style: focusRing),
+      );
+    }
     return MaterialApp(
       title: 'By The Fire TV',
       debugShowCheckedModeBanner: false,
       theme: reduceMotion
-          ? BtfTheme.dark().copyWith(
+          ? theme.copyWith(
               pageTransitionsTheme: PageTransitionsTheme(
                 builders: {
                   for (final p in TargetPlatform.values)
@@ -84,7 +92,7 @@ class ByTheFireTvApp extends ConsumerWidget {
                 },
               ),
             )
-          : BtfTheme.dark(),
+          : theme,
       navigatorKey: _navigator,
       // The app speaks French: so do the texts Flutter writes itself
       // (tooltips, copy and paste menu, dialogs).

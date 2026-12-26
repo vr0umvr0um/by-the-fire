@@ -405,16 +405,6 @@ class _PlaybackSettings extends ConsumerWidget {
   }
 }
 
-/// The buttons of a source card: a rose ring when the remote is on them,
-/// as clear as the cards' own border.
-final _actionStyle = ButtonStyle(
-  side: WidgetStateProperty.resolveWith(
-    (states) => states.contains(WidgetState.focused)
-        ? const BorderSide(color: BtfColors.rose, width: 3)
-        : null,
-  ),
-);
-
 class _SourceCard extends ConsumerWidget {
   const _SourceCard({
     required this.source,
@@ -557,7 +547,7 @@ class _SourceCard extends ConsumerWidget {
   /// Update, test, send, edit, remove.
   List<Widget> _actions(BuildContext context, WidgetRef ref) => [
     IconButton(
-      style: _actionStyle,
+      style: focusRing,
       tooltip: 'Mettre à jour',
       icon: const Icon(Icons.refresh),
       onPressed: () {
@@ -567,7 +557,7 @@ class _SourceCard extends ConsumerWidget {
       },
     ),
     IconButton(
-      style: _actionStyle,
+      style: focusRing,
       tooltip: 'Tester la connexion',
       icon: const Icon(Icons.network_check),
       onPressed: () => _test(context, ref),
@@ -575,7 +565,7 @@ class _SourceCard extends ConsumerWidget {
     // To the TV or the PC, by its QR code.
     if (ref.watch(formFactorProvider).isMobile)
       IconButton(
-        style: _actionStyle,
+        style: focusRing,
         tooltip: 'Envoyer à un autre appareil',
         icon: const Icon(Icons.qr_code_scanner),
         onPressed: () => Navigator.of(context).push(
@@ -585,7 +575,7 @@ class _SourceCard extends ConsumerWidget {
         ),
       ),
     IconButton(
-      style: _actionStyle,
+      style: focusRing,
       tooltip: 'Modifier',
       icon: const Icon(Icons.edit_outlined),
       onPressed: () => Navigator.of(context).push(
@@ -595,7 +585,7 @@ class _SourceCard extends ConsumerWidget {
       ),
     ),
     IconButton(
-      style: _actionStyle,
+      style: focusRing,
       tooltip: 'Supprimer',
       icon: const Icon(Icons.delete_outline),
       onPressed: () => _remove(context, ref),

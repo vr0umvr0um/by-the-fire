@@ -11,6 +11,7 @@ import '../platform/display_rate.dart';
 import '../platform/form_factor.dart';
 import '../platform/player_window.dart';
 import '../player/playback.dart';
+import 'focus_tile.dart';
 import 'fullscreen.dart';
 
 /// Setting: how far the arrows, the buttons and a double tap jump in a
@@ -396,19 +397,11 @@ class RemoteButtons extends StatelessWidget {
 
   final Widget child;
 
-  static final _style = ButtonStyle(
-    side: WidgetStateProperty.resolveWith(
-      (states) => states.contains(WidgetState.focused)
-          ? const BorderSide(color: BtfColors.rose, width: 3)
-          : null,
-    ),
-  );
-
   @override
   Widget build(BuildContext context) => Theme(
     data: Theme.of(context).copyWith(
-      iconButtonTheme: IconButtonThemeData(style: _style),
-      textButtonTheme: TextButtonThemeData(style: _style),
+      iconButtonTheme: IconButtonThemeData(style: focusRing),
+      textButtonTheme: TextButtonThemeData(style: focusRing),
     ),
     child: child,
   );
