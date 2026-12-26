@@ -155,6 +155,12 @@ extension TrackerLibrary on CatalogStore {
     return rows.isEmpty ? null : _entry(rows.first);
   }
 
+  /// Nothing to discover: in the library, or a movie already seen.
+  bool keptOrSeen(TmdbKind kind, int tmdbId) =>
+      libraryEntry(kind, tmdbId) != null ||
+      kind == TmdbKind.movie &&
+          (watchState(WatchTarget.movie(tmdbId)) ?? false);
+
   /// Adds [entry], or replaces the one of the same work.
   void putInLibrary(LibraryEntry entry) => db.execute(
     'INSERT OR REPLACE INTO library (kind, tmdb_id, status, title, '

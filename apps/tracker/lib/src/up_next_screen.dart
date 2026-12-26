@@ -1405,8 +1405,6 @@ class TrackerAccueil extends ConsumerWidget {
     final week = store.trackerStats(now: now, since: monday);
     final soon = [for (final (_, group) in s.coming) ...group].take(6).toList();
     ref.watch(userDataRevisionProvider);
-    final seen = {for (final m in store.seenMovies()) m.tmdbId};
-    // What everyone watches, less what is kept or seen.
     final trending = [
       for (final kind in [TmdbKind.tv, TmdbKind.movie])
         (
@@ -1415,9 +1413,7 @@ class TrackerAccueil extends ConsumerWidget {
             for (final w
                 in ref.watch(trendingProvider(kind)).value ??
                     const <TmdbCandidate>[])
-              if (store.libraryEntry(kind, w.id) == null &&
-                  !(kind == TmdbKind.movie && seen.contains(w.id)))
-                w,
+              if (!store.keptOrSeen(kind, w.id)) w,
           ],
         ),
     ];

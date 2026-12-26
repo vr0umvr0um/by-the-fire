@@ -20,7 +20,7 @@ import 'watch_link.dart';
 import 'work_screen.dart';
 import 'works_screen.dart' show Poster;
 
-/// The rows of « Suivie », above the list. Their order, and those hidden,
+/// The rows of « Accueil ». Their order, and those hidden,
 /// are chosen in the Réglages.
 enum HomeRow {
   favorites('Favoris'),
@@ -96,17 +96,11 @@ final trendingProvider = FutureProvider<List<CatalogItem>>((ref) async {
   if (source == null) return const [];
   final works = await ref.watch(trendingWorksProvider.future);
   final store = ref.read(catalogStoreProvider);
-  final out = <CatalogItem>[];
-  for (final (kind, w) in works) {
-    if (store.libraryEntry(kind, w.id) != null) continue;
-    if (kind == TmdbKind.movie &&
-        (store.watchState(WatchTarget.movie(w.id)) ?? false)) {
-      continue;
-    }
-    final item = store.itemForTmdb(source.id, kind, w.id);
-    if (item != null) out.add(item);
-  }
-  return out;
+  return [
+    for (final (kind, w) in works)
+      if (!store.keptOrSeen(kind, w.id))
+        ?store.itemForTmdb(source.id, kind, w.id),
+  ];
 });
 
 /// « Accueil »: the header and the rows, over the image of the work
@@ -386,9 +380,10 @@ bool _left(CatalogStore store, PlaybackProgress p) =>
     p.updatedAt.millisecondsSinceEpoch <=
     (int.tryParse(store.setting(_leftKey(p)) ?? '') ?? -1);
 
-/// Followed by the source and the TMDB id of a series: its next episode when
-/// it was taken out of « Épisodes suivants ». Back with the following one.
-const _nextLeftPrefix = 'tv.home.nextleft.';
+/// The setting that keeps the episode of a series taken out of « Épisodes
+/// suivants »: the series is back with the following one.
+String _nextLeftKey(CatalogSource source, FollowedWork w) =>
+    'tv.home.nextleft.${source.id}.${w.entry.tmdbId}';
 
 /// The last work played that has a sequel: where it was left, or the next
 /// episode out when the last one is finished (then without progress).
@@ -459,8 +454,6 @@ class HomeRows extends ConsumerWidget {
       onTap: () => open(item),
       onLongPress: onLongPress,
     );
-    String nextLeftKey(FollowedWork w) =>
-        '$_nextLeftPrefix${source.id}.${w.entry.tmdbId}';
     void startedActions(CatalogItem item) =>
         _startedActions(context, ref, source, item);
 
@@ -531,21 +524,12 @@ class HomeRows extends ConsumerWidget {
               if ((w.item, w.next) case (final item?, final next?)
                   when w.watching &&
                       next.airedBy(now) &&
-                      store.setting(nextLeftKey(w)) != next.code)
+                      store.setting(_nextLeftKey(source, w)) != next.code)
                 work(
                   item,
                   line: next.code,
                   onLongPress: () =>
-                      showActions(context, item.tmdb?.title ?? item.title, [
-                        EditAction(
-                          Icons.playlist_remove,
-                          'Retirer de « Épisodes suivants »',
-                          () {
-                            store.setSetting(nextLeftKey(w), next.code);
-                            ref.read(userDataRevisionProvider.notifier).bump();
-                          },
-                        ),
-                      ]),
+                      _nextActions(context, ref, source, w, item, next),
                 ),
           ]);
         case HomeRow.onNow:
@@ -610,6 +594,22 @@ class HomeRows extends ConsumerWidget {
         p.groupKey,
       )
       .firstOrNull;
+
+  void _nextActions(
+    BuildContext context,
+    WidgetRef ref,
+    CatalogSource source,
+    FollowedWork w,
+    CatalogItem item,
+    ShowEpisode next,
+  ) => showActions(context, item.tmdb?.title ?? item.title, [
+    EditAction(Icons.playlist_remove, 'Retirer de « Épisodes suivants »', () {
+      ref
+          .read(catalogStoreProvider)
+          .setSetting(_nextLeftKey(source, w), next.code);
+      ref.read(userDataRevisionProvider.notifier).bump();
+    }),
+  ]);
 
   void _startedActions(
     BuildContext context,
@@ -946,7 +946,7 @@ class _ResumeCard extends StatelessWidget {
   }
 }
 
-/// Réglages: which rows « Suivie » shows, and in which order. Up and down
+/// Réglages: which rows « Accueil » shows, and in which order. Up and down
 /// buttons rather than dragging, for the remote.
 class HomeRowsTile extends ConsumerWidget {
   const HomeRowsTile({super.key});
@@ -957,7 +957,7 @@ class HomeRowsTile extends ConsumerWidget {
     final shown = homeRows(store).where((r) => r.$2).length;
     return ListTile(
       leading: const Icon(Icons.view_agenda_outlined),
-      title: const Text('Rangées de « Suivie »'),
+      title: const Text('Rangées de l’accueil'),
       subtitle: Text('$shown sur ${HomeRow.values.length} affichées'),
       trailing: const Icon(Icons.chevron_right),
       onTap: () async {
@@ -993,7 +993,7 @@ class _HomeRowsDialogState extends ConsumerState<_HomeRowsDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Rangées de « Suivie »'),
+    title: const Text('Rangées de l’accueil'),
     content: SizedBox(
       width: 420,
       child: ListView(
