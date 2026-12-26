@@ -359,11 +359,14 @@ class Downloads extends Notifier<Map<String, Download>> {
         }
         if (found[key]?.file != null) continue;
         if (await File(_path(dir, key, '.next')).exists()) _wanted[key] = e;
+        // Never a file of another folder.
+        final name = switch (described['file']) {
+          final String name when !name.contains(RegExp(r'[/\\]')) => name,
+          _ => null,
+        };
         // Named `.video` by the versions up to 0.34.2.
-        var video = File(
-          _path(dir, described['file'] as String? ?? '$key.video'),
-        );
-        if (described['file'] == null && await video.exists()) {
+        var video = File(_path(dir, name ?? '$key.video'));
+        if (name == null && await video.exists()) {
           try {
             video = _name(dir, e, video);
           } on FileSystemException {

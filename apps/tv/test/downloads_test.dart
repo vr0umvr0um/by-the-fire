@@ -489,6 +489,29 @@ void main() {
     expect(dir.listSync(), hasLength(2));
   });
 
+  test('a description cannot name a file of another folder', () async {
+    final other = await Directory.systemTemp.createTemp('btf_other');
+    addTearDown(() => other.delete(recursive: true));
+    final precious = File('${other.path}/precious.mkv')
+      ..writeAsBytesSync(video);
+    final folder = other.uri.pathSegments.lastWhere((s) => s.isNotEmpty);
+    for (final slash in ['/', if (Platform.isWindows) r'\']) {
+      File('${dir.path}/${downloadKey(entry)}.json').writeAsStringSync(
+        jsonEncode({
+          'source': 3,
+          'kind': 'episode',
+          'id': '12345',
+          'title': 'Breaking Bad',
+          'file': '..$slash$folder${slash}precious.mkv',
+        }),
+      );
+      final c = container();
+      expect((await settled(c)).file, isNull);
+      await c.read(downloadsProvider.notifier).remove(entry);
+      expect(precious.existsSync(), isTrue);
+    }
+  });
+
   test('stopped while it runs, a download leaves no file', () async {
     stalls = true;
     final c = container();
