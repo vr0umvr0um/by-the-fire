@@ -42,6 +42,9 @@ void main() {
   var wifi = true;
   var online = true;
   var stalls = false;
+  // Connections cut after 50000 bytes, then refused.
+  var cuts = 0;
+  var refusals = 0;
   var status = HttpStatus.ok;
   late _Host host;
   final video = List<int>.generate(200000, (i) => i % 251);
@@ -53,6 +56,8 @@ void main() {
     wifi = true;
     online = true;
     stalls = false;
+    cuts = 0;
+    refusals = 0;
     status = HttpStatus.ok;
     host = _Host();
     store = CatalogStore.inMemory();
@@ -64,12 +69,25 @@ void main() {
           ? 0
           : int.parse(RegExp(r'bytes=(\d+)-').firstMatch(range)!.group(1)!);
       final response = request.response;
+      if (cuts == 0 && refusals > 0) {
+        refusals--;
+        (await response.detachSocket(writeHeaders: false)).destroy();
+        return;
+      }
       if (status != HttpStatus.ok) {
         response.statusCode = status;
         return response.close();
       }
       if (from > 0) response.statusCode = HttpStatus.partialContent;
       response.contentLength = video.length - from;
+      if (cuts > 0) {
+        cuts--;
+        final socket = await response.detachSocket();
+        socket.add(video.sublist(from, from + 50000));
+        await socket.flush();
+        await socket.close();
+        return;
+      }
       if (stalls) {
         response.add(video.sublist(from, from + 100000));
         return response.flush();
@@ -466,6 +484,57 @@ void main() {
     final d = await settled(c);
     expect(ranges, ['bytes=50000-']);
     expect(await d.file!.readAsBytes(), video);
+  });
+
+  test('a download cut by the source goes on by itself', () async {
+    cuts = 2;
+    refusals = 2;
+    final c = container();
+    await c.read(downloadsProvider.notifier).add([entry]);
+    final d = await settled(c);
+    expect(d.status, DownloadStatus.done);
+    expect(ranges.first, isNull);
+    expect(ranges.skip(1), everyElement(startsWith('bytes=')));
+    expect(await d.file!.readAsBytes(), video);
+  });
+
+  test('a source gone for good ends the download, what came is kept', () async {
+    cuts = 1;
+    refusals = 100;
+    final c = container();
+    await c.read(downloadsProvider.notifier).add([entry]);
+    final d = await settled(c);
+    expect(downloadLine(d), 'Interrompu : source injoignable');
+    expect(d.received, 50000);
+    expect(ranges, hasLength(4));
+  });
+
+  test('a cut download removed while it waits does not come back', () async {
+    cuts = 1;
+    final c = container(
+      overrides: [
+        downloadUrlProvider.overrideWithValue(
+          (e) async => Uri.parse('http://127.0.0.1:${server.port}/video.mkv'),
+        ),
+      ],
+    );
+    final downloads = c.read(downloadsProvider.notifier);
+    await downloads.add([entry]);
+    final key = downloadKey(entry);
+    for (
+      var i = 0;
+      i < 200 &&
+          !(c.read(downloadsProvider)[key]!.status == DownloadStatus.queued &&
+              c.read(downloadsProvider)[key]!.received > 0);
+      i++
+    ) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    await downloads.remove(entry);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(ranges, hasLength(1));
+    expect(c.read(downloadsProvider), isEmpty);
+    expect(dir.listSync(), isEmpty);
   });
 
   test('without Wi-Fi a download waits, then starts on its own', () async {

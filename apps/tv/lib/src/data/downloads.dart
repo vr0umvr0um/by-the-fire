@@ -87,7 +87,8 @@ const downloadNextKey = 'tv.downloads.next';
 
 final onWifiProvider = Provider<Future<bool> Function()>((ref) => onWifi);
 
-/// How often a download waiting for the Wi-Fi looks for it.
+/// How often a download waiting for the Wi-Fi looks for it, and the pause
+/// before one cut by the source goes on.
 final downloadRetryProvider = Provider((ref) => const Duration(seconds: 15));
 
 /// [waiting]: for the Wi-Fi.
@@ -143,6 +144,8 @@ class Download {
 /// Stops a download, for a reason to show.
 class _Stop implements Exception {
   const _Stop(this.reason);
+
+  static const cut = _Stop('connexion coupée');
 
   _Stop.http(int status)
     : reason = switch (status) {
@@ -269,6 +272,10 @@ class Downloads extends Notifier<Map<String, Download>> {
   bool _running = false;
   bool _cancelled = false;
   Timer? _retry;
+
+  /// Tries left for a download cut by the source; as many again each time
+  /// something more was received.
+  int _tries = 0;
 
   /// Watched, the next one still to find: kept as `.next` files until the
   /// provider can be asked.
@@ -593,6 +600,7 @@ class Downloads extends Notifier<Map<String, Download>> {
           [next.value.entry.title, ?next.value.entry.subtitle].join(' · '),
         );
         await _download(next.key, next.value);
+        if (!ref.mounted) return;
       }
     } finally {
       _running = false;
@@ -619,6 +627,7 @@ class Downloads extends Notifier<Map<String, Download>> {
     _set(key, (d) => d.copyWith(status: DownloadStatus.running));
     final part = File(_path(dir, key, '.part'));
     _cancelled = false;
+    int? had;
     try {
       final url = await ref.read(downloadUrlProvider)(e);
       if (url == null) throw const _Stop('adresse introuvable');
@@ -628,7 +637,7 @@ class Downloads extends Notifier<Map<String, Download>> {
           .read(catalogStoreProvider)
           .customSourceHeaders(e.sourceId)
           .forEach(request.headers.set);
-      final had = await part.exists() ? await part.length() : 0;
+      had = await part.exists() ? await part.length() : 0;
       if (had > 0) request.headers.set(HttpHeaders.rangeHeader, 'bytes=$had-');
       final response = await request.close();
       final resumed = response.statusCode == HttpStatus.partialContent;
@@ -671,7 +680,7 @@ class Downloads extends Notifier<Map<String, Download>> {
         await sink.close();
       }
       if (total != null && received < total) {
-        throw const _Stop('connexion coupée');
+        throw _Stop.cut;
       }
       if (_cancelled) throw const HttpException('removed');
       final video = _name(dir, e, part);
@@ -696,18 +705,27 @@ class Downloads extends Notifier<Map<String, Download>> {
         }
         return;
       }
-      // The Wi-Fi went away: goes on when it is back.
-      final status = await _allowed()
-          ? DownloadStatus.failed
-          : DownloadStatus.waiting;
+      final received = part.existsSync() ? part.lengthSync() : 0;
+      if (had != null && received > had) _tries = 3;
+      final cut = e is! FileSystemException && (e is! _Stop || e == _Stop.cut);
+      final status = switch (await _allowed()) {
+        // The Wi-Fi went away: goes on when it is back.
+        false => DownloadStatus.waiting,
+        true when cut && _tries > 0 => DownloadStatus.queued,
+        true => DownloadStatus.failed,
+      };
       _set(
         key,
         (d) => d.copyWith(
           status: status,
-          received: part.existsSync() ? part.lengthSync() : 0,
+          received: received,
           error: status == DownloadStatus.failed ? _reason(e) : null,
         ),
       );
+      if (status == DownloadStatus.queued) {
+        _tries--;
+        await Future<void>.delayed(ref.read(downloadRetryProvider));
+      }
     }
   }
 }
