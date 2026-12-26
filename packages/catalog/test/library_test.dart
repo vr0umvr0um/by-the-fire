@@ -296,6 +296,30 @@ void main() {
     expect(next(), aired[1].code);
   });
 
+  test('a series removed, then its history back: still being rewatched', () {
+    final show = TmdbShow.fromJson(_showJson(status: 'Ended'));
+    final now = DateTime.now();
+    final aired = show.episodes.where((e) => e.airedBy(now)).toList();
+    void history() {
+      for (final (episodes, days) in [
+        (aired, 100),
+        ([aired.first], 2),
+      ]) {
+        store.markEpisodes(
+          show,
+          episodes,
+          device: 'TV',
+          at: now.subtract(Duration(days: days)),
+        );
+      }
+    }
+
+    history();
+    store.deleteWatchesOf(TmdbKind.tv, show.id);
+    history();
+    expect(store.showProgress(show, rewatch: true).next?.code, aired[1].code);
+  });
+
   test('movies seen come from the journal, taken back ones left out', () {
     final t = DateTime(2026, 12, 1);
     store.logWatch(

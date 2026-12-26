@@ -217,7 +217,7 @@ extension TrackerLibrary on CatalogStore {
       tmdbId,
       kind == TmdbKind.tv ? 'episode:%' : 'movie:%',
     ]);
-    if (kind == TmdbKind.tv) setRewatchRound(tmdbId, null);
+    if (kind == TmdbKind.tv) setSetting('tracker.rewatch.$tmdbId', null);
   }
 
   /// Movies watched, most recent first.
