@@ -204,6 +204,55 @@ class _PlaybackSettings extends ConsumerWidget {
     child: Text(title, style: Theme.of(context).textTheme.titleLarge),
   );
 
+  /// Stored only away from its default.
+  Widget _switch(
+    WidgetRef ref,
+    String key,
+    String title,
+    String subtitle, {
+    bool byDefault = false,
+  }) {
+    final store = ref.watch(catalogStoreProvider);
+    return SwitchListTile(
+      title: Text(title),
+      subtitle: Text(subtitle),
+      value: store.setting(key) == null
+          ? byDefault
+          : store.setting(key) == 'true',
+      onChanged: (on) {
+        store.setSetting(key, on == byDefault ? null : '$on');
+        ref.read(userDataRevisionProvider.notifier).bump();
+      },
+    );
+  }
+
+  /// A number to choose; the [usual] one is not stored.
+  Widget _choice(
+    WidgetRef ref,
+    String key,
+    String title,
+    String subtitle, {
+    required int? value,
+    required int? usual,
+    required Map<int?, String> choices,
+  }) => ListTile(
+    title: Text(title),
+    subtitle: Text(subtitle),
+    trailing: DropdownButton<int?>(
+      value: value,
+      items: [
+        for (final MapEntry(:key, value: label) in choices.entries)
+          DropdownMenuItem(value: key, child: Text(label)),
+      ],
+      onChanged: (v) {
+        ref
+            .read(catalogStoreProvider)
+            .setSetting(key, v == usual ? null : '$v');
+        ref.read(userDataRevisionProvider.notifier).bump();
+      },
+    ),
+  );
+
   List<Widget> _display(WidgetRef ref) {
     final store = ref.watch(catalogStoreProvider);
     final formFactor = ref.watch(formFactorProvider);
@@ -235,17 +284,12 @@ class _PlaybackSettings extends ConsumerWidget {
           ),
         ),
       ),
-      SwitchListTile(
-        title: const Text('Réduire les animations'),
-        subtitle: const Text(
-          'Les écrans s’ouvrent sans transition : plus vif sur une box '
-          'lente.',
-        ),
-        value: store.setting(reduceMotionKey) == 'true',
-        onChanged: (on) {
-          store.setSetting(reduceMotionKey, on ? 'true' : null);
-          ref.read(userDataRevisionProvider.notifier).bump();
-        },
+      _switch(
+        ref,
+        reduceMotionKey,
+        'Réduire les animations',
+        'Les écrans s’ouvrent sans transition : plus vif sur une box '
+            'lente.',
       ),
       if (formFactor == FormFactor.desktop)
         FutureBuilder<int>(
@@ -280,100 +324,62 @@ class _PlaybackSettings extends ConsumerWidget {
     final store = ref.watch(catalogStoreProvider);
     final formFactor = ref.watch(formFactorProvider);
     return [
-      SwitchListTile(
-        title: const Text('Reprendre la dernière chaîne au lancement'),
-        subtitle: const Text(
-          'L’app s’ouvre directement sur la chaîne regardée en dernier.',
-        ),
-        value: store.setting(resumeChannelKey) == 'true',
-        onChanged: (on) {
-          store.setSetting(resumeChannelKey, on ? 'true' : null);
-          ref.read(userDataRevisionProvider.notifier).bump();
-        },
+      _switch(
+        ref,
+        resumeChannelKey,
+        'Reprendre la dernière chaîne au lancement',
+        'L’app s’ouvre directement sur la chaîne regardée en dernier.',
       ),
-      SwitchListTile(
-        title: const Text('Inverser Haut et Bas pour zapper'),
-        subtitle: const Text(
-          'Haut passe à la chaîne suivante, Bas à la précédente.',
-        ),
-        value: store.setting(invertZapKey) == 'true',
-        onChanged: (on) {
-          store.setSetting(invertZapKey, on ? 'true' : null);
-          ref.read(userDataRevisionProvider.notifier).bump();
-        },
+      _switch(
+        ref,
+        invertZapKey,
+        'Inverser Haut et Bas pour zapper',
+        'Haut passe à la chaîne suivante, Bas à la précédente.',
       ),
       if (formFactor == FormFactor.desktop)
-        SwitchListTile(
-          title: const Text('Désentrelacer les chaînes'),
-          subtitle: const Text(
-            'Windows : enlève les lignes en peigne des chaînes en 50i. '
-            'Sur Android, l’appareil s’en charge.',
-          ),
-          value: store.setting(deinterlaceKey) == 'true',
-          onChanged: (on) {
-            store.setSetting(deinterlaceKey, on ? 'true' : null);
-            ref.read(userDataRevisionProvider.notifier).bump();
-          },
+        _switch(
+          ref,
+          deinterlaceKey,
+          'Désentrelacer les chaînes',
+          'Windows : enlève les lignes en peigne des chaînes en 50i. '
+              'Sur Android, l’appareil s’en charge.',
         ),
       if (formFactor == FormFactor.desktop)
-        SwitchListTile(
-          title: const Text('Envoyer le son Dolby et DTS à l’ampli'),
-          subtitle: const Text(
-            'Windows : pour un ampli ou une barre de son en HDMI ou en '
-            'optique. Le volume se règle alors sur l’ampli.',
-          ),
-          value: store.setting(passthroughKey) == 'true',
-          onChanged: (on) {
-            store.setSetting(passthroughKey, on ? 'true' : null);
-            ref.read(userDataRevisionProvider.notifier).bump();
-          },
+        _switch(
+          ref,
+          passthroughKey,
+          'Envoyer le son Dolby et DTS à l’ampli',
+          'Windows : pour un ampli ou une barre de son en HDMI ou en '
+              'optique. Le volume se règle alors sur l’ampli.',
         ),
       // Default on; off for a TV that goes dark too long at each change.
       if (formFactor.isTv)
-        SwitchListTile(
-          title: const Text('Adapter la fréquence de l’écran à la vidéo'),
-          subtitle: const Text(
-            'Mouvements fluides : la TV passe en 50 Hz pour les chaînes '
-            'françaises, en 24 Hz pour les films. L’écran peut devenir noir '
-            'une seconde au changement.',
-          ),
-          value: store.setting(matchRateKey) != 'false',
-          onChanged: (on) {
-            store.setSetting(matchRateKey, on ? null : 'false');
-            ref.read(userDataRevisionProvider.notifier).bump();
-          },
+        _switch(
+          ref,
+          matchRateKey,
+          'Adapter la fréquence de l’écran à la vidéo',
+          'Mouvements fluides : la TV passe en 50 Hz pour les chaînes '
+              'françaises, en 24 Hz pour les films. L’écran peut devenir noir '
+              'une seconde au changement.',
+          byDefault: true,
         ),
-      ListTile(
-        title: const Text('Saut dans un film ou un épisode'),
-        subtitle: const Text(
-          'Flèches gauche et droite, boutons du lecteur et double appui.',
-        ),
-        trailing: DropdownButton<int>(
-          value: seekStepOf(store).inSeconds,
-          items: [
-            for (final s in seekSteps)
-              DropdownMenuItem(value: s, child: Text('$s s')),
-          ],
-          onChanged: (v) {
-            store.setSetting(seekStepKey, v == 10 ? null : '$v');
-            ref.read(userDataRevisionProvider.notifier).bump();
-          },
-        ),
+      _choice(
+        ref,
+        seekStepKey,
+        'Saut dans un film ou un épisode',
+        'Flèches gauche et droite, boutons du lecteur et double appui.',
+        value: seekStepOf(store).inSeconds,
+        usual: 10,
+        choices: {for (final s in seekSteps) s: '$s s'},
       ),
-      ListTile(
-        title: const Text('Bandeau du lecteur affiché'),
-        subtitle: const Text('Après la dernière touche appuyée.'),
-        trailing: DropdownButton<int>(
-          value: overlayDelayOf(store).inSeconds,
-          items: [
-            for (final s in overlayDelays)
-              DropdownMenuItem(value: s, child: Text('$s s')),
-          ],
-          onChanged: (v) {
-            store.setSetting(overlayDelayKey, v == 4 ? null : '$v');
-            ref.read(userDataRevisionProvider.notifier).bump();
-          },
-        ),
+      _choice(
+        ref,
+        overlayDelayKey,
+        'Bandeau du lecteur affiché',
+        'Après la dernière touche appuyée.',
+        value: overlayDelayOf(store).inSeconds,
+        usual: 4,
+        choices: {for (final s in overlayDelays) s: '$s s'},
       ),
     ];
   }
@@ -381,42 +387,25 @@ class _PlaybackSettings extends ConsumerWidget {
   List<Widget> _guide(WidgetRef ref) {
     final store = ref.watch(catalogStoreProvider);
     return [
-      ListTile(
-        title: const Text('Jours de guide gardés'),
-        subtitle: const Text(
-          'Au prochain chargement du guide. Moins de jours : moins de '
-          'place et un chargement plus court.',
-        ),
-        trailing: DropdownButton<int>(
-          value: store.guideDays,
-          items: [
-            for (final d in guideDayChoices)
-              DropdownMenuItem(value: d, child: Text('$d j')),
-          ],
-          onChanged: (v) {
-            store.setSetting(guideDaysKey, v == 3 ? null : '$v');
-            ref.read(userDataRevisionProvider.notifier).bump();
-          },
-        ),
+      _choice(
+        ref,
+        guideDaysKey,
+        'Jours de guide gardés',
+        'Au prochain chargement du guide. Moins de jours : moins de '
+            'place et un chargement plus court.',
+        value: store.guideDays,
+        usual: 3,
+        choices: {for (final d in guideDayChoices) d: '$d j'},
       ),
-      ListTile(
-        title: const Text('Mise à jour des playlists'),
-        subtitle: const Text(
-          'Chaque jour à l’heure choisie (si l’app est ouverte, sinon à son '
-          'lancement suivant). Auto : toutes les 12 h.',
-        ),
-        trailing: DropdownButton<int?>(
-          value: int.tryParse(store.setting(refreshHourKey) ?? ''),
-          items: [
-            const DropdownMenuItem(child: Text('Auto')),
-            for (var h = 0; h < 24; h++)
-              DropdownMenuItem(value: h, child: Text('$h h')),
-          ],
-          onChanged: (v) {
-            store.setSetting(refreshHourKey, v?.toString());
-            ref.read(userDataRevisionProvider.notifier).bump();
-          },
-        ),
+      _choice(
+        ref,
+        refreshHourKey,
+        'Mise à jour des playlists',
+        'Chaque jour à l’heure choisie (si l’app est ouverte, sinon à son '
+            'lancement suivant). Auto : toutes les 12 h.',
+        value: int.tryParse(store.setting(refreshHourKey) ?? ''),
+        usual: null,
+        choices: {null: 'Auto', for (var h = 0; h < 24; h++) h: '$h h'},
       ),
     ];
   }
@@ -524,7 +513,7 @@ class _SourceCard extends ConsumerWidget {
                   if (status?.error != null)
                     Text(
                       status!.error!,
-                      style: const TextStyle(color: Colors.redAccent),
+                      style: const TextStyle(color: BtfColors.error),
                     ),
                   if (guide?.running ?? false)
                     Text(
@@ -534,7 +523,7 @@ class _SourceCard extends ConsumerWidget {
                   else if (guide?.error != null)
                     Text(
                       guide!.error!,
-                      style: const TextStyle(color: Colors.redAccent),
+                      style: const TextStyle(color: BtfColors.error),
                     )
                   else if (guideInfo != null)
                     Text(
