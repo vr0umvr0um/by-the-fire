@@ -33,7 +33,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   static const _searchTab = 5;
 
-  /// « Dicter » from « Suivie »: the search listens as it opens.
+  /// « Dicter » from « Accueil »: the search listens as it opens.
   bool _dictate = false;
 
   static const _destinations = [
@@ -194,12 +194,12 @@ class _Rail extends StatelessWidget {
       child: SingleChildScrollView(
         child: Column(
           children: [
-            // The logo leads back to live TV (mouse and touch; the remote
+            // The logo leads back to « Accueil » (mouse and touch; the remote
             // skips it).
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 16),
               child: Tooltip(
-                message: 'By The Fire TV · retour au direct',
+                message: 'By The Fire TV · retour à l’accueil',
                 child: GestureDetector(
                   onTap: () => onSelect(0),
                   child: const MouseRegion(

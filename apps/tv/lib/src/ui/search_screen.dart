@@ -464,7 +464,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     return _results.isEmpty && _query.text.trim().isEmpty
         ? _recentSearches()
         : _results.isEmpty && people.isEmpty && _searching
-        ? const SizedBox.shrink()
+        ? const SkeletonList()
         : _results.isEmpty && people.isEmpty
         ? ScreenMessage(switch (_kind) {
             null => 'Aucun résultat.',
