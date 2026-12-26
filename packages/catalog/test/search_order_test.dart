@@ -65,6 +65,8 @@ void main() {
         expect(hit.versions, hasLength(2));
       }
       expect(store.search('coeur').single.title, 'Un cœur [à] prendre');
+      // Words being typed: « co » is the start of « cœur ».
+      expect(store.search('prendre co'), hasLength(1));
       expect(store.search('[à]prendre*'), isEmpty);
     });
 

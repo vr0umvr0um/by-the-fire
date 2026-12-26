@@ -238,12 +238,15 @@ extension CatalogSearch on CatalogStore {
     required Set<String> except,
     required int limit,
   }) {
+    // « co » is in « cœur », which its pattern does not see: short words are
+    // checked on the title only.
+    final long = words.where((w) => w.length >= 3);
     final beginning = <String, int>{};
     final others = <String, int>{};
     for (final r in db.select(
       'SELECT group_key, tmdb_id, title FROM tmdb_matches '
-      "WHERE tmdb_id IS NOT NULL${' AND title GLOB ?' * words.length}",
-      [for (final w in words) foldedGlob(w)],
+      "WHERE tmdb_id IS NOT NULL${' AND title GLOB ?' * long.length}",
+      [for (final w in long) foldedGlob(w)],
     )) {
       final title = foldDiacritics(r['title'] as String);
       if (!words.every(title.contains)) continue;
