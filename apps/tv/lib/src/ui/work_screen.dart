@@ -682,27 +682,32 @@ class _MovieVersions extends ConsumerWidget {
         ),
       ),
     );
-    final shown = versions.length > 4 ? 3 : versions.length;
+    // The first ones (the user's languages come first) and those begun; the
+    // others folded when there are many, so that the page stays short.
+    final folded = {
+      if (versions.length > 4)
+        for (final v in versions.skip(3))
+          if (!(saved[v.externalId]?.resumable ?? false)) v,
+    };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _SectionTitle(
           versions.length == 1 ? 'Version' : '${versions.length} versions',
         ),
-        // The first ones (the user's languages come first); the others
-        // folded when there are many, so that the page stays short.
-        for (final (i, v) in versions.take(shown).indexed) tile(i, v),
-        if (versions.length > shown)
+        for (final (i, v) in versions.indexed)
+          if (!folded.contains(v)) tile(i, v),
+        if (folded.isNotEmpty)
           ExpansionTile(
             tilePadding: const EdgeInsets.symmetric(horizontal: 12),
             title: Text(
-              versions.length - shown == 1
+              folded.length == 1
                   ? '1 autre version'
-                  : '${versions.length - shown} autres versions',
+                  : '${folded.length} autres versions',
             ),
             children: [
-              for (final (i, v) in versions.skip(shown).indexed)
-                tile(shown + i, v),
+              for (final (i, v) in versions.indexed)
+                if (folded.contains(v)) tile(i, v),
             ],
           ),
       ],

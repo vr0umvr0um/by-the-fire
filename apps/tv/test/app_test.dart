@@ -1056,6 +1056,49 @@ void main() {
       );
     });
 
+    testWidgets('a version begun is never folded with the others', (
+      tester,
+    ) async {
+      final store = (await tester.runAsync(
+        () => _storeWithChannels(
+          1,
+          extra: [
+            for (final group in ['FR', 'EN', 'DE', 'ES', 'IT', 'PT'])
+              Entry.movie(
+                '$group| FILMS',
+                '$group| Inception (2010)',
+                id: group,
+              ),
+          ],
+        ),
+      ))!;
+      addTearDown(store.close);
+      final source = store.sources().single.id;
+      final film = store.items(source, ContentKind.movie).first;
+      final versions = store.versions(source, ContentKind.movie, film.groupKey);
+      expect(versions, hasLength(6));
+      store.saveProgress(
+        PlaybackProgress(
+          sourceId: source,
+          kind: ContentKind.movie,
+          externalId: versions.last.externalId,
+          groupKey: film.groupKey,
+          position: const Duration(minutes: 10),
+          duration: const Duration(minutes: 100),
+          updatedAt: DateTime(2026),
+        ),
+      );
+      await tester.pumpWidget(_app(store, FormFactor.desktop));
+      await tester.pump();
+      await tester.tap(find.text('Films'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Inception').last);
+      await tester.pumpAndSettle();
+      expect(find.text('6 versions'), findsOneWidget);
+      expect(find.textContaining('Reprendre à'), findsOneWidget);
+      expect(find.text('2 autres versions'), findsOneWidget);
+    });
+
     testWidgets('« Regarder » from the tracker opens the work', (tester) async {
       final store = (await tester.runAsync(
         () => _storeWithChannels(3, extra: movies),
