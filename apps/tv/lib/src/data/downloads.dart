@@ -707,25 +707,32 @@ class Downloads extends Notifier<Map<String, Download>> {
       }
       final received = part.existsSync() ? part.lengthSync() : 0;
       if (had != null && received > had) _tries = 3;
-      final cut = e is! FileSystemException && (e is! _Stop || e == _Stop.cut);
-      final status = switch (await _allowed()) {
-        // The Wi-Fi went away: goes on when it is back.
-        false => DownloadStatus.waiting,
-        true when cut && _tries > 0 => DownloadStatus.queued,
-        true => DownloadStatus.failed,
-      };
-      _set(
-        key,
-        (d) => d.copyWith(
-          status: status,
-          received: received,
-          error: status == DownloadStatus.failed ? _reason(e) : null,
-        ),
-      );
-      if (status == DownloadStatus.queued) {
-        _tries--;
-        await Future<void>.delayed(ref.read(downloadRetryProvider));
-      }
+      await _interrupted(key, e, received);
+    }
+  }
+
+  /// After [error]: waits for the Wi-Fi, goes on after a pause when the
+  /// source cut it, or fails.
+  Future<void> _interrupted(String key, Object error, int received) async {
+    final cut =
+        error is! FileSystemException &&
+        (error is! _Stop || error == _Stop.cut);
+    final status = switch (await _allowed()) {
+      false => DownloadStatus.waiting,
+      true when cut && _tries > 0 => DownloadStatus.queued,
+      true => DownloadStatus.failed,
+    };
+    _set(
+      key,
+      (d) => d.copyWith(
+        status: status,
+        received: received,
+        error: status == DownloadStatus.failed ? _reason(error) : null,
+      ),
+    );
+    if (status == DownloadStatus.queued) {
+      _tries--;
+      await Future<void>.delayed(ref.read(downloadRetryProvider));
     }
   }
 }
