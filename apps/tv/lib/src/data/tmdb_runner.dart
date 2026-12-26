@@ -107,7 +107,9 @@ class TmdbRunner {
     } on TmdbException catch (e) {
       send.send([
         'failed',
-        e.isAuthError ? 'Clé TMDB refusée.' : 'TMDB injoignable.',
+        e.isAuthError
+            ? 'Clé TMDB refusée. Vérifie-la dans les Réglages.'
+            : 'TMDB ne répond pas. Réessaie plus tard.',
         e.isAuthError,
       ]);
     } catch (e) {

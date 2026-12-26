@@ -144,7 +144,7 @@ class _TmdbSearchDialogState extends State<_TmdbSearchDialog> {
       if (mounted) {
         setState(
           () => _error = e.isAuthError
-              ? 'Clé TMDB refusée.'
+              ? 'Clé TMDB refusée. Vérifie-la dans les Réglages.'
               : 'TMDB ne répond pas. Réessaie plus tard.',
         );
       }

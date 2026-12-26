@@ -150,9 +150,11 @@ class _PlaylistEditorScreenState extends ConsumerState<PlaylistEditorScreen> {
           duration: const Duration(seconds: 8),
         ),
       );
-    } on Object catch (e) {
+    } on Object {
       messenger.showSnackBar(
-        SnackBar(content: Text('Export impossible : ${e.runtimeType}')),
+        const SnackBar(
+          content: Text('La playlist n’a pas pu être enregistrée. Réessaie.'),
+        ),
       );
     }
   }

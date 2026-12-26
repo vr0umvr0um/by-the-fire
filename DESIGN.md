@@ -18,7 +18,7 @@ Sombre uniquement. C'est un choix de marque (un ciel de nuit autour d'un feu) et
 
 ## Palette
 
-Cinq couleurs, définies dans `packages/ui/lib/src/colors.dart`. Pas de dégradé, pas de lueur, pas de couleur hors de cette liste (sauf rouge d'erreur et blanc du texte).
+Cinq couleurs, définies dans `packages/ui/lib/src/colors.dart`. Pas de dégradé, pas de lueur, pas de couleur hors de cette liste (sauf le rouge d'erreur `BtfColors.error` et le blanc du texte).
 
 | Nom | Valeur | Rôle |
 |---|---|---|
@@ -117,7 +117,7 @@ Pas de forme en pilule par défaut. Pas d'ombre portée : les surfaces sont pos�
 - **Vide** : dire pourquoi et donner l'action qui remplit l'écran (« Aucune série suivie pour l'instant. » + « Chercher une série »).
 - **Chargement** : squelette, pas de cercle seul au milieu de l'écran.
 - **Erreur** : dire ce qui a échoué et quoi faire (« Tire vers le bas pour réessayer. »). Les mots de passe sont masqués dans tout message.
-- **Interrompu** : dire comment reprendre (« Interrompu, à reprendre »).
+- **Interrompu** : dire pourquoi quand on le sait (« Interrompu : plus de place »), sinon « Interrompu, à reprendre ».
 
 ## Textes
 

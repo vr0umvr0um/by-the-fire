@@ -666,7 +666,7 @@ class _SourceCard extends ConsumerWidget {
       );
       final now = DateTime.now();
       result.value = [
-        '✓ Le serveur répond en ${watch.elapsedMilliseconds} ms.',
+        'Le serveur répond en ${watch.elapsedMilliseconds} ms.',
         accountLine(a, now) ?? 'Abonnement sans date de fin.',
         if (a.maxConnections != null)
           'Connexions : ${a.activeConnections ?? 0} '
@@ -674,7 +674,7 @@ class _SourceCard extends ConsumerWidget {
       ];
     } on Object catch (e) {
       result.value = [
-        '✗ Échec après ${watch.elapsedMilliseconds} ms.',
+        'Échec après ${watch.elapsedMilliseconds} ms.',
         redactSecrets(unreachableReason(e), xtream: credentials),
       ];
     } finally {

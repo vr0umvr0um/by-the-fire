@@ -53,7 +53,9 @@ class _ReceiveSourceScreenState extends ConsumerState<ReceiveSourceScreen> {
       if (mounted) setState(() => _error = e.message);
       return;
     } on Object {
-      if (mounted) setState(() => _error = 'L’écoute n’a pas pu démarrer.');
+      if (mounted) {
+        setState(() => _error = 'L’écoute n’a pas pu démarrer. Réessaie.');
+      }
       return;
     }
     if (!mounted) {

@@ -50,8 +50,10 @@ String importSummary(TrackerImportReport r) {
   if (r.isEmpty) {
     return r.skipped == 0
         ? 'Rien de nouveau : tout était déjà là.'
-        : 'Rien d’importé : ${r.skipped} élément(s) sans identifiant TMDB '
-              'ou non reconnu(s).';
+        : r.skipped == 1
+        ? 'Rien d’importé : 1 élément sans identifiant TMDB ou non reconnu.'
+        : 'Rien d’importé : ${r.skipped} éléments sans identifiant TMDB ou '
+              'non reconnus.';
   }
   final parts = [
     if (r.watchesAdded > 0)

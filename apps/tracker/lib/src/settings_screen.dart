@@ -131,7 +131,9 @@ class _TmdbKeyTileState extends ConsumerState<_TmdbKeyTile> {
       // The posters and running times missing so far, now.
       unawaited(ref.read(factsFetchProvider.notifier).run());
     } on TmdbException catch (e) {
-      error = e.isAuthError ? 'Clé refusée par TMDB.' : 'TMDB injoignable.';
+      error = e.isAuthError
+          ? 'Clé refusée par TMDB. Vérifie que tu l’as copiée en entier.'
+          : 'TMDB ne répond pas. Réessaie plus tard.';
     } finally {
       client.close();
     }

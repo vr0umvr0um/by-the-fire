@@ -645,7 +645,9 @@ class TmdbController extends Notifier<TmdbStatus> {
       try {
         await client.check();
       } on TmdbException catch (e) {
-        return e.isAuthError ? 'Clé refusée par TMDB.' : 'TMDB injoignable.';
+        return e.isAuthError
+            ? 'Clé refusée par TMDB. Vérifie que tu l’as copiée en entier.'
+            : 'TMDB ne répond pas. Réessaie plus tard.';
       } finally {
         client.close();
       }

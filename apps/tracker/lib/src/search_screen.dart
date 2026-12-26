@@ -118,7 +118,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         error = 'Ajoute ta clé TMDB dans les Réglages pour chercher.';
       }
     } on TmdbException catch (e) {
-      error = e.isAuthError ? 'Clé TMDB refusée.' : 'TMDB injoignable.';
+      error = e.isAuthError
+          ? 'Clé TMDB refusée. Vérifie-la dans les Réglages.'
+          : 'TMDB ne répond pas. Réessaie plus tard.';
     }
     if (!mounted || generation != _generation) return;
     setState(() {

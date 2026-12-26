@@ -304,7 +304,7 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
       ),
     _field(
       _guideUrl,
-      'Adresse d’un guide XMLTV (facultatif)',
+      'Guide XMLTV (facultatif)',
       hint: _kind == SourceKind.xtream
           ? 'https://…/guide.xml.gz'
           : 'Sinon, celle indiquée dans la liste M3U',
