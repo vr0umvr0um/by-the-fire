@@ -151,13 +151,7 @@ class _PendingSourceCard extends StatelessWidget {
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                   Text(
-                    [
-                      if (pending.kind == SourceKind.xtream)
-                        'Xtream'
-                      else
-                        'M3U',
-                      ?pending.server,
-                    ].join(' · '),
+                    ['Xtream', ?pending.server].join(' · '),
                     style: const TextStyle(color: BtfColors.blush),
                   ),
                   const SizedBox(height: 6),
@@ -442,9 +436,7 @@ class _SourceCard extends ConsumerWidget {
     ref.watch(guideRevisionProvider);
     final guide = ref.watch(guideControllerProvider)[source.id];
     final guideInfo = ref.read(catalogStoreProvider).epgRefresh(source.id);
-    final account = source.kind == SourceKind.xtream
-        ? storedAccount(ref.read(catalogStoreProvider), source.id)
-        : null;
+    final account = storedAccount(ref.read(catalogStoreProvider), source.id);
     final summary = [
       for (final e in counts.entries)
         if (e.value > 0) '${kindLabel(e.key)} ${e.value}',
@@ -476,8 +468,7 @@ class _SourceCard extends ConsumerWidget {
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                   Text(
-                    '${source.kind == SourceKind.xtream ? 'Xtream' : 'M3U'}'
-                    ' · ${source.url}',
+                    'Xtream · ${source.url}',
                     style: const TextStyle(color: BtfColors.blush),
                   ),
                   const SizedBox(height: 6),
@@ -569,13 +560,12 @@ class _SourceCard extends ConsumerWidget {
         ref.read(importControllerProvider.notifier).refresh(source.id);
       },
     ),
-    if (source.kind == SourceKind.xtream)
-      IconButton(
-        style: _actionStyle,
-        tooltip: 'Tester la connexion',
-        icon: const Icon(Icons.network_check),
-        onPressed: () => _test(context, ref),
-      ),
+    IconButton(
+      style: _actionStyle,
+      tooltip: 'Tester la connexion',
+      icon: const Icon(Icons.network_check),
+      onPressed: () => _test(context, ref),
+    ),
     // To the TV or the PC, by its QR code.
     if (ref.watch(formFactorProvider).isMobile)
       IconButton(

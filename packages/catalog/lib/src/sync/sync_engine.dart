@@ -40,10 +40,12 @@ class SyncEngine {
   /// The file in the hidden folder, shared with By The Fire Tracker.
   static const fileName = 'by-the-fire-sync.json.gz';
 
-  /// Version of the file's format; a newer one is never overwritten. 2: the
-  /// M3U entries are named by a hash. Written only when there are some, so
-  /// that the versions up to 0.34.2 do not put the addresses back.
-  static const format = 2;
+  /// Version of the file's format.
+  static const format = 1;
+
+  /// Newest format read; a newer one is never overwritten. 0.35 wrote 2 when
+  /// the file had M3U entries, the only difference.
+  static const newestFormat = 2;
 
   Future<SyncReport> run({DateTime? now}) async {
     final id = await drive.find(fileName);
@@ -95,10 +97,10 @@ class SyncEngine {
     final file = download == null
         ? <String, SyncEntry>{}
         : decodeSyncFile(download);
-    final remote = withoutAddresses(file);
+    final remote = _withoutAddresses(file);
     final local = store.syncElements();
     final sourceUids = {for (final s in store.sources()) s.uid!};
-    final base = withoutAddresses(store.syncBase());
+    final base = _withoutAddresses(store.syncBase());
     bool inScope(String key) =>
         key.startsWith('source:') || store.syncInScope(key, sourceUids);
     final merge = mergeSync(
@@ -124,16 +126,25 @@ class SyncEngine {
     );
   }
 
+  /// [entries] without the M3U addresses, which may hold a password, that the
+  /// versions up to 0.34.2 put in their keys.
+  static Map<String, SyncEntry> _withoutAddresses(
+    Map<String, SyncEntry> entries,
+  ) => {
+    for (final MapEntry(:key, :value) in entries.entries)
+      if (!key.contains('://')) key: value,
+  };
+
   static bool _same(Map<String, SyncEntry> a, Map<String, SyncEntry> b) =>
       a.length == b.length && a.entries.every((e) => b[e.key] == e.value);
 }
 
 /// The shared file: gzipped JSON,
-/// `{"format": 2, "entries": {key: [value or null, date]}}`.
+/// `{"format": 1, "entries": {key: [value or null, date]}}`.
 List<int> encodeSyncFile(Map<String, SyncEntry> entries) => gzip.encode(
   utf8.encode(
     jsonEncode({
-      'format': entries.keys.any(namesHashedId) ? SyncEngine.format : 1,
+      'format': SyncEngine.format,
       'entries': {
         for (final MapEntry(:key, value: e) in entries.entries)
           key: [e.value == null ? null : jsonDecode(e.value!), e.at],
@@ -152,7 +163,7 @@ Map<String, SyncEntry> decodeSyncFile(List<int> bytes) {
   if (json is! Map || json['entries'] is! Map) {
     throw GoogleException('Fichier de synchronisation illisible.');
   }
-  if ((json['format'] as num? ?? 0) > SyncEngine.format) {
+  if ((json['format'] as num? ?? 0) > SyncEngine.newestFormat) {
     throw GoogleException(
       'Un autre appareil a une version plus récente : mets à jour l’appli.',
     );

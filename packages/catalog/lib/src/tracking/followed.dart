@@ -117,7 +117,7 @@ extension Followed on CatalogStore {
       'CROSS JOIN tmdb_matches m ON m.tmdb_id = l.tmdb_id '
       'CROSS JOIN items i ON i.group_key = m.group_key '
       '$editJoins '
-      "WHERE i.source_id = ? AND i.kind IN ('movie', 'series', 'episode') "
+      "WHERE i.source_id = ? AND i.kind IN ('movie', 'series') "
       "AND l.kind = CASE WHEN i.kind = 'movie' THEN 'movie' ELSE 'tv' END "
       'AND $visibleItem '
       'GROUP BY l.kind, l.tmdb_id',

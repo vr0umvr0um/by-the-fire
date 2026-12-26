@@ -24,14 +24,17 @@ void main() {
     }
   });
 
-  test('an M3U link is hidden, and so is any password= in a URL', () {
-    const link = 'http://host.tv/get.php?username=u&password=s3cret&type=m3u';
-    expect(redactSecrets('Failed: $link', m3uLocation: link), 'Failed: ***');
-    expect(
-      redactSecrets('GET http://other/get.php?password=abc&type=m3u'),
-      'GET http://other/get.php?password=***&type=m3u',
-    );
-  });
+  test(
+    'the address of the guide is hidden, and so is any password= in a URL',
+    () {
+      const link = 'http://host.tv/xmltv.php?username=u&password=s3cret';
+      expect(redactSecrets('Failed: $link', guideUrl: link), 'Failed: ***');
+      expect(
+        redactSecrets('GET http://other/xmltv.php?password=abc&next=1'),
+        'GET http://other/xmltv.php?password=***&next=1',
+      );
+    },
+  );
 
   test('text without secrets is unchanged', () {
     expect(

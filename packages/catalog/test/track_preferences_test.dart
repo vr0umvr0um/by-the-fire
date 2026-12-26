@@ -20,7 +20,7 @@ void main() {
   test('a source removed takes its languages with it', () {
     final store = CatalogStore.inMemory();
     addTearDown(store.close);
-    int add() => store.addSource(kind: SourceKind.m3u, name: 'T', url: 'x');
+    int add() => store.addSource(name: 'T', url: 'x');
     final old = add();
     store.setTrackPreference(old, 'dark', audio: 'ger');
     store.removeSource(old);

@@ -535,7 +535,7 @@ class HomeRows extends ConsumerWidget {
           ]);
         case HomeRow.newInPlaylist:
           final ids = [
-            for (final kind in [ContentKind.movie, seriesKindOf(source)])
+            for (final kind in [ContentKind.movie, ContentKind.series])
               ...?ref
                   .watch(newWorkIdsProvider((source.id, kind)))
                   .value
@@ -571,9 +571,7 @@ class HomeRows extends ConsumerWidget {
   ) => store
       .versions(
         source.id,
-        p.kind == ContentKind.episode
-            ? seriesKindOf(source)
-            : ContentKind.movie,
+        p.kind == ContentKind.episode ? ContentKind.series : ContentKind.movie,
         p.groupKey,
       )
       .firstOrNull;

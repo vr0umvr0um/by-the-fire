@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:btf_catalog/btf_catalog.dart';
 import 'package:test/test.dart';
 
@@ -77,11 +75,7 @@ void main() {
       },
     ]);
     store = CatalogStore.inMemory();
-    sourceId = store.addSource(
-      kind: SourceKind.xtream,
-      name: 'Test',
-      url: server.url,
-    );
+    sourceId = store.addSource(name: 'Test', url: server.url);
   });
 
   tearDown(() async {
@@ -278,41 +272,12 @@ void main() {
     });
   });
 
-  test('M3U import from a file', () async {
-    final dir = await Directory.systemTemp.createTemp('btf');
-    addTearDown(() => dir.delete(recursive: true));
-    final file = File('${dir.path}/list.m3u')
-      ..writeAsStringSync('''
-#EXTM3U
-#EXTINF:-1 tvg-id="tf1.fr" group-title="FR | TV",FR: TF1
-http://h/live/1.ts
-#EXTINF:-1 group-title="Films",Le Dîner de cons (1998) VFF
-http://h/movie/2.mkv
-#EXTINF:-1 group-title="Séries",Lupin S01E01
-http://h/series/3.mp4
-#EXTINF:-1 group-title="Séries",Lupin S01E02
-http://h/series/4.mp4
-''');
-    final m3uSource = store.addSource(
-      kind: SourceKind.m3u,
-      name: 'M3U',
-      url: file.path,
-    );
-    final report = await M3uImporter(
-      store: store,
-      sourceId: m3uSource,
-      location: file.path,
-    ).run();
-    expect(report.kinds.map((k) => k.total), [1, 1, 2]);
-    final lupin = store.search('lupin');
-    expect(lupin.single.versions, hasLength(2)); // episodes grouped
-    expect(store.search('diner').single.languages, {'fr'});
-
-    final again = await M3uImporter(
-      store: store,
-      sourceId: m3uSource,
-      location: file.path,
-    ).run();
-    expect(again.changed, isFalse);
+  test('headings slipped among the channels are left out', () async {
+    server.streams['live']!.insert(0, {
+      'num': 0, 'name': '✦✦✦ INFOS ✦✦✦', 'stream_id': 100, //
+      'category_id': '1',
+    });
+    await import();
+    expect(store.items(sourceId, ContentKind.live).single.title, 'TF1');
   });
 }

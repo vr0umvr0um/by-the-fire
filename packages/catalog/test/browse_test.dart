@@ -24,11 +24,7 @@ void main() {
       });
     }
     store = CatalogStore.inMemory();
-    sourceId = store.addSource(
-      kind: SourceKind.xtream,
-      name: 'Test',
-      url: server.url,
-    );
+    sourceId = store.addSource(name: 'Test', url: server.url);
     final client = XtreamClient(
       XtreamCredentials(
         server: server.url,

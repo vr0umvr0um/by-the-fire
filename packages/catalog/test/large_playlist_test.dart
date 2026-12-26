@@ -67,11 +67,7 @@ void main() {
     addTearDown(() => dir.delete(recursive: true));
     final store = CatalogStore.open('${dir.path}/catalog.db');
     addTearDown(store.close);
-    final sourceId = store.addSource(
-      kind: SourceKind.xtream,
-      name: 'large',
-      url: server.url,
-    );
+    final sourceId = store.addSource(name: 'large', url: server.url);
 
     Future<ImportReport> run() async {
       final client = XtreamClient(

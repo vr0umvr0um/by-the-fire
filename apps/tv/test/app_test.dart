@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:btf_catalog/btf_catalog.dart';
 import 'package:btf_ui/btf_ui.dart';
 import 'package:btf_tv/main.dart';
@@ -24,6 +22,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import 'support/programmes.dart';
+import 'support/playlist.dart';
 
 Widget _app(CatalogStore store, FormFactor formFactor) => ProviderScope(
   overrides: [
@@ -35,29 +34,21 @@ Widget _app(CatalogStore store, FormFactor formFactor) => ProviderScope(
 
 Future<CatalogStore> _storeWithChannels(
   int count, {
-  List<String> extra = const [],
+  List<Entry> extra = const [],
 }) async {
   final store = CatalogStore.inMemory();
-  final id = store.addSource(kind: SourceKind.m3u, name: 'Test', url: 'x');
-  final dir = await Directory.systemTemp.createTemp('btf');
-  final file = File('${dir.path}/list.m3u');
-  await file.writeAsString(
-    [
-      '#EXTM3U',
-      for (var i = 1; i <= count; i++) ...[
-        '#EXTINF:-1 group-title="FR| INFO",FR| Chaîne $i HD',
-        'http://example.com/live/$i.ts',
-      ],
-      ...extra,
-    ].join('\n'),
-  );
-  await M3uImporter(store: store, sourceId: id, location: file.path).run();
+  final id = store.addSource(name: 'Test', url: 'x');
+  importPlaylist(store, id, [
+    for (var i = 1; i <= count; i++) ...[
+      Entry.live('FR| INFO', 'FR| Chaîne $i HD', id: '$i'),
+    ],
+    ...extra,
+  ]);
   // Read with the current title rules: no refresh at start.
   store.setSetting(
     ImportController.rulesSettingKey(id),
     '${TitleParser.rulesVersion}',
   );
-  await dir.delete(recursive: true);
   return store;
 }
 
@@ -463,12 +454,13 @@ void main() {
         () => _storeWithChannels(
           3,
           extra: [
-            '#EXTINF:-1 group-title="FR| FILMS",'
-                'FR| Le Seigneur des anneaux : la communauté de l’anneau '
-                '(2001) MULTI 4K',
-            'http://example.com/movie/1.mkv',
-            '#EXTINF:-1 group-title="FR| SÉRIES",FR| Les Revenants S01 E01',
-            'http://example.com/series/1.mkv',
+            const Entry.movie(
+              'FR| FILMS',
+              'FR| Le Seigneur des anneaux : la communauté de l’anneau '
+                  '(2001) MULTI 4K',
+              id: '1',
+            ),
+            Entry.series('FR| SÉRIES', 'FR| Les Revenants', id: '1'),
           ],
         ),
       ))!;
@@ -597,6 +589,7 @@ void main() {
         Focus.of(tester.element(find.byIcon(icon))).hasPrimaryFocus;
     for (final icon in [
       Icons.refresh,
+      Icons.network_check,
       Icons.edit_outlined,
       Icons.delete_outline,
     ]) {
@@ -705,10 +698,7 @@ void main() {
     final store = (await tester.runAsync(
       () => _storeWithChannels(
         3,
-        extra: [
-          '#EXTINF:-1 group-title="FR| SPORT",FR| Sport 1',
-          'http://example.com/live/99.ts',
-        ],
+        extra: [Entry.live('FR| SPORT', 'FR| Sport 1', id: '99')],
       ),
     ))!;
     addTearDown(store.close);
@@ -874,12 +864,9 @@ void main() {
 
   group('movies', () {
     const movies = [
-      '#EXTINF:-1 group-title="FR| FILMS",FR| Inception (2010) HD',
-      'http://example.com/movie/1.mkv',
-      '#EXTINF:-1 group-title="EN| MOVIES",EN| Inception (2010) 4K',
-      'http://example.com/movie/2.mkv',
-      '#EXTINF:-1 group-title="EN| MOVIES",EN| Alien (1979)',
-      'http://example.com/movie/3.mp4',
+      Entry.movie('FR| FILMS', 'FR| Inception (2010) HD', id: '1'),
+      Entry.movie('EN| MOVIES', 'EN| Inception (2010) 4K', id: '2'),
+      Entry.movie('EN| MOVIES', 'EN| Alien (1979)', id: '3'),
     ];
 
     testWidgets('sorted from A to Z, a letter is reached at once', (
@@ -890,11 +877,11 @@ void main() {
           1,
           extra: [
             for (var c = 0x41; c <= 0x5A; c++)
-              for (final n in ['un', 'deux', 'trois', 'quatre']) ...[
-                '#EXTINF:-1 group-title="FR| FILMS",'
-                    'FR| ${String.fromCharCode(c)} titre $n',
-                'http://example.com/movie/$c$n.mkv',
-              ],
+              for (final n in ['un', 'deux', 'trois', 'quatre'])
+                Entry.movie(
+                  'FR| FILMS',
+                  'FR| ${String.fromCharCode(c)} titre $n',
+                ),
           ],
         ),
       ))!;
@@ -1426,37 +1413,13 @@ void main() {
       expect(find.text('Dicter'), findsNothing);
     });
 
-    testWidgets('search counts the episodes of an M3U series', (tester) async {
-      final store = (await tester.runAsync(
-        () => _storeWithChannels(
-          1,
-          extra: [
-            for (var i = 1; i <= 3; i++) ...[
-              '#EXTINF:-1 group-title="FR| SERIES",FR| Lupin S01E0$i',
-              'http://example.com/series/u/p/$i.mkv',
-            ],
-          ],
-        ),
-      ))!;
-      addTearDown(store.close);
-      await tester.pumpWidget(_app(store, FormFactor.desktop));
-      await tester.pump();
-      await tester.tap(find.text('Recherche'));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), 'lupin');
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('3 épisodes'), findsOneWidget);
-      expect(find.text('3 versions'), findsNothing);
-    });
-
     testWidgets('search results are grouped by kind', (tester) async {
       final store = (await tester.runAsync(
         () => _storeWithChannels(
           1,
           extra: [
             ...movies,
-            '#EXTINF:-1 group-title="FR| INFO",Inception Live',
-            'http://example.com/live/9.ts',
+            Entry.live('FR| INFO', 'Inception Live', id: '9'),
           ],
         ),
       ))!;

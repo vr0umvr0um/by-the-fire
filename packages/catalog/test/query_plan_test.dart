@@ -9,7 +9,7 @@ void main() {
 
   setUp(() {
     store = CatalogStore.inMemory();
-    source = store.addSource(kind: SourceKind.m3u, name: 'T', url: 'x');
+    source = store.addSource(name: 'T', url: 'x');
   });
   tearDown(() => store.close());
 

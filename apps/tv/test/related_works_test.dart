@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:btf_catalog/btf_catalog.dart';
 import 'package:btf_tv/src/data/providers.dart';
 import 'package:btf_tv/src/platform/form_factor.dart';
@@ -9,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/playlist.dart';
+
 void main() {
   const ids = {'Dune': 438631, 'Dune Two': 693134, 'Arrival': 329865};
   TmdbCandidate work(int id) =>
@@ -16,22 +16,10 @@ void main() {
 
   Future<CatalogStore> playlist() async {
     final store = CatalogStore.inMemory();
-    final source = store.addSource(kind: SourceKind.m3u, name: 'T', url: 'x');
-    final dir = await Directory.systemTemp.createTemp('btf');
-    final file = File('${dir.path}/list.m3u');
-    await file.writeAsString(
-      [
-        '#EXTM3U',
-        for (final t in ids.keys)
-          '#EXTINF:-1 group-title="FR | FILMS",$t\nhttp://x/movie/1/$t.mkv',
-      ].join('\n'),
-    );
-    await M3uImporter(
-      store: store,
-      sourceId: source,
-      location: file.path,
-    ).run();
-    await dir.delete(recursive: true);
+    final source = store.addSource(name: 'T', url: 'x');
+    importPlaylist(store, source, [
+      for (final t in ids.keys) Entry.movie('FR | FILMS', t),
+    ]);
     for (final item in store.items(source, ContentKind.movie)) {
       store.setManualMatch(
         [item.groupKey],

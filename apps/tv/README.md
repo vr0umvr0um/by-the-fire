@@ -1,6 +1,6 @@
 # btf_tv
 
-By The Fire TV : lecteur IPTV (M3U, Xtream Codes) pour Windows, Android et Android TV.
+By The Fire TV : lecteur IPTV (Xtream Codes) pour Windows, Android et Android TV.
 
 - `lib/src/data/` : sources, imports, guide, téléchargements et état de l'app (Riverpod).
 - `lib/src/player/` : lecture avec mpv sur Windows, ExoPlayer sur Android.

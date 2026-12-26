@@ -98,18 +98,13 @@ class EpgService {
     ];
   }
 
-  /// Short guide of an Xtream channel; asks for it again when it ends
+  /// Short guide of a channel; asks for it again when it ends
   /// before [until] (not more than every 10 minutes).
   List<EpgProgramme> _short(
     CatalogItem item,
     DateTime until, {
     Duration? shift,
   }) {
-    final source = _ref
-        .read(sourcesProvider)
-        .where((s) => s.id == item.sourceId)
-        .firstOrNull;
-    if (source?.kind != SourceKind.xtream) return const [];
     // Keyed by guide: the copies of a channel share their programmes.
     final key = (item.sourceId, item.epgKey);
     final cached = _cache[key];
@@ -213,24 +208,14 @@ class GuideController extends Notifier<Map<int, GuideStatus>> {
       state = {...state, sourceId: status};
 
   /// Where the full guide of a source comes from, or null: a custom
-  /// address, the Xtream provider's guide if chosen, or the address given
-  /// in the M3U header.
+  /// address, or the provider's guide if chosen.
   Future<String?> location(CatalogSource source) async {
     final secrets = ref.read(sourceSecretsProvider);
     final settings = await secrets.guide(source.id);
     if (settings.url != null && settings.url!.isNotEmpty) return settings.url;
-    if (source.kind == SourceKind.xtream) {
-      if (!settings.full) return null;
-      final credentials = await secrets.xtream(source.id);
-      return credentials?.xmltvUrl.toString();
-    }
-    final m3u = await secrets.m3uLocation(source.id);
-    return m3u == null
-        ? null
-        : m3uGuideUrl(
-            m3u,
-            headers: ref.read(catalogStoreProvider).sourceHeaders(source.id),
-          );
+    if (!settings.full) return null;
+    final credentials = await secrets.xtream(source.id);
+    return credentials?.xmltvUrl.toString();
   }
 
   /// Reads the full guide of a source again, if it has one.

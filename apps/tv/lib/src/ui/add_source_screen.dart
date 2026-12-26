@@ -9,9 +9,8 @@ import '../data/source_setup.dart';
 import '../data/source_transfer.dart';
 import 'source_transfer_screens.dart';
 
-/// Adds an Xtream account or an M3U playlist (or changes [source]: new
-/// address, login or password), checks it, then starts the import in the
-/// background.
+/// Adds an Xtream account (or changes [source]: new address, login or
+/// password), checks it, then starts the import in the background.
 class AddSourceScreen extends ConsumerStatefulWidget {
   const AddSourceScreen({super.key, this.source, this.pending});
 
@@ -27,13 +26,11 @@ class AddSourceScreen extends ConsumerStatefulWidget {
 }
 
 class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
-  SourceKind _kind = SourceKind.xtream;
   final _name = TextEditingController();
   final _server = TextEditingController();
   final _username = TextEditingController();
   final _password = TextEditingController();
   bool _showPassword = false;
-  final _m3u = TextEditingController();
   final _guideUrl = TextEditingController();
   final _userAgent = TextEditingController();
   final _referer = TextEditingController();
@@ -41,8 +38,8 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
   bool _liveHls = false;
   bool _busy = false;
 
-  /// Moves the guide of the source (null: the playlist's `tvg-shift`).
-  int? _shiftHours;
+  /// Moves the guide of the source.
+  int _shiftHours = 0;
   String? _error;
 
   CatalogSource? get _editing => widget.source;
@@ -52,39 +49,29 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
     super.initState();
     final pending = widget.pending;
     if (pending != null) {
-      _kind = pending.kind;
       _name.text = pending.name;
       _server.text = pending.server ?? '';
     }
     final source = _editing;
     if (source == null) return;
-    _kind = source.kind;
     _name.text = source.name;
     final store = ref.read(catalogStoreProvider);
     _liveHls = store.sourceLiveHls(source.id);
     _userAgent.text = store.sourceUserAgent(source.id) ?? '';
     _referer.text = store.sourceReferer(source.id) ?? '';
-    if (store.hasOwnGuideShift(source.id)) {
-      _shiftHours = store.guideShift(source.id).inHours;
-    }
+    _shiftHours = store.guideShift(source.id).inHours;
     final secrets = ref.read(sourceSecretsProvider);
     secrets.guide(source.id).then((g) {
       if (!mounted) return;
       _guideUrl.text = g.url ?? '';
       setState(() => _guideFull = g.full);
     });
-    if (source.kind == SourceKind.xtream) {
-      secrets.xtream(source.id).then((c) {
-        if (c == null || !mounted) return;
-        _server.text = c.server.toString();
-        _username.text = c.username;
-        _password.text = c.password;
-      });
-    } else {
-      secrets.m3uLocation(source.id).then((l) {
-        if (l != null && mounted) _m3u.text = l;
-      });
-    }
+    secrets.xtream(source.id).then((c) {
+      if (c == null || !mounted) return;
+      _server.text = c.server.toString();
+      _username.text = c.username;
+      _password.text = c.password;
+    });
   }
 
   @override
@@ -94,7 +81,6 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
       _server,
       _username,
       _password,
-      _m3u,
       _guideUrl,
       _userAgent,
       _referer,
@@ -102,15 +88,6 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
       c.dispose();
     }
     super.dispose();
-  }
-
-  /// « Selon la liste », with the offset the playlist gives if any.
-  String _listShiftLabel(int sourceId) {
-    final hours = ref.read(catalogStoreProvider).playlistGuideShift(sourceId);
-    if (hours == null || hours == Duration.zero) return 'Selon la liste';
-    final h = hours.inMinutes / 60;
-    final text = h == h.roundToDouble() ? '${h.round()}' : '$h';
-    return 'Selon la liste (${h > 0 ? '+' : ''}$text h)';
   }
 
   /// A pasted Xtream M3U link fills the three Xtream fields.
@@ -132,13 +109,11 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
           .read(sourceSetupProvider)
           .save(
             SourceDraft(
-              kind: _kind,
               name: _name.text,
               uid: widget.pending?.uid,
               server: _server.text,
               username: _username.text,
               password: _password.text,
-              m3u: _m3u.text,
               guideUrl: _guideUrl.text,
               guideFull: _guideFull,
               userAgent: _userAgent.text,
@@ -150,10 +125,7 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
       if (_editing case final source?) {
         ref
             .read(catalogStoreProvider)
-            .setGuideShift(
-              source.id,
-              _shiftHours == null ? null : Duration(hours: _shiftHours!),
-            );
+            .setGuideShift(source.id, Duration(hours: _shiftHours));
         ref.read(guideRevisionProvider.notifier).bump();
       }
       if (mounted) Navigator.of(context).pop();
@@ -209,22 +181,6 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
                 ),
                 const SizedBox(height: 16),
               ],
-              if (_editing == null && widget.pending == null)
-                SegmentedButton<SourceKind>(
-                  segments: const [
-                    ButtonSegment(
-                      value: SourceKind.xtream,
-                      label: Text('Xtream Codes'),
-                    ),
-                    ButtonSegment(value: SourceKind.m3u, label: Text('M3U')),
-                  ],
-                  selected: {_kind},
-                  onSelectionChanged: (s) => setState(() {
-                    _kind = s.first;
-                    _error = null; // It was about the other form.
-                  }),
-                ),
-              const SizedBox(height: 24),
               _field(_name, 'Nom (facultatif)'),
               ..._access(),
               const SizedBox(height: 8),
@@ -268,46 +224,35 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
   }
 
   List<Widget> _access() => [
-    if (_kind == SourceKind.xtream) ...[
-      _field(
-        _server,
-        'Serveur ou lien M3U Xtream',
-        hint: 'http://exemple.com:8080',
-        onChanged: _onServerChanged,
-        keyboard: TextInputType.url,
-      ),
-      _field(_username, 'Identifiant'),
-      _field(_password, 'Mot de passe', obscure: true),
-    ] else
-      _field(
-        _m3u,
-        'Adresse ou chemin du fichier M3U',
-        hint: 'https://… ou C:\\…\\liste.m3u',
-        keyboard: TextInputType.url,
-      ),
+    _field(
+      _server,
+      'Serveur ou lien M3U Xtream',
+      hint: 'http://exemple.com:8080',
+      onChanged: _onServerChanged,
+      keyboard: TextInputType.url,
+    ),
+    _field(_username, 'Identifiant'),
+    _field(_password, 'Mot de passe', obscure: true),
   ];
 
   List<Widget> _guide() => [
     SectionTitle('Guide des programmes', padding: EdgeInsets.zero),
     const SizedBox(height: 12),
-    if (_kind == SourceKind.xtream)
-      SwitchListTile(
-        contentPadding: EdgeInsets.zero,
-        value: _guideFull,
-        onChanged: (v) => setState(() => _guideFull = v),
-        title: const Text('Guide complet du fournisseur'),
-        subtitle: const Text(
-          'Plusieurs jours de programmes pour toutes les chaînes, '
-          'lu en arrière-plan. Sinon, seuls les prochains '
-          'programmes sont demandés, chaîne par chaîne.',
-        ),
+    SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      value: _guideFull,
+      onChanged: (v) => setState(() => _guideFull = v),
+      title: const Text('Guide complet du fournisseur'),
+      subtitle: const Text(
+        'Plusieurs jours de programmes pour toutes les chaînes, '
+        'lu en arrière-plan. Sinon, seuls les prochains '
+        'programmes sont demandés, chaîne par chaîne.',
       ),
+    ),
     _field(
       _guideUrl,
       'Guide XMLTV (facultatif)',
-      hint: _kind == SourceKind.xtream
-          ? 'https://…/guide.xml.gz'
-          : 'Sinon, celle indiquée dans la liste M3U',
+      hint: 'https://…/guide.xml.gz',
       keyboard: TextInputType.url,
     ),
   ];
@@ -315,17 +260,16 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
   List<Widget> _advanced() => [
     SectionTitle('Avancé', padding: EdgeInsets.zero),
     const SizedBox(height: 12),
-    if (_kind == SourceKind.xtream)
-      SwitchListTile(
-        contentPadding: EdgeInsets.zero,
-        value: _liveHls,
-        onChanged: (v) => setState(() => _liveHls = v),
-        title: const Text('Chaînes en HLS (m3u8)'),
-        subtitle: const Text(
-          'Si les chaînes ne démarrent pas ou coupent souvent en '
-          'MPEG-TS, le format habituel.',
-        ),
+    SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      value: _liveHls,
+      onChanged: (v) => setState(() => _liveHls = v),
+      title: const Text('Chaînes en HLS (m3u8)'),
+      subtitle: const Text(
+        'Si les chaînes ne démarrent pas ou coupent souvent en '
+        'MPEG-TS, le format habituel.',
       ),
+    ),
     _field(
       _userAgent,
       'User-Agent (facultatif)',
@@ -333,7 +277,7 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
     ),
     _field(_referer, 'Referer (facultatif)', keyboard: TextInputType.url),
     // Kept per source: shown once the source exists.
-    if (_editing case final source?)
+    if (_editing != null)
       ListTile(
         contentPadding: EdgeInsets.zero,
         title: const Text('Décalage du guide'),
@@ -341,17 +285,16 @@ class _AddSourceScreenState extends ConsumerState<AddSourceScreen> {
           'Si les programmes sont en avance ou en retard sur les '
           'chaînes.',
         ),
-        trailing: DropdownButton<int?>(
+        trailing: DropdownButton<int>(
           value: _shiftHours,
           items: [
-            DropdownMenuItem(child: Text(_listShiftLabel(source.id))),
             for (var h = -12; h <= 12; h++)
               DropdownMenuItem(
                 value: h,
                 child: Text(h == 0 ? 'Aucun' : '${h > 0 ? '+' : ''}$h h'),
               ),
           ],
-          onChanged: (v) => setState(() => _shiftHours = v),
+          onChanged: (v) => setState(() => _shiftHours = v!),
         ),
       ),
   ];

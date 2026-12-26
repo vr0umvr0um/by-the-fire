@@ -3,8 +3,7 @@ import 'dart:convert';
 import 'package:btf_catalog/btf_catalog.dart';
 import 'package:btf_common/btf_common.dart';
 
-/// Where the app keeps what must stay secret: Xtream logins and M3U links
-/// (an M3U link from an Xtream provider contains the password).
+/// Where the app keeps what must stay secret: Xtream logins and guide links.
 ///
 /// Android: Keystore-backed storage. Windows: Credential Manager.
 /// Never written to the catalog database.
@@ -20,24 +19,10 @@ class SourceSecrets extends AppSecrets {
         value: jsonEncode({'type': 'xtream', ...credentials.toJson()}),
       );
 
-  Future<void> saveM3u(int sourceId, String location) => storage.write(
-    key: _key(sourceId),
-    value: jsonEncode({'type': 'm3u', 'location': location}),
-  );
-
-  /// Xtream credentials, or null for an M3U source.
   Future<XtreamCredentials?> xtream(int sourceId) async {
     final json = await _read(sourceId);
     if (json == null || json['type'] != 'xtream') return null;
     return XtreamCredentials.fromJson(json);
-  }
-
-  /// M3U location, or null for an Xtream source.
-  Future<String?> m3uLocation(int sourceId) async {
-    final json = await _read(sourceId);
-    return json == null || json['type'] != 'm3u'
-        ? null
-        : json['location'] as String?;
   }
 
   Future<void> delete(int sourceId) async {
@@ -72,14 +57,14 @@ class SourceSecrets extends AppSecrets {
   }
 }
 
-/// Guide of a source: a custom XMLTV address, or for Xtream the provider's
+/// Guide of a source: a custom XMLTV address, or the provider's
 /// full guide instead of the short one read channel by channel.
 class GuideSettings {
   const GuideSettings({this.url, this.full = false});
 
-  /// XMLTV address chosen by the user (else the M3U header's, if any).
+  /// XMLTV address chosen by the user.
   final String? url;
 
-  /// Xtream: read the provider's full XMLTV guide.
+  /// Read the provider's full XMLTV guide.
   final bool full;
 }

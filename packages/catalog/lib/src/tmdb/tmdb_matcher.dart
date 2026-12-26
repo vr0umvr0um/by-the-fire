@@ -90,7 +90,7 @@ class TmdbMatcher {
         SELECT i.group_key, i.kind, MIN(i.title) AS title, MAX(i.year) AS year,
           MIN(i.audio) AS audio, MIN(i.position) AS p, MAX(m.tmdb_id) AS id
         FROM items i LEFT JOIN tmdb_matches m ON m.group_key = i.group_key
-        WHERE i.kind IN ('movie', 'series', 'episode')
+        WHERE i.kind IN ('movie', 'series')
           AND (m.group_key IS NULL
             OR (m.tmdb_id IS NULL AND m.manual = 0 AND m.checked_at < ?)
             -- To describe again: found before the genres were kept, or

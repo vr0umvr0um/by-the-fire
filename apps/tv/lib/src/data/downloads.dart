@@ -68,11 +68,10 @@ final downloadPlacesProvider = FutureProvider<List<(String, Directory)>>(
       : const [],
 );
 
-/// The address of an entry, built when needed: the Xtream one carries the
-/// credentials, so it is never written down.
+/// The address of an entry, built when needed: it carries the credentials,
+/// so it is never written down.
 final downloadUrlProvider = Provider<Future<Uri?> Function(VodEntry)>(
   (ref) => (e) async {
-    if (e.url != null) return Uri.tryParse(e.url!);
     final credentials = await ref.read(
       xtreamCredentialsProvider(e.sourceId).future,
     );
@@ -185,18 +184,17 @@ Future<void> copyThenDelete(File from, String to) async {
 /// `3-episode-12345`.
 String downloadKey(VodEntry e) =>
     '${e.sourceId}-${e.kind.name}-'
-    '${sharedId(e.externalId).replaceAll(RegExp(r'[^A-Za-z0-9_.-]'), '_')}';
+    '${e.externalId.replaceAll(RegExp(r'[^A-Za-z0-9_.-]'), '_')}';
 
 const _videoExtensions = {
   'mp4', 'mkv', 'avi', 'ts', 'm2ts', 'm4v', 'mov', 'webm', 'mpg', 'mpeg', //
   'wmv', 'flv',
 };
 
-/// The extension of the video of [e]: as the provider says, else as its
-/// address ends; `mp4` when unknown, like the Xtream addresses.
+/// The extension of the video of [e]: as the provider says; `mp4` when
+/// unknown, like the Xtream addresses.
 String _extension(VodEntry e) {
-  final said = (e.container ?? Uri.tryParse(e.url ?? '')?.path.split('.').last)
-      ?.toLowerCase();
+  final said = e.container?.toLowerCase();
   return _videoExtensions.contains(said) ? said! : 'mp4';
 }
 
@@ -231,7 +229,7 @@ File _name(Directory dir, VodEntry e, File from) {
 Map<String, Object?> _describe(VodEntry e) => {
   'source': e.sourceId,
   'kind': e.kind.name,
-  'id': sharedId(e.externalId),
+  'id': e.externalId,
   'group': e.groupKey,
   'title': e.title,
   'subtitle': e.subtitle,
@@ -240,25 +238,14 @@ Map<String, Object?> _describe(VodEntry e) => {
   'watch': e.watch?.key,
 };
 
-/// The entry described by [j]; [address] gives back that of an M3U one.
-VodEntry? _entryOf(
-  Map<String, Object?> j,
-  String? Function(int source, ContentKind kind, String id) address,
-) {
+/// The entry described by [j].
+VodEntry? _entryOf(Map<String, Object?> j) {
   final kind = ContentKind.values.asNameMap()[j['kind']];
   if (kind == null || j['source'] is! int || j['id'] is! String) return null;
-  final source = j['source']! as int;
-  final id = j['id']! as String;
-  final url = isHashedId(id)
-      ? address(source, kind, id)
-      : id.contains('://')
-      ? id
-      : null;
   return VodEntry(
-    sourceId: source,
+    sourceId: j['source']! as int,
     kind: kind,
-    externalId: url ?? id,
-    url: url,
+    externalId: j['id']! as String,
     groupKey: j['group'] as String? ?? '',
     title: j['title'] as String? ?? '',
     subtitle: j['subtitle'] as String?,
@@ -323,15 +310,6 @@ class Downloads extends Notifier<Map<String, Download>> {
     if (_wanted.isNotEmpty) unawaited(_run());
   }
 
-  /// The address of an M3U entry, from its playlist; null once it left it.
-  String? _address(int source, ContentKind kind, String id) {
-    for (final address
-        in ref.read(catalogStoreProvider).externalIds(source, kind)) {
-      if (sharedId(address) == id) return address;
-    }
-    return null;
-  }
-
   Future<void> _readDir(Directory dir, Map<String, Download> found) async {
     if (!await dir.exists()) return;
     await for (final f in dir.list()) {
@@ -339,24 +317,9 @@ class Downloads extends Notifier<Map<String, Download>> {
       try {
         final described =
             jsonDecode(await f.readAsString()) as Map<String, Object?>;
-        final e = _entryOf(described, _address);
+        final e = _entryOf(described);
         if (e == null) continue;
         final key = downloadKey(e);
-        // The versions up to 0.34.2 named an M3U entry after its address.
-        final old = f.uri.pathSegments.last.replaceFirst(
-          RegExp(r'\.json$'),
-          '',
-        );
-        if (old != key) {
-          for (final ext in ['.video', '.part', '.next']) {
-            final file = File(_path(dir, old, ext));
-            if (await file.exists()) await file.rename(_path(dir, key, ext));
-          }
-          await File(_path(dir, key, '.json')).writeAsString(
-            jsonEncode({..._describe(e), 'file': ?described['file']}),
-          );
-          await f.delete();
-        }
         if (found[key]?.file != null) continue;
         if (await File(_path(dir, key, '.next')).exists()) _wanted[key] = e;
         // Never a file of another folder.

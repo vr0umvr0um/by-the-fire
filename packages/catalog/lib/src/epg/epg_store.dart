@@ -59,33 +59,13 @@ extension CatalogEpg on CatalogStore {
   }
 
   /// How far the guide of a source is moved, for a provider whose times
-  /// are off: set by hand, else the playlist's `tvg-shift`, else zero.
+  /// are off.
   Duration guideShift(int sourceId) => Duration(
-    minutes:
-        int.tryParse(
-          setting('epg.shift.$sourceId') ??
-              setting('epg.tvgshift.$sourceId') ??
-              '',
-        ) ??
-        0,
+    minutes: int.tryParse(setting('epg.shift.$sourceId') ?? '') ?? 0,
   );
 
-  /// Null: the playlist's `tvg-shift` again.
-  void setGuideShift(int sourceId, Duration? shift) =>
-      setSetting('epg.shift.$sourceId', shift?.inMinutes.toString());
-
-  /// Whether the offset was set by hand.
-  bool hasOwnGuideShift(int sourceId) => setting('epg.shift.$sourceId') != null;
-
-  /// The `tvg-shift` the playlist gives (null: none).
-  Duration? playlistGuideShift(int sourceId) =>
-      switch (int.tryParse(setting('epg.tvgshift.$sourceId') ?? '')) {
-        final minutes? => Duration(minutes: minutes),
-        null => null,
-      };
-
-  void setPlaylistGuideShift(int sourceId, Duration? shift) =>
-      setSetting('epg.tvgshift.$sourceId', shift?.inMinutes.toString());
+  void setGuideShift(int sourceId, Duration shift) =>
+      setSetting('epg.shift.$sourceId', '${shift.inMinutes}');
 
   /// Programmes of a guide channel between [from] and [to], in order,
   /// moved by [shift] (by default [guideShift]).

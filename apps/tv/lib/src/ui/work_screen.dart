@@ -69,7 +69,7 @@ class WorkScreen extends ConsumerStatefulWidget {
 }
 
 class _WorkScreenState extends ConsumerState<WorkScreen> {
-  /// Selected version of an Xtream series.
+  /// Selected version of a series.
   int _version = 0;
   late int? _season = widget.initialSeason;
 
@@ -130,7 +130,6 @@ class _WorkScreenState extends ConsumerState<WorkScreen> {
     final journal = versions.first.tmdb == null
         ? const <WatchTarget, bool>{}
         : store.watchStates(versions.first.tmdb!.id);
-    final xtream = source.kind == SourceKind.xtream;
     final lead = versions.first;
     final favorite = store.isFavorite(
       _item.sourceId,
@@ -143,11 +142,9 @@ class _WorkScreenState extends ConsumerState<WorkScreen> {
     Widget? body;
     switch (_item.kind) {
       case ContentKind.movie:
-        final details = xtream
-            ? ref
-                  .watch(movieDetailsProvider((source.id, lead.externalId)))
-                  .value
-            : null;
+        final details = ref
+            .watch(movieDetailsProvider((source.id, lead.externalId)))
+            .value;
         info = (
           plot: lead.tmdb?.overview ?? details?.plot,
           original: lead.tmdb?.originalTitle ?? details?.originalTitle,
@@ -183,15 +180,7 @@ class _WorkScreenState extends ConsumerState<WorkScreen> {
           onSeason: (s) => setState(() => _season = s),
           journal: journal,
         );
-      case ContentKind.episode:
-        info = (
-          plot: lead.tmdb?.overview,
-          original: lead.tmdb?.originalTitle,
-          genre: null,
-          rating: lead.tmdb?.rating,
-        );
-        body = _M3uEpisodes(versions: versions, journal: journal);
-      case ContentKind.live:
+      case ContentKind.live || ContentKind.episode:
         info = (plot: null, original: null, genre: null, rating: null);
     }
 
@@ -728,7 +717,6 @@ VodEntry movieEntry(CatalogItem v) => VodEntry(
   title: v.renamed ? v.title : v.tmdb?.title ?? v.title,
   subtitle: versionLabel(v),
   container: v.container,
-  url: v.url,
   watch: movieTarget(v),
 );
 
@@ -1114,76 +1102,6 @@ class _XtreamSeries extends ConsumerWidget {
           onPlay: (resume) => play(indexOf(e), resume: resume),
         ),
     ];
-  }
-}
-
-/// M3U series: the episodes are catalog entries, every version listed.
-class _M3uEpisodes extends ConsumerWidget {
-  const _M3uEpisodes({required this.versions, required this.journal});
-
-  final List<CatalogItem> versions;
-  final Map<WatchTarget, bool> journal;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final episodes = [...versions]
-      ..sort((a, b) {
-        final s = (a.season ?? 0).compareTo(b.season ?? 0);
-        if (s != 0) return s;
-        return (a.episode ?? 0).compareTo(b.episode ?? 0);
-      });
-    final store = ref.watch(catalogStoreProvider);
-    final saved = store.progressOfWork(
-      versions.first.sourceId,
-      versions.first.groupKey,
-    );
-    final queue = [
-      for (final e in episodes) playlistEpisode(e, versions.first),
-    ];
-    bool watchedOf(VodEntry q) =>
-        isWatched(journal, q.watch, saved[q.externalId]);
-    void play(int index, {required bool resume}) => Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) =>
-            VodPlayerScreen(queue: queue, index: index, resume: resume),
-      ),
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _SectionTitle('${episodes.length} épisodes'),
-        _AllWatchedButton(
-          series: versions.first,
-          entries: queue,
-          isWatched: watchedOf,
-        ),
-        for (final (i, e) in episodes.indexed)
-          _EpisodeTile(
-            code: episodeCode(e),
-            title: versionLabel(e),
-            progress: saved[e.externalId],
-            watched: watchedOf(queue[i]),
-            trailing: ref.watch(formFactorProvider).isTv
-                ? null
-                : DownloadButton(queue[i]),
-            onActions: (watched) => _episodeActions(
-              context,
-              ref,
-              entry: queue[i],
-              watched: watched,
-              season: [
-                for (final (j, x) in episodes.indexed)
-                  if (x.season == e.season) queue[j],
-              ],
-              upTo: queue.sublist(0, i + 1),
-              isWatched: watchedOf,
-              onPlayFromStart: () => play(i, resume: false),
-            ),
-            autofocus: i == 0,
-            onPlay: (resume) => play(i, resume: resume),
-          ),
-      ],
-    );
   }
 }
 

@@ -21,7 +21,7 @@ XtreamAccount? storedAccount(CatalogStore store, int sourceId) {
 }
 
 /// Reads the subscription of [sourceId] from the provider and keeps it.
-/// Null when it cannot be read (offline, M3U); never throws.
+/// Null when it cannot be read (offline); never throws.
 Future<XtreamAccount?> checkAccount(Ref ref, int sourceId) async {
   try {
     final info = await withXtream(ref, sourceId, (c) => c.accountInfo());

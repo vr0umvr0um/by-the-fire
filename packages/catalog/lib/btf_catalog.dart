@@ -1,5 +1,4 @@
-/// IPTV catalog for By The Fire: Xtream and M3U import, title and language
-/// parsing, local SQLite store and search.
+/// IPTV catalog for By The Fire: Xtream import, title and language parsing, local SQLite store and search.
 library;
 
 export 'src/epg/epg_store.dart';
@@ -7,9 +6,7 @@ export 'src/epg/xmltv.dart';
 export 'src/epg/xmltv_importer.dart';
 export 'src/import/import_report.dart';
 export 'src/import/import_writer.dart' show KindImportStats;
-export 'src/import/m3u_importer.dart';
 export 'src/import/xtream_importer.dart';
-export 'src/m3u/m3u_parser.dart';
 export 'src/model.dart';
 export 'src/parsing/language_label.dart';
 export 'src/parsing/language_table.dart' show multiLanguage;
@@ -18,14 +15,12 @@ export 'src/parsing/title_parser.dart';
 export 'src/store/catalog_browse.dart';
 export 'src/store/catalog_edits.dart';
 export 'src/store/source_headers.dart';
-export 'src/store/catalog_export.dart';
 export 'src/store/catalog_search.dart';
 export 'src/store/catalog_store.dart';
 export 'src/store/catalog_works.dart';
 export 'src/store/track_preferences.dart';
 export 'src/sync/catalog_sync.dart';
 export 'src/sync/google_drive.dart';
-export 'src/sync/shared_id.dart';
 export 'src/sync/sync_engine.dart';
 export 'src/sync/sync_merge.dart';
 export 'src/tmdb/tmdb_client.dart';

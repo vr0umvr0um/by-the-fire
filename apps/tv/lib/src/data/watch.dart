@@ -31,8 +31,8 @@ WatchTarget? movieTarget(CatalogItem movie) {
       : WatchTarget.movie(id);
 }
 
-/// The journal entry of an episode of [series] (any version of it, or one
-/// of its M3U episodes), if TMDB knows the series.
+/// The journal entry of an episode of [series] (any version of it), if TMDB
+/// knows the series.
 WatchTarget? episodeTarget(CatalogItem series, int? season, int? episode) {
   final id = series.tmdb?.id;
   if (id == null || season == null || episode == null) return null;

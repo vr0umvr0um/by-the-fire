@@ -32,7 +32,6 @@ class VodEntry {
     required this.title,
     this.subtitle,
     this.container,
-    this.url,
     this.parentId,
     this.watch,
   });
@@ -50,9 +49,6 @@ class VodEntry {
   /// Episode code and name, version…
   final String? subtitle;
   final String? container;
-
-  /// Direct URL (M3U). Null for Xtream: built from the credentials.
-  final String? url;
 
   /// Xtream series id of an episode.
   final String? parentId;

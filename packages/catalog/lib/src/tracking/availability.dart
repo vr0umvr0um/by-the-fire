@@ -36,7 +36,7 @@ extension PlaylistAvailability on CatalogStore {
       "GROUP_CONCAT(DISTINCT i.audio) AS a "
       'FROM items i JOIN tmdb_matches m ON m.group_key = i.group_key '
       '$editJoins '
-      "WHERE i.source_id = ? AND i.kind IN ('movie', 'series', 'episode') "
+      "WHERE i.source_id = ? AND i.kind IN ('movie', 'series') "
       'AND m.tmdb_id IS NOT NULL AND $visibleItem '
       'GROUP BY m.tmdb_id, k',
       [sourceId],
@@ -83,8 +83,8 @@ extension PlaylistAvailability on CatalogStore {
     return out;
   }
 
-  /// The work [tmdbId] in [sourceId] (the version its page shows first, an
-  /// episode for a series); null when absent.
+  /// The work [tmdbId] in [sourceId] (the version its page shows first);
+  /// null when absent.
   CatalogItem? itemForTmdb(int sourceId, TmdbKind kind, int tmdbId) {
     final versions = db.select(
       // From the TMDB id: the source may have tens of thousands of items.
@@ -92,7 +92,7 @@ extension PlaylistAvailability on CatalogStore {
       'FROM tmdb_matches m CROSS JOIN items i ON i.group_key = m.group_key '
       '$editJoins '
       'WHERE i.source_id = ? AND m.tmdb_id = ? AND $visibleItem AND '
-      "i.kind ${kind == TmdbKind.movie ? "= 'movie'" : "IN ('series', 'episode')"})",
+      "i.kind = '${kind == TmdbKind.movie ? 'movie' : 'series'}')",
       [sourceId, tmdbId],
     );
     final first = orderVersions(

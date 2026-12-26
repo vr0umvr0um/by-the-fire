@@ -3,20 +3,17 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
-import 'package:btf_catalog/btf_catalog.dart';
 import 'package:cryptography/cryptography.dart';
 
 /// A source as the user gives it: what the form holds, or what the phone
 /// sends. Holds secrets: never logged, never in the database.
 class SourceDraft {
   const SourceDraft({
-    required this.kind,
     this.name = '',
     this.uid,
     this.server = '',
     this.username = '',
     this.password = '',
-    this.m3u = '',
     this.guideUrl,
     this.guideFull = false,
     this.userAgent,
@@ -24,22 +21,23 @@ class SourceDraft {
     this.liveHls = false,
   });
 
-  factory SourceDraft.fromJson(Map<String, Object?> j) => SourceDraft(
-    kind: SourceKind.values.byName(j['kind'] as String),
-    name: (j['name'] as String?) ?? '',
-    uid: j['uid'] as String?,
-    server: (j['server'] as String?) ?? '',
-    username: (j['username'] as String?) ?? '',
-    password: (j['password'] as String?) ?? '',
-    m3u: (j['m3u'] as String?) ?? '',
-    guideUrl: j['guide'] as String?,
-    guideFull: j['guideFull'] == true,
-    userAgent: j['ua'] as String?,
-    referer: j['referer'] as String?,
-    liveHls: j['hls'] == true,
-  );
+  factory SourceDraft.fromJson(Map<String, Object?> j) {
+    // The versions up to 0.35 also sent M3U sources.
+    if (j['kind'] != 'xtream') throw const FormatException('Unknown source');
+    return SourceDraft(
+      name: (j['name'] as String?) ?? '',
+      uid: j['uid'] as String?,
+      server: (j['server'] as String?) ?? '',
+      username: (j['username'] as String?) ?? '',
+      password: (j['password'] as String?) ?? '',
+      guideUrl: j['guide'] as String?,
+      guideFull: j['guideFull'] == true,
+      userAgent: j['ua'] as String?,
+      referer: j['referer'] as String?,
+      liveHls: j['hls'] == true,
+    );
+  }
 
-  final SourceKind kind;
   final String name;
 
   /// The source's identity on the other devices: its edits, favorites and
@@ -49,8 +47,6 @@ class SourceDraft {
   final String username;
   final String password;
 
-  /// M3U address (or file).
-  final String m3u;
   final String? guideUrl;
   final bool guideFull;
 
@@ -58,19 +54,16 @@ class SourceDraft {
   final String? userAgent;
   final String? referer;
 
-  /// Xtream: live channels in HLS rather than MPEG-TS.
+  /// Live channels in HLS rather than MPEG-TS.
   final bool liveHls;
 
   Map<String, Object?> toJson() => {
-    'kind': kind.name,
+    'kind': 'xtream',
     'name': name,
     'uid': ?uid,
-    if (kind == SourceKind.xtream) ...{
-      'server': server,
-      'username': username,
-      'password': password,
-    } else
-      'm3u': m3u,
+    'server': server,
+    'username': username,
+    'password': password,
     'guide': ?guideUrl,
     'guideFull': guideFull,
     'ua': ?userAgent,
@@ -79,7 +72,7 @@ class SourceDraft {
   };
 
   @override
-  String toString() => 'SourceDraft(${kind.name}, $name)';
+  String toString() => 'SourceDraft($name)';
 }
 
 /// What the QR code of the receiving device says: where it listens, a

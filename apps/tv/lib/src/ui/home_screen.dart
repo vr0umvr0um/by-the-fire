@@ -287,7 +287,7 @@ class _Welcome extends ConsumerWidget {
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: 24),
               child: Text(
-                'Ajoute ta playlist Xtream Codes ou M3U pour commencer.',
+                'Ajoute ta playlist Xtream Codes pour commencer.',
                 textAlign: TextAlign.center,
               ),
             ),

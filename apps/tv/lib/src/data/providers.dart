@@ -21,10 +21,6 @@ final formFactorProvider = Provider<FormFactor>(
 
 final sourceSecretsProvider = Provider<SourceSecrets>((ref) => SourceSecrets());
 
-/// Kind of the "Séries" tab: Xtream lists series, M3U lists episodes.
-ContentKind seriesKindOf(CatalogSource source) =>
-    source.kind == SourceKind.xtream ? ContentKind.series : ContentKind.episode;
-
 /// An Xtream client with the User-Agent and Referer of the source.
 XtreamClient xtreamClientOf(
   CatalogStore store,
@@ -198,22 +194,20 @@ class ImportController extends Notifier<Map<int, ImportStatus>> {
     _set(sourceId, const ImportStatus(running: true));
     final secrets = ref.read(sourceSecretsProvider);
     final xtream = await secrets.xtream(sourceId);
-    final m3u = xtream == null ? await secrets.m3uLocation(sourceId) : null;
-    // The subscription's end date, read again with each update.
-    if (xtream != null) unawaited(checkAccount(ref, sourceId));
-    if (xtream == null && m3u == null) {
+    if (xtream == null) {
       _set(
         sourceId,
         const ImportStatus(error: 'Identifiants introuvables sur cet appareil'),
       );
       return;
     }
+    // The subscription's end date, read again with each update.
+    unawaited(checkAccount(ref, sourceId));
     final revision = ref.read(catalogRevisionProvider.notifier);
     final events = ImportRunner.run(
       dbPath: ref.read(dbPathProvider)!,
       sourceId: sourceId,
       xtream: xtream,
-      m3uLocation: m3u,
     );
     await for (final event in events) {
       switch (event) {

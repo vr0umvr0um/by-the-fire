@@ -7,7 +7,6 @@ import android.Manifest
 import android.app.UiModeManager
 import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
-import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -19,9 +18,7 @@ import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Environment
 import android.os.StatFs
-import android.provider.MediaStore
 import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.util.Rational
@@ -151,9 +148,6 @@ class MainActivity : FlutterActivity() {
                         setBrightness(call.argument<Double>("value"))
                         result.success(null)
                     }
-                    "saveDownload" -> result.success(
-                        saveDownload(call.argument<String>("name")!!, call.argument<ByteArray>("bytes")!!),
-                    )
                     "matchFrameRate" -> {
                         matchFrameRate(call.argument<Double>("fps") ?: 0.0)
                         result.success(null)
@@ -355,28 +349,6 @@ class MainActivity : FlutterActivity() {
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK),
         )
         return true
-    }
-
-    /**
-     * Writes a file in the shared Downloads folder (Android 10 and later),
-     * or in the app's own Downloads folder on older versions, which need no
-     * storage permission. Returns where the file is, or null on failure.
-     */
-    private fun saveDownload(name: String, bytes: ByteArray): String? {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val values = ContentValues().apply {
-                put(MediaStore.Downloads.DISPLAY_NAME, name)
-                put(MediaStore.Downloads.MIME_TYPE, "audio/x-mpegurl")
-            }
-            val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                ?: return null
-            contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: return null
-            return "Téléchargements/$name"
-        }
-        val dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: return null
-        val file = File(dir, name)
-        file.writeBytes(bytes)
-        return file.absolutePath
     }
 
     private companion object {

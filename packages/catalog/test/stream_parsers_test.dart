@@ -59,45 +59,6 @@ void main() {
     });
   });
 
-  group('parseM3u', () {
-    const playlist = '''
-﻿#EXTM3U
-#EXTINF:-1 tvg-id="tf1.fr" tvg-name="TF1" tvg-logo="http://logo/tf1.png" group-title="FR | GÉNÉRALISTES",FR: TF1 HD
-http://host/live/u/p/1.ts
-#EXTINF:-1 tvg-name="Film, avec virgule" group-title="FILMS, VF",FR - Le Film, avec virgule (2020)
-http://host/movie/u/p/2.mkv
-#EXTINF:-1 group-title="SERIES",Lupin S01E02
-http://host/series/u/p/3.mp4
-#EXTINF:0,Fichier local
-http://cdn/video.mp4
-#EXTGRP:Radio
-#EXTINF:-1,Radio sans attributs
-http://radio/stream
-http://no-info/stream.m3u8
-''';
-
-    test('entries, attributes and kinds', () async {
-      final entries = await parseM3u(_chunked(playlist, 13)).toList();
-      expect(entries, hasLength(6));
-
-      expect(entries[0].name, 'FR: TF1 HD');
-      expect(entries[0].tvgId, 'tf1.fr');
-      expect(entries[0].logo, 'http://logo/tf1.png');
-      expect(entries[0].group, 'FR | GÉNÉRALISTES');
-      expect(entries[0].kind, ContentKind.live);
-
-      expect(entries[1].name, 'FR - Le Film, avec virgule (2020)');
-      expect(entries[1].group, 'FILMS, VF');
-      expect(entries[1].kind, ContentKind.movie);
-
-      expect(entries[2].kind, ContentKind.episode);
-      expect(entries[3].kind, ContentKind.movie);
-      expect(entries[4].group, 'Radio');
-      expect(entries[4].kind, ContentKind.live);
-      expect(entries[5].name, 'http://no-info/stream.m3u8');
-    });
-  });
-
   group('XtreamCredentials', () {
     test('server URL is normalised', () {
       for (final input in [

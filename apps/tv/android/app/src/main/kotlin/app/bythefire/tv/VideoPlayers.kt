@@ -499,8 +499,7 @@ class VideoPlayers(private val activity: Activity, messenger: BinaryMessenger) :
                 player.prepare()
                 return
             }
-            // An address without its kind (some M3U lists) that is a live
-            // HLS stream: told so, once.
+            // A live HLS stream whose address does not say so: told so, once.
             val address = url
             if (error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED &&
                 !triedHls && address != null

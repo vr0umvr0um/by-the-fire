@@ -93,14 +93,25 @@ void main() {
     return c;
   }
 
-  const draft = SourceDraft(kind: SourceKind.m3u, m3u: '/tmp/list.m3u');
-
-  test('a vault that fails for good: no source without its link', () async {
+  test('a vault that fails for good: no source without its logins', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    server.listen((request) {
+      request.response
+        ..write('{"user_info": {"auth": 1, "status": "Active"}}')
+        ..close();
+    });
     final store = CatalogStore.inMemory();
     addTearDown(store.close);
     final setup = container(_FlakyVault(99), store).read(sourceSetupProvider);
     await expectLater(
-      setup.save(draft),
+      setup.save(
+        SourceDraft(
+          server: 'http://127.0.0.1:${server.port}',
+          username: 'utilisateur',
+          password: 'motdepasse',
+        ),
+      ),
       throwsA(
         isA<SourceSetupException>().having(
           (e) => e.message,
@@ -116,8 +127,17 @@ void main() {
     final store = CatalogStore.inMemory();
     addTearDown(store.close);
     final c = container(_FlakyVault(0), store);
-    final id = store.addSource(kind: SourceKind.m3u, name: 'T', url: 'x');
-    await c.read(sourceSecretsProvider).saveM3u(id, '/tmp/list.m3u');
+    final id = store.addSource(name: 'T', url: 'x');
+    await c
+        .read(sourceSecretsProvider)
+        .saveXtream(
+          id,
+          XtreamCredentials(
+            server: 'http://exemple.test:8080',
+            username: 'utilisateur',
+            password: 'motdepasse',
+          ),
+        );
     store.setSourceHeaders(id, userAgent: ' VLC/3.0.20 ', referer: '');
     expect(store.sourceUserAgent(id), 'VLC/3.0.20');
     expect(store.sourceReferer(id), isNull);
@@ -132,7 +152,7 @@ void main() {
     final store = CatalogStore.inMemory();
     addTearDown(store.close);
     final c = container(_FlakyVault(0), store);
-    final id = store.addSource(kind: SourceKind.xtream, name: 'X', url: 'x');
+    final id = store.addSource(name: 'X', url: 'x');
     await c
         .read(sourceSecretsProvider)
         .saveXtream(

@@ -187,7 +187,7 @@ extension CatalogSearch on CatalogStore {
         'SELECT $columns FROM items i $join '
         'WHERE m.tmdb_id IN (${List.filled(tmdbIds.length, '?').join(',')})'
         ' AND $visibleItem'
-        " AND i.kind IN ('movie', 'series', 'episode')$kindFilter",
+        " AND i.kind IN ('movie', 'series')$kindFilter",
         [...tmdbIds, ...kindArgs],
       )) {
         final key =

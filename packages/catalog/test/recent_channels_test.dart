@@ -1,7 +1,7 @@
-import 'dart:io';
-
 import 'package:btf_catalog/btf_catalog.dart';
 import 'package:test/test.dart';
+
+import 'support/playlist.dart';
 
 void main() {
   test(
@@ -9,22 +9,11 @@ void main() {
     () async {
       final store = CatalogStore.inMemory();
       addTearDown(store.close);
-      final source = store.addSource(kind: SourceKind.m3u, name: 'T', url: 'x');
-      final dir = await Directory.systemTemp.createTemp('btf');
-      addTearDown(() => dir.delete(recursive: true));
-      final file = File('${dir.path}/list.m3u');
-      await file.writeAsString(
-        [
-          '#EXTM3U',
-          for (final n in ['TF1', 'France 2', 'Arte'])
-            '#EXTINF:-1 tvg-id="$n" group-title="FR",$n\nhttp://x/live/$n.ts',
-        ].join('\n'),
-      );
-      await M3uImporter(
-        store: store,
-        sourceId: source,
-        location: file.path,
-      ).run();
+      final source = store.addSource(name: 'T', url: 'x');
+      importPlaylist(store, source, [
+        for (final n in ['TF1', 'France 2', 'Arte'])
+          Entry.live('FR', n, epgId: n),
+      ]);
       final ids = {
         for (final i in store.items(source, ContentKind.live)) i.title: i,
       };
@@ -45,8 +34,8 @@ void main() {
   test('a recent channel is forgotten, the undo brings it back', () {
     final store = CatalogStore.inMemory();
     addTearDown(store.close);
-    final a = store.addSource(kind: SourceKind.m3u, name: 'A', url: 'x');
-    final b = store.addSource(kind: SourceKind.m3u, name: 'B', url: 'y');
+    final a = store.addSource(name: 'A', url: 'x');
+    final b = store.addSource(name: 'B', url: 'y');
     for (final id in ['1', '2', '3']) {
       store.recordChannel(a, id);
     }

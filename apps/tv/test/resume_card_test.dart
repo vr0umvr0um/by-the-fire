@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:btf_catalog/btf_catalog.dart';
 import 'package:btf_tv/main.dart';
 import 'package:btf_tv/src/data/providers.dart';
@@ -10,26 +8,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/playlist.dart';
+
 void main() {
   Future<CatalogStore> playlist() async {
     final store = CatalogStore.inMemory();
-    final id = store.addSource(kind: SourceKind.m3u, name: 'Test', url: 'x');
-    final dir = await Directory.systemTemp.createTemp('btf');
-    final file = File('${dir.path}/list.m3u');
-    await file.writeAsString(
-      [
-        '#EXTM3U',
-        for (final title in ['Lost S01 E01', 'Lost S01 E02', 'Dark S01 E01'])
-          '#EXTINF:-1 group-title="FR | SERIES",$title\n'
-              'http://x/series/1/${title.replaceAll(' ', '')}.mkv',
-      ].join('\n'),
-    );
-    await M3uImporter(store: store, sourceId: id, location: file.path).run();
+    final id = store.addSource(name: 'Test', url: 'x');
+    importPlaylist(store, id, [
+      for (final title in ['Lost', 'Dark']) Entry.series('FR | SERIES', title),
+    ]);
     store.setSetting(
       ImportController.rulesSettingKey(id),
       '${TitleParser.rulesVersion}',
     );
-    await dir.delete(recursive: true);
     return store;
   }
 
@@ -38,16 +29,17 @@ void main() {
     final store = (await tester.runAsync(playlist))!;
     addTearDown(store.close);
     final source = store.sources().single.id;
-    final episodes = store.items(source, ContentKind.episode);
+    final series = store.items(source, ContentKind.series);
 
     void played(String title, int minutes, DateTime at) {
-      final ep = episodes.firstWhere((e) => e.title.contains(title));
+      final show = series.firstWhere((e) => e.title.contains(title));
       store.saveProgress(
         PlaybackProgress(
           sourceId: source,
           kind: ContentKind.episode,
-          externalId: ep.externalId,
-          groupKey: ep.groupKey,
+          externalId: '$title-1',
+          parentId: show.externalId,
+          groupKey: show.groupKey,
           label: '$title · S01E01',
           position: Duration(minutes: minutes),
           duration: const Duration(minutes: 40),
@@ -56,7 +48,7 @@ void main() {
       );
     }
 
-    final lost = episodes.firstWhere((e) => e.title.contains('Lost'));
+    final lost = series.firstWhere((e) => e.title.contains('Lost'));
     store.setManualMatch([
       lost.groupKey,
     ], const TmdbCandidate(id: 4607, title: 'Lost', originalTitle: 'Lost'));
@@ -113,15 +105,16 @@ void main() {
     final store = (await tester.runAsync(playlist))!;
     addTearDown(store.close);
     final source = store.sources().single.id;
-    final episodes = store.items(source, ContentKind.episode);
+    final series = store.items(source, ContentKind.series);
     void played(String title, DateTime at) {
-      final ep = episodes.firstWhere((e) => e.title.contains(title));
+      final show = series.firstWhere((e) => e.title.contains(title));
       store.saveProgress(
         PlaybackProgress(
           sourceId: source,
           kind: ContentKind.episode,
-          externalId: ep.externalId,
-          groupKey: ep.groupKey,
+          externalId: '$title-1',
+          parentId: show.externalId,
+          groupKey: show.groupKey,
           label: '$title · S01E01',
           position: const Duration(minutes: 10),
           duration: const Duration(minutes: 40),
@@ -155,12 +148,13 @@ void main() {
 
     played('Dark', DateTime(2026, 12, 14));
     played('Lost', DateTime(2026, 12, 15));
-    final seen = episodes.lastWhere((e) => e.title.contains('Lost'));
+    final seen = series.firstWhere((e) => e.title.contains('Lost'));
     store.saveProgress(
       PlaybackProgress(
         sourceId: source,
         kind: ContentKind.episode,
-        externalId: seen.externalId,
+        externalId: 'Lost-2',
+        parentId: seen.externalId,
         groupKey: seen.groupKey,
         position: const Duration(minutes: 40),
         duration: const Duration(minutes: 40),
@@ -195,12 +189,13 @@ void main() {
     final store = (await tester.runAsync(playlist))!;
     addTearDown(store.close);
     final source = store.sources().single.id;
-    final lost = store.items(source, ContentKind.episode).first;
+    final lost = store.items(source, ContentKind.series).first;
     store.saveProgress(
       PlaybackProgress(
         sourceId: source,
         kind: ContentKind.episode,
-        externalId: lost.externalId,
+        externalId: 'Lost-1',
+        parentId: lost.externalId,
         groupKey: lost.groupKey,
         label: 'Lost · S01E01',
         position: const Duration(minutes: 10),
@@ -242,10 +237,10 @@ void main() {
     final store = (await tester.runAsync(playlist))!;
     addTearDown(store.close);
     final source = store.sources().single.id;
-    final episodes = store.items(source, ContentKind.episode);
+    final series = store.items(source, ContentKind.series);
 
     TmdbShow follow(int id, String title, LibraryStatus status) {
-      final item = episodes.firstWhere((e) => e.title.contains(title));
+      final item = series.firstWhere((e) => e.title.contains(title));
       store.setManualMatch([
         item.groupKey,
       ], TmdbCandidate(id: id, title: title, originalTitle: title));
@@ -321,9 +316,9 @@ void main() {
       final store = (await tester.runAsync(playlist))!;
       addTearDown(store.close);
       final source = store.sources().single.id;
-      final episodes = store.items(source, ContentKind.episode);
+      final series = store.items(source, ContentKind.series);
       CatalogItem of(String title) =>
-          episodes.firstWhere((e) => e.title.contains(title));
+          series.firstWhere((e) => e.title.contains(title));
       store.setManualMatch([
         of('Lost').groupKey,
       ], const TmdbCandidate(id: 4607, title: 'Lost', originalTitle: 'Lost'));
@@ -354,17 +349,35 @@ void main() {
             overrides: [
               formFactorProvider.overrideWithValue(factor),
               catalogStoreProvider.overrideWithValue(store),
+              tmdbSheetProvider.overrideWith((ref, key) async => null),
+              similarWorksProvider.overrideWith((ref, key) async => const []),
+              tmdbSeasonProvider.overrideWith((ref, key) async => const {}),
+              seriesDetailsProvider.overrideWith(
+                (ref, key) async => SeriesDetails(
+                  seasons: {
+                    1: [
+                      for (final n in [1, if (title == 'Lost') 2])
+                        SeriesEpisode(
+                          id: '$title-$n',
+                          season: 1,
+                          number: n,
+                          title: 'Épisode $n',
+                        ),
+                    ],
+                  },
+                ),
+              ),
             ],
             child: MaterialApp(
               home: WorkScreen(
                 item: store
-                    .items(source, ContentKind.episode)
+                    .items(source, ContentKind.series)
                     .firstWhere((e) => e.title.contains(title)),
               ),
             ),
           ),
         );
-        await tester.pump();
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Série entièrement vue'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Marquer vue'));

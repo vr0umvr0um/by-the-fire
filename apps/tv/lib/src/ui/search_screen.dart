@@ -125,11 +125,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   void _search() {
     final text = _query.text.trim();
     _searched = text;
-    final kinds = switch (_kind) {
-      null => null,
-      ContentKind.series => {ContentKind.series, ContentKind.episode},
-      final k => {k},
-    };
     setState(
       () => _results = text.isEmpty
           ? const []
@@ -137,7 +132,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 .read(catalogStoreProvider)
                 .search(
                   text,
-                  kinds: kinds,
+                  kinds: {?_kind},
                   preferredLanguages: ref.read(preferredLanguagesProvider),
                   limit: 80,
                 ),
@@ -631,12 +626,10 @@ class _ResultTile extends StatelessWidget {
               ),
             ),
             if (r.versions.length > 1)
-              Text(switch (r.kind) {
-                ContentKind.live => '${r.versions.length} copies',
-                // An M3U series: its episodes, one by one.
-                ContentKind.episode => '${r.versions.length} épisodes',
-                _ => '${r.versions.length} versions',
-              }, style: const TextStyle(color: BtfColors.blush, fontSize: 12)),
+              Text(
+                '${r.versions.length} ${live ? 'copies' : 'versions'}',
+                style: const TextStyle(color: BtfColors.blush, fontSize: 12),
+              ),
           ],
         ),
       ),

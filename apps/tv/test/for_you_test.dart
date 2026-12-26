@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:btf_catalog/btf_catalog.dart';
 import 'package:btf_tv/src/data/providers.dart';
 import 'package:btf_tv/src/platform/form_factor.dart';
@@ -9,40 +7,26 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/playlist.dart';
+
 void main() {
   late CatalogStore store;
   late int source;
-  late Directory dir;
 
   setUp(() async {
     store = CatalogStore.inMemory();
-    source = store.addSource(kind: SourceKind.m3u, name: 'T', url: 'x');
-    dir = await Directory.systemTemp.createTemp('btf');
-    final file = File('${dir.path}/list.m3u');
-    await file.writeAsString(
-      [
-        '#EXTM3U',
-        for (final t in [
-          'Inception (2010)',
-          'Dune (2021)',
-          'Le Parrain (1972)',
-        ])
-          '#EXTINF:-1 group-title="FR | FILMS",$t\nhttp://x/movie/1/$t.mkv',
-        '#EXTINF:-1 group-title="FR | SERIES",Breaking Bad S01E01\n'
-            'http://x/series/1/bb.mkv',
-      ].join('\n'),
-    );
-    await M3uImporter(
-      store: store,
-      sourceId: source,
-      location: file.path,
-    ).run();
+    source = store.addSource(name: 'T', url: 'x');
+    importPlaylist(store, source, [
+      for (final t in ['Inception (2010)', 'Dune (2021)', 'Le Parrain (1972)'])
+        Entry.movie('FR | FILMS', t),
+      Entry.series('FR | SERIES', 'Breaking Bad'),
+    ]);
     for (final (kind, ids) in [
       (
         ContentKind.movie,
         {'Inception': 27205, 'Dune': 438631, 'Le Parrain': 238},
       ),
-      (ContentKind.episode, {'Breaking Bad': 1396}),
+      (ContentKind.series, {'Breaking Bad': 1396}),
     ]) {
       for (final item in store.itemsByIds(store.workIds(source, kind))) {
         final id = ids.entries
@@ -59,7 +43,6 @@ void main() {
 
   tearDown(() async {
     store.close();
-    await dir.delete(recursive: true);
   });
 
   TmdbCandidate work(int id) =>
@@ -93,7 +76,7 @@ void main() {
       ['Parce que tu as aimé Interstellar', 'Séries tendances'],
     );
     expect([for (final i in rows[0].items) i.title], ['Inception']);
-    expect(rows[1].items.single.kind, ContentKind.episode);
+    expect(rows[1].items.single.kind, ContentKind.series);
   });
 
   test('a work added to the list leaves « Pour toi » at once', () async {

@@ -48,23 +48,19 @@ class ImportCrashed extends ImportEvent {
 /// connection, so that the UI never freezes even on a huge playlist.
 class ImportRunner {
   /// Starts the import of [sourceId] into the catalog at [dbPath].
-  /// Exactly one of [xtream] and [m3uLocation] is given.
   static Stream<ImportEvent> run({
     required String dbPath,
     required int sourceId,
-    XtreamCredentials? xtream,
-    String? m3uLocation,
+    required XtreamCredentials xtream,
     Map<String, String> customTags = const {},
   }) {
-    assert((xtream == null) != (m3uLocation == null));
     final controller = StreamController<ImportEvent>();
     final port = ReceivePort();
     final args = _Args(
       port.sendPort,
       dbPath,
       sourceId,
-      xtream?.toJson(),
-      m3uLocation,
+      xtream.toJson(),
       customTags,
     );
     Isolate? isolate;
@@ -89,13 +85,10 @@ class ImportRunner {
   }
 
   static Future<void> _main(_Args args) async {
-    final xtream = args.xtream == null
-        ? null
-        : XtreamCredentials.fromJson(args.xtream!);
+    final xtream = XtreamCredentials.fromJson(args.xtream);
     // Network errors (HttpException, SocketException…) may quote the whole
     // URL, password included: nothing leaves the isolate unredacted.
-    String clean(Object e) =>
-        redactSecrets('$e', xtream: xtream, m3uLocation: args.m3uLocation);
+    String clean(Object e) => redactSecrets('$e', xtream: xtream);
     final send = args.port.send;
     CatalogStore? store;
     try {
@@ -107,35 +100,22 @@ class ImportRunner {
         ImportPhase.kindDone => ['kindDone', p.kind!.name, p.count],
         ImportPhase.kindFailed => ['progress', p.kind?.name, 0],
       });
+      final client = XtreamClient(
+        xtream,
+        userAgent: store.sourceUserAgent(args.sourceId) ?? defaultUserAgent,
+        referer: store.sourceReferer(args.sourceId),
+      );
       final ImportReport report;
-      if (xtream != null) {
-        final client = XtreamClient(
-          xtream,
-          userAgent: store.sourceUserAgent(args.sourceId) ?? defaultUserAgent,
-          referer: store.sourceReferer(args.sourceId),
-        );
-        try {
-          report = await XtreamImporter(
-            store: store,
-            sourceId: args.sourceId,
-            client: client,
-            parser: parser,
-            onProgress: onProgress,
-          ).run();
-        } finally {
-          client.close();
-        }
-      } else {
-        report = await M3uImporter(
+      try {
+        report = await XtreamImporter(
           store: store,
           sourceId: args.sourceId,
-          location: args.m3uLocation!,
+          client: client,
           parser: parser,
           onProgress: onProgress,
         ).run();
-        for (final k in report.kinds) {
-          send(['kindDone', k.kind.name, k.total]);
-        }
+      } finally {
+        client.close();
       }
       send([
         'finished',
@@ -177,26 +157,24 @@ class _Args {
     this.dbPath,
     this.sourceId,
     this.xtream,
-    this.m3uLocation,
     this.customTags,
   );
   final SendPort port;
   final String dbPath;
   final int sourceId;
-  final Map<String, String>? xtream;
-  final String? m3uLocation;
+  final Map<String, String> xtream;
   final Map<String, String> customTags;
 }
 
 /// Hides what must never be shown or logged: the Xtream password (raw and
-/// URL-encoded) and the M3U location, which may hold one in its query.
+/// URL-encoded) and the address of the guide, which often holds one.
 String redactSecrets(
   String text, {
   XtreamCredentials? xtream,
-  String? m3uLocation,
+  String? guideUrl,
 }) {
   final secrets = <String>{
-    if (m3uLocation != null && m3uLocation.isNotEmpty) m3uLocation,
+    if (guideUrl != null && guideUrl.isNotEmpty) guideUrl,
     if (xtream != null && xtream.password.isNotEmpty) ...[
       xtream.password,
       Uri.encodeQueryComponent(xtream.password),

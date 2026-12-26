@@ -93,13 +93,10 @@ class CatalogItem {
     required this.position,
     required this.groupKey,
     this.categoryExternalId,
-    this.season,
-    this.episode,
     this.rating,
     this.year,
     this.logo,
     this.container,
-    this.url,
     this.epgId,
     this.tmdb,
     this.originalName,
@@ -121,8 +118,6 @@ class CatalogItem {
     quality: split(r['quality'] as String),
     position: r['position'] as int,
     groupKey: r['group_key'] as String,
-    season: r['season'] as int?,
-    episode: r['episode'] as int?,
     rating: (r['rating'] as num?)?.toDouble(),
     tmdb: r['match_tmdb_id'] == null
         ? null
@@ -145,7 +140,6 @@ class CatalogItem {
     year: r['year'] as int?,
     logo: r['logo'] as String?,
     container: r['container'] as String?,
-    url: r['url'] as String?,
     epgId: r['epg_id'] as String?,
     originalName: r['edited_name'] == null
         ? null
@@ -169,8 +163,6 @@ class CatalogItem {
 
   /// Same value for every version of one work (see `groupKeyFor`).
   final String groupKey;
-  final int? season;
-  final int? episode;
   final double? rating;
 
   /// TMDB match of the work, once found.
@@ -201,9 +193,6 @@ class CatalogItem {
   final String? logo;
   final String? container;
 
-  /// Direct URL (M3U). Null for Xtream: built from the id and credentials.
-  final String? url;
-
   /// Guide channel id: the one chosen by hand, else the provider's.
   final String? epgId;
 
@@ -231,13 +220,10 @@ class CatalogItem {
     position: position,
     groupKey: groupKey,
     categoryExternalId: categoryExternalId,
-    season: season,
-    episode: episode,
     rating: rating,
     year: year,
     logo: logo,
     container: container,
-    url: url,
     epgId: epgId,
     tmdb: tmdb,
     originalName: originalName,
@@ -275,10 +261,9 @@ const itemSelect =
     i.year, COALESCE(NULLIF(i.logo, ''), (SELECT icon FROM epg_icons
       WHERE source_id = i.source_id
         AND channel = lower(COALESCE(ie.epg_id, i.epg_id)))) AS logo,
-    i.container, i.url,
+    i.container,
     COALESCE(ie.epg_id, i.epg_id) AS epg_id, i.epg_id AS provider_epg_id,
-    i.group_key, i.season,
-    i.episode, i.rating, i.archive_days,
+    i.group_key, i.rating, i.archive_days,
     m.tmdb_id AS match_tmdb_id, m.title AS match_title,
     m.original_title AS match_original_title, m.year AS match_year,
     m.original_language AS match_original_language,
@@ -488,14 +473,6 @@ extension CatalogBrowse on CatalogStore {
     ))
       CatalogItem.fromRow(r),
   ];
-
-  /// The provider's ids of the entries of one kind.
-  Iterable<String> externalIds(int sourceId, ContentKind kind) => db
-      .select(
-        'SELECT external_id FROM items WHERE source_id = ? AND kind = ?',
-        [sourceId, kind.name],
-      )
-      .map((r) => r['external_id'] as String);
 
   CatalogItem? item(int id) {
     final rows = db.select('$itemSelect WHERE i.id = ?', [id]);

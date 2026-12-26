@@ -4,6 +4,7 @@ import 'package:btf_catalog/btf_catalog.dart';
 import 'package:test/test.dart';
 
 import 'support/fake_xtream.dart';
+import 'support/playlist.dart';
 
 void main() {
   late FakeXtream server;
@@ -34,11 +35,7 @@ void main() {
       });
     }
     store = CatalogStore.inMemory();
-    sourceId = store.addSource(
-      kind: SourceKind.xtream,
-      name: 'Test',
-      url: server.url,
-    );
+    sourceId = store.addSource(name: 'Test', url: server.url);
     final client = XtreamClient(
       XtreamCredentials(
         server: server.url,
@@ -376,7 +373,7 @@ void main() {
     final dir = await Directory.systemTemp.createTemp('btf');
     final path = '${dir.path}/catalog.db';
     var db = CatalogStore.open(path);
-    final id = db.addSource(kind: SourceKind.m3u, name: 'Old', url: 'x');
+    final id = db.addSource(name: 'Old', url: 'x');
     db.db.execute('DROP TABLE progress; DROP TABLE favorites;');
     db.db.execute('DROP INDEX items_works; PRAGMA user_version = 1;');
     db.close();
@@ -384,6 +381,27 @@ void main() {
     expect(db.sources().single.id, id);
     db.setFavorite(id, ContentKind.live, '1', true);
     expect(db.isFavorite(id, ContentKind.live, '1'), isTrue);
+    db.close();
+    await dir.delete(recursive: true);
+  });
+
+  test('the M3U sources of version 25 are removed', () async {
+    final dir = await Directory.systemTemp.createTemp('btf');
+    final path = '${dir.path}/catalog.db';
+    var db = CatalogStore.open(path);
+    final old = db.addSource(name: 'Old', url: 'x');
+    final kept = db.addSource(name: 'Kept', url: 'y');
+    for (final id in [old, kept]) {
+      importPlaylist(db, id, const [Entry.live('FR', 'TF1')]);
+    }
+    db.db.execute("UPDATE sources SET kind = 'm3u' WHERE id = ?", [old]);
+    db.db.execute('PRAGMA user_version = 25');
+    db.close();
+    db = CatalogStore.open(path);
+    expect(db.sources().single.id, kept);
+    expect(db.count(), 1);
+    expect(db.search('tf1').single.versions.single.sourceId, kept);
+    expect(db.db.select('SELECT rowid FROM items_fts'), hasLength(1));
     db.close();
     await dir.delete(recursive: true);
   });

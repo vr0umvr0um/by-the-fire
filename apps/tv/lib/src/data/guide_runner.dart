@@ -93,7 +93,7 @@ class GuideRunner {
     } catch (e) {
       send.send([
         'failed',
-        redactSecrets('Guide illisible : $e', m3uLocation: location),
+        redactSecrets('Guide illisible : $e', guideUrl: location),
       ]);
     } finally {
       store?.close();

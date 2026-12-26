@@ -26,7 +26,7 @@ class CatalogStore {
   /// categories come first until the user orders the list by hand.
   List<String> preferredLanguages = const [];
 
-  static const schemaVersion = 25;
+  static const schemaVersion = 26;
 
   static const _busyTimeoutMs = 10000;
 
@@ -94,6 +94,7 @@ class CatalogStore {
       if (version < 23) _createV23();
       if (version < 24) _createV24();
       if (version < 25) _createV25();
+      if (version < 26) _removeM3uSources();
       db.execute('PRAGMA user_version = $schemaVersion');
       db.execute('COMMIT');
     } catch (_) {
@@ -440,6 +441,15 @@ class CatalogStore {
     ''');
   }
 
+  /// The M3U sources of the versions up to 0.35: nothing reads them any more.
+  void _removeM3uSources() {
+    db.execute(
+      'DELETE FROM items_fts WHERE rowid IN (SELECT i.id FROM items i '
+      "JOIN sources s ON s.id = i.source_id WHERE s.kind = 'm3u')",
+    );
+    db.execute("DELETE FROM sources WHERE kind = 'm3u'");
+  }
+
   /// Logos the guide gives for the channels of a source (guide channel id
   /// in lower case): shown when the playlist has none.
   void _createV23() {
@@ -572,16 +582,11 @@ class CatalogStore {
 
   /// Adds a source and returns its id. [uid]: its identity on the other
   /// devices, when it is one of theirs added here too.
-  int addSource({
-    required SourceKind kind,
-    required String name,
-    required String url,
-    String? uid,
-  }) {
+  int addSource({required String name, required String url, String? uid}) {
     db.execute(
       'INSERT INTO sources (kind, name, url, created_at, uid) '
-      'VALUES (?, ?, ?, ?, COALESCE(?, $newUidSql))',
-      [kind.name, name, url, DateTime.now().millisecondsSinceEpoch, uid],
+      "VALUES ('xtream', ?, ?, ?, COALESCE(?, $newUidSql))",
+      [name, url, DateTime.now().millisecondsSinceEpoch, uid],
     );
     return db.lastInsertRowId;
   }
@@ -599,7 +604,6 @@ class CatalogStore {
     for (final r in db.select('SELECT * FROM sources ORDER BY id'))
       CatalogSource(
         id: r['id'] as int,
-        kind: SourceKind.values.byName(r['kind'] as String),
         name: r['name'] as String,
         url: r['url'] as String,
         uid: r['uid'] as String?,

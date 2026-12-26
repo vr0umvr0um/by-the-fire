@@ -5,6 +5,7 @@ import 'package:btf_catalog/btf_catalog.dart';
 import 'package:test/test.dart';
 
 import 'support/fake_xtream.dart';
+import 'support/playlist.dart';
 
 /// XMLTV time of [t] at UTC+1.
 String _xmltvTime(DateTime t) {
@@ -37,36 +38,6 @@ void main() {
     expect(EpgGenre.of('Documentaire animalier'), EpgGenre.documentary);
     expect(EpgGenre.of('Jeu'), EpgGenre.other);
     expect(EpgGenre.of(null), EpgGenre.other);
-  });
-
-  test('tvg-shift of the playlist, unless set by hand', () async {
-    final store = CatalogStore.inMemory();
-    addTearDown(store.close);
-    final id = store.addSource(kind: SourceKind.m3u, name: 'T', url: 'x');
-    final dir = await Directory.systemTemp.createTemp('btf');
-    addTearDown(() => dir.delete(recursive: true));
-    final list = File('${dir.path}/list.m3u');
-    Future<void> importWith(List<String> shifts) async {
-      await list.writeAsString(
-        [
-          '#EXTM3U',
-          for (final (i, s) in shifts.indexed)
-            '#EXTINF:-1 tvg-id="c$i" tvg-shift="$s",C$i\nhttp://x/live/$i.ts',
-        ].join('\n'),
-      );
-      await M3uImporter(store: store, sourceId: id, location: list.path).run();
-    }
-
-    expect(store.guideShift(id), Duration.zero);
-    await importWith(['+2', '2', '-1']);
-    expect(store.guideShift(id), const Duration(hours: 2));
-    await importWith(['1.5']);
-    expect(store.guideShift(id), const Duration(minutes: 90));
-    store.setGuideShift(id, Duration.zero);
-    await importWith(['3']);
-    expect(store.guideShift(id), Duration.zero);
-    store.setGuideShift(id, null);
-    expect(store.guideShift(id), const Duration(hours: 3));
   });
 
   group('full guide', () {
@@ -106,27 +77,14 @@ void main() {
 
     setUp(() async {
       store = CatalogStore.inMemory();
-      sourceId = store.addSource(kind: SourceKind.m3u, name: 'T', url: 'x');
+      sourceId = store.addSource(name: 'T', url: 'x');
       dir = await Directory.systemTemp.createTemp('btf');
       guide = File('${dir.path}/guide.xml');
-      final list = File('${dir.path}/list.m3u');
-      await list.writeAsString(
-        [
-          '#EXTM3U url-tvg="http://guide.example/epg.xml.gz,http://other"',
-          '#EXTINF:-1 tvg-id="tf1.fr" group-title="FR",FR| TF1',
-          'http://x/live/1.ts',
-          '#EXTINF:-1 tvg-id="france2.fr" group-title="FR",FR| France 2',
-          'http://x/live/2.ts',
-          '#EXTINF:-1 group-title="FR",FR| Arte HD',
-          'http://x/live/3.ts',
-        ].join('\n'),
-      );
-      await M3uImporter(
-        store: store,
-        sourceId: sourceId,
-        location: list.path,
-      ).run();
-      expect(await m3uGuideUrl(list.path), 'http://guide.example/epg.xml.gz');
+      importPlaylist(store, sourceId, const [
+        Entry.live('FR', 'FR| TF1', id: '1', epgId: 'tf1.fr'),
+        Entry.live('FR', 'FR| France 2', id: '2', epgId: 'france2.fr'),
+        Entry.live('FR', 'FR| Arte HD', id: '3'),
+      ]);
     });
 
     tearDown(() async {
@@ -272,7 +230,7 @@ void main() {
 
     final store = CatalogStore.inMemory();
     addTearDown(store.close);
-    final id = store.addSource(kind: SourceKind.xtream, name: 'X', url: 'x');
+    final id = store.addSource(name: 'X', url: 'x');
     server.xmltv =
         '<tv><channel id="a"><display-name>A</display-name>'
         '</channel></tv>';

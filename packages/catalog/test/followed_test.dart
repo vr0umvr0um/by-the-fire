@@ -1,28 +1,17 @@
-import 'dart:io';
-
 import 'package:btf_catalog/btf_catalog.dart';
 import 'package:test/test.dart';
+
+import 'support/playlist.dart';
 
 void main() {
   late CatalogStore store;
   late int source;
-  late Directory dir;
 
-  Future<void> import(List<String> lines) async {
-    final file = File('${dir.path}/list.m3u');
-    await file.writeAsString(['#EXTM3U', ...lines].join('\n'));
-    await M3uImporter(
-      store: store,
-      sourceId: source,
-      location: file.path,
-    ).run();
-  }
+  void import(List<Entry> entries) => importPlaylist(store, source, entries);
 
-  String movie(String title) =>
-      '#EXTINF:-1 group-title="FR | FILMS",$title\nhttp://x/movie/1/$title.mkv';
+  Entry movie(String title) => Entry.movie('FR | FILMS', title);
 
-  String episode(String title) =>
-      '#EXTINF:-1 group-title="FR | SERIES",$title\nhttp://x/series/1/$title.mkv';
+  Entry series(String title) => Entry.series('FR | SERIES', title);
 
   /// Says by hand which TMDB work each title of [kind] is.
   void match(ContentKind kind, Map<String, int> ids) {
@@ -54,21 +43,19 @@ void main() {
 
   setUp(() async {
     store = CatalogStore.inMemory();
-    source = store.addSource(kind: SourceKind.m3u, name: 'T', url: 'x');
-    dir = await Directory.systemTemp.createTemp('btf');
+    source = store.addSource(name: 'T', url: 'x');
   });
 
   tearDown(() async {
     store.close();
-    await dir.delete(recursive: true);
   });
 
   test(
     'the list matched to the playlist; « Nouveau » when one arrives',
     () async {
-      await import([movie('Inception (2010)'), episode('Breaking Bad S01E01')]);
+      import([movie('Inception (2010)'), series('Breaking Bad')]);
       match(ContentKind.movie, {'Inception': 27205});
-      match(ContentKind.episode, {'Breaking Bad': 1396});
+      match(ContentKind.series, {'Breaking Bad': 1396});
       store.putInLibrary(entry(TmdbKind.movie, 27205, 'Inception', 1));
       store.putInLibrary(entry(TmdbKind.movie, 238, 'Le Parrain', 3));
       store.putInLibrary(
@@ -84,12 +71,12 @@ void main() {
         ('Inception', true, false),
         ('Le Parrain', false, false),
       ]);
-      expect(works.first.item!.kind, ContentKind.episode);
+      expect(works.first.item!.kind, ContentKind.series);
 
       // The playlist gets Le Parrain: it comes first, « Nouveau ».
-      await import([
+      import([
         movie('Inception (2010)'),
-        episode('Breaking Bad S01E01'),
+        series('Breaking Bad'),
         movie('Le Parrain (1972)'),
       ]);
       match(ContentKind.movie, {'Inception': 27205, 'Parrain': 238});
@@ -166,16 +153,16 @@ void main() {
   });
 
   test('a series given up leaves « Continuer »', () async {
-    await import([episode('Lost S01 E01')]);
+    import([series('Lost')]);
     match(ContentKind.series, {'Lost': 4607});
-    match(ContentKind.episode, {'Lost': 4607});
-    final ep = store.items(source, ContentKind.episode).single;
+    final lost = store.items(source, ContentKind.series).single;
     store.saveProgress(
       PlaybackProgress(
         sourceId: source,
         kind: ContentKind.episode,
-        externalId: ep.externalId,
-        groupKey: ep.groupKey,
+        externalId: '1',
+        groupKey: lost.groupKey,
+        parentId: lost.externalId,
         position: const Duration(minutes: 10),
         duration: const Duration(minutes: 40),
         updatedAt: DateTime(2026),
@@ -192,15 +179,14 @@ void main() {
   });
 
   test('« disponible dans ta playlist » travels to the tracker', () async {
-    await import([
+    import([
       movie('Inception (2010)'),
-      '#EXTINF:-1 group-title="EN | MOVIES",Inception (2010)\n'
-          'http://x/movie/1/en.mkv',
-      episode('Breaking Bad S01E01'),
+      Entry.movie('EN | MOVIES', 'Inception (2010)'),
+      series('Breaking Bad'),
       movie('Matrix (1999)'),
     ]);
     match(ContentKind.movie, {'Inception': 27205, 'Matrix': 603});
-    match(ContentKind.episode, {'Breaking Bad': 1396});
+    match(ContentKind.series, {'Breaking Bad': 1396});
     store.putInLibrary(entry(TmdbKind.movie, 27205, 'Inception', 1));
     store.putInLibrary(
       entry(TmdbKind.tv, 1396, 'Breaking Bad', 2, LibraryStatus.following),
@@ -244,7 +230,7 @@ void main() {
     );
     expect(
       store.itemForTmdb(source, TmdbKind.tv, 1396)!.kind,
-      ContentKind.episode,
+      ContentKind.series,
     );
     expect(store.itemForTmdb(source, TmdbKind.tv, 27205), isNull);
     expect(store.itemForTmdb(source, TmdbKind.movie, 238), isNull);
@@ -255,7 +241,7 @@ void main() {
   });
 
   test('a playlist of tens of thousands of works still shows', () async {
-    await import([movie('Inception (2010)')]);
+    import([movie('Inception (2010)')]);
     match(ContentKind.movie, {'Inception': 27205});
     store.putInLibrary(entry(TmdbKind.movie, 27205, 'Inception', 1));
     final id = store.workIds(source, ContentKind.movie).single;
@@ -268,24 +254,11 @@ void main() {
   test('a work TMDB knows comes in the preferred language', () async {
     final store = CatalogStore.inMemory()..preferredLanguages = ['fr'];
     addTearDown(store.close);
-    final source = store.addSource(kind: SourceKind.m3u, name: 'T', url: 'x');
-    final dir = await Directory.systemTemp.createTemp('btf');
-    addTearDown(() => dir.delete(recursive: true));
-    final file = File('${dir.path}/list.m3u');
-    await file.writeAsString(
-      [
-        '#EXTM3U',
-        '#EXTINF:-1 group-title="DE | FILME",DE | Kampf der Titanen',
-        'http://x/movie/1.mkv',
-        '#EXTINF:-1 group-title="FR | FILMS",FR | Le Choc des Titans',
-        'http://x/movie/2.mkv',
-      ].join('\n'),
-    );
-    await M3uImporter(
-      store: store,
-      sourceId: source,
-      location: file.path,
-    ).run();
+    final source = store.addSource(name: 'T', url: 'x');
+    importPlaylist(store, source, [
+      Entry.movie('DE | FILME', 'DE | Kampf der Titanen', id: '1'),
+      Entry.movie('FR | FILMS', 'FR | Le Choc des Titans', id: '2'),
+    ]);
     for (final item in store.items(source, ContentKind.movie)) {
       store.setManualMatch(
         [item.groupKey],

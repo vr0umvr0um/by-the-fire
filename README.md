@@ -4,7 +4,7 @@ Deux applications Flutter qui partagent le même code de base :
 
 | App | Plateformes | Dossier |
 |---|---|---|
-| **By The Fire TV** : lecteur IPTV (M3U, Xtream Codes) | Windows, Android, Android TV | `apps/tv` |
+| **By The Fire TV** : lecteur IPTV (Xtream Codes) | Windows, Android, Android TV | `apps/tv` |
 | **By The Fire Tracker** : suivi de séries et de films | Windows, Android | `apps/tracker` |
 
 Lecteur uniquement : aucun contenu n'est fourni.
@@ -31,7 +31,7 @@ apps/tv/          By The Fire TV
 apps/tracker/     By The Fire Tracker
 packages/ui/      thème et composants partagés
 packages/common/  base, secrets, synchronisation Google Drive et mises à jour
-packages/catalog/ catalogue IPTV : import Xtream et M3U, langues, base SQLite, recherche
+packages/catalog/ catalogue IPTV : import Xtream, langues, base SQLite, recherche
 installer/        script de l'installateur Windows (Inno Setup)
 .github/workflows/
   ci.yml               contrôle et constructions à chaque push et pull request
@@ -76,7 +76,7 @@ Mesure l'import d'une vraie playlist : temps avant l'affichage des catégories, 
    }
    ```
 
-   Variantes : `"xtream_link": "http://hote:port/get.php?username=…&password=…&type=m3u_plus"` ou `"m3u": "C:/chemin/liste.m3u"`. Des règles de langue en plus : `"custom_tags": {"TRK": "tr"}`.
+   Variante : `"xtream_link": "http://hote:port/get.php?username=…&password=…&type=m3u_plus"`. Des règles de langue en plus : `"custom_tags": {"TRK": "tr"}`.
 
 2. Lancer depuis la racine du dépôt :
 

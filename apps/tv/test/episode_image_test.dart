@@ -12,11 +12,7 @@ void main() {
       'provider, often dead', (tester) async {
     final store = CatalogStore.inMemory();
     addTearDown(store.close);
-    final source = store.addSource(
-      kind: SourceKind.xtream,
-      name: 'T',
-      url: 'http://x',
-    );
+    final source = store.addSource(name: 'T', url: 'http://x');
     store.db.execute(
       'INSERT INTO items (source_id, kind, external_id, raw_name, title, '
       'audio, subtitles, quality, language_source, position, group_key, hash) '

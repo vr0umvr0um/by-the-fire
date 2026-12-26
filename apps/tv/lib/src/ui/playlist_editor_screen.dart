@@ -1,19 +1,15 @@
-import 'dart:isolate';
-
 import 'package:btf_catalog/btf_catalog.dart';
 import 'package:btf_ui/btf_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/providers.dart';
-import '../platform/save_download.dart';
 import 'edit_actions.dart';
 import 'focus_tile.dart';
 import 'live_screen.dart';
 
 /// The personal layer over the active source: categories, entries, custom
-/// groups, M3U export. Hidden things are listed here (greyed), and only
-/// here.
+/// groups. Hidden things are listed here (greyed), and only here.
 class PlaylistEditorScreen extends ConsumerStatefulWidget {
   const PlaylistEditorScreen({super.key});
 
@@ -31,17 +27,7 @@ class _PlaylistEditorScreenState extends ConsumerState<PlaylistEditorScreen> {
   Widget build(BuildContext context) {
     final source = ref.watch(activeSourceProvider);
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Modifier la playlist'),
-        actions: [
-          if (source != null)
-            TextButton.icon(
-              icon: const Icon(Icons.file_download_outlined),
-              label: const Text('Exporter en M3U'),
-              onPressed: () => _export(source),
-            ),
-        ],
-      ),
+      appBar: AppBar(title: const Text('Modifier la playlist')),
       body: source == null
           ? const Center(child: Text('Aucune source.'))
           : Column(
@@ -98,7 +84,7 @@ class _PlaylistEditorScreenState extends ConsumerState<PlaylistEditorScreen> {
                       ),
                       _Tab.series => _CategoryEditor(
                         source: source,
-                        kind: seriesKindOf(source),
+                        kind: ContentKind.series,
                       ),
                       _Tab.groups => const _GroupsEditor(),
                     },
@@ -107,56 +93,6 @@ class _PlaylistEditorScreenState extends ConsumerState<PlaylistEditorScreen> {
               ],
             ),
     );
-  }
-
-  Future<void> _export(CatalogSource source) async {
-    final ok = await confirm(
-      context,
-      title: 'Exporter les chaînes en M3U',
-      text:
-          'Le fichier reprend tes groupes, tes catégories renommées et '
-          'réordonnées, sans ce que tu as masqué.\n\n'
-          'Attention : les liens d’une source Xtream contiennent ton '
-          'identifiant et ton mot de passe. Garde ce fichier pour toi.',
-      action: 'Exporter',
-    );
-    if (!ok || !mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      final credentials = source.kind == SourceKind.xtream
-          ? await ref.read(xtreamCredentialsProvider(source.id).future)
-          : null;
-      final path = ref.read(dbPathProvider);
-      final sourceId = source.id;
-      String build(CatalogStore store) => store.exportM3u(
-        sourceId,
-        (i) => i.url ?? credentials?.streamUrl(i.kind, i.externalId).toString(),
-      );
-      final m3u = path == null
-          ? build(ref.read(catalogStoreProvider))
-          : await Isolate.run(() {
-              final store = CatalogStore.open(path);
-              try {
-                return build(store);
-              } finally {
-                store.close();
-              }
-            });
-      final name = source.name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
-      final where = await saveDownload('By The Fire - $name.m3u', m3u);
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text('Playlist enregistrée : $where'),
-          duration: const Duration(seconds: 8),
-        ),
-      );
-    } on Object {
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text('La playlist n’a pas pu être enregistrée. Réessaie.'),
-        ),
-      );
-    }
   }
 }
 

@@ -1,13 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:btf_catalog/btf_catalog.dart';
 import 'package:btf_tv/src/data/source_transfer.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Invented credentials: the tests never use real ones.
 const _draft = SourceDraft(
-  kind: SourceKind.xtream,
   name: 'Maison',
   uid: 'abc123',
   server: 'http://exemple.test:8080',
@@ -36,17 +34,16 @@ void main() {
     expect(TransferOffer.parse('bythefire://send?h=x&p=1&t=AA&k=AA'), isNull);
   });
 
-  test('a draft keeps only what its kind needs', () {
-    final m3u = const SourceDraft(
-      kind: SourceKind.m3u,
-      m3u: 'http://exemple.test/liste.m3u',
-      password: 'ignoré',
-    ).toJson();
-    expect(m3u.containsKey('password'), isFalse);
+  test('a draft is read as it was written', () {
     final back = SourceDraft.fromJson(
       (jsonDecode(jsonEncode(_draft.toJson())) as Map).cast(),
     );
     expect(back.toJson(), _draft.toJson());
+    // An M3U source, as a version up to 0.35 sent it.
+    expect(
+      () => SourceDraft.fromJson({'kind': 'm3u', 'm3u': 'http://x/l.m3u'}),
+      throwsFormatException,
+    );
     // Never the secrets in a log.
     expect('$_draft', isNot(contains('motdepasse')));
   });

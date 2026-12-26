@@ -14,7 +14,6 @@ class ItemRecord {
     this.categoryExternalId,
     this.logo,
     this.container,
-    this.url,
     this.epgId,
     this.tmdbId,
     this.rating,
@@ -31,7 +30,6 @@ class ItemRecord {
   final String? categoryExternalId;
   final String? logo;
   final String? container;
-  final String? url;
   final String? epgId;
   final int? tmdbId;
   final double? rating;
@@ -64,9 +62,7 @@ class KindImportStats {
 /// what changed since the previous import. Everything happens in one
 /// transaction: if the import fails half-way, the previous data stays.
 class KindWriter {
-  /// With [ownTransaction] false, the caller opens and commits the
-  /// transaction (used to write several kinds in one pass).
-  KindWriter(this.store, this.sourceId, this.kind, {this.ownTransaction = true})
+  KindWriter(this.store, this.sourceId, this.kind)
     : stats = KindImportStats(kind) {
     final db = store.db;
     for (final r in db.select(
@@ -80,20 +76,20 @@ class KindWriter {
         position: r['position'] as int,
       );
     }
-    if (ownTransaction) db.execute('BEGIN IMMEDIATE');
+    db.execute('BEGIN IMMEDIATE');
     _insert = db.prepare('''
       INSERT INTO items (source_id, kind, external_id, category_external_id,
         raw_name, title, year, season, episode, audio, subtitles, quality,
-        platform, language_source, logo, container, url, epg_id, tmdb_id,
+        platform, language_source, logo, container, epg_id, tmdb_id,
         rating, added_at, archive_days, position, group_key, hash)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-        ?, ?, ?)
+        ?, ?)
     ''');
     _update = db.prepare('''
       UPDATE items SET category_external_id = ?, raw_name = ?, title = ?,
         year = ?, season = ?, episode = ?, audio = ?, subtitles = ?,
         quality = ?, platform = ?, language_source = ?, logo = ?,
-        container = ?, url = ?, epg_id = ?, tmdb_id = ?, rating = ?,
+        container = ?, epg_id = ?, tmdb_id = ?, rating = ?,
         added_at = ?, archive_days = ?, position = ?, group_key = ?, hash = ?
       WHERE id = ?
     ''');
@@ -108,7 +104,6 @@ class KindWriter {
   final int sourceId;
   final ContentKind kind;
   final KindImportStats stats;
-  final bool ownTransaction;
   final _existing = <String, ({int id, int hash, int position})>{};
   final _seen = <String>{};
   final _watch = Stopwatch()..start();
@@ -151,7 +146,6 @@ class KindWriter {
       p.languageSource.name,
       r.logo,
       r.container,
-      r.url,
       r.epgId,
       r.tmdbId,
       r.rating,
@@ -159,9 +153,9 @@ class KindWriter {
       r.archiveDays,
       position,
       groupKeyFor(
-        kind: kind == ContentKind.episode ? 'series' : kind.name,
+        kind: kind.name,
         title: p.title,
-        year: kind == ContentKind.episode ? null : p.year,
+        year: p.year,
         tmdbId: r.tmdbId,
       ),
       r.hash,
@@ -206,7 +200,7 @@ class KindWriter {
           stats.total,
         ],
       );
-      if (ownTransaction) db.execute('COMMIT');
+      db.execute('COMMIT');
     } catch (_) {
       rollback();
       rethrow;
@@ -240,7 +234,7 @@ class KindWriter {
   void rollback() {
     if (_done) return;
     try {
-      if (ownTransaction) store.db.execute('ROLLBACK');
+      store.db.execute('ROLLBACK');
     } finally {
       _dispose();
     }
@@ -266,11 +260,10 @@ void writeCategories(
   int sourceId,
   ContentKind kind,
   List<({String id, String name})> categories,
-  TitleParser parser, {
-  bool ownTransaction = true,
-}) {
+  TitleParser parser,
+) {
   final db = store.db;
-  if (ownTransaction) db.execute('BEGIN IMMEDIATE');
+  db.execute('BEGIN IMMEDIATE');
   try {
     final upsert = db.prepare('''
       INSERT INTO categories (source_id, kind, external_id, name, position,
@@ -310,9 +303,9 @@ void writeCategories(
       '${ids.isEmpty ? '' : ' AND external_id NOT IN ($marks)'}',
       [sourceId, kind.name, ...ids],
     );
-    if (ownTransaction) db.execute('COMMIT');
+    db.execute('COMMIT');
   } catch (_) {
-    if (ownTransaction) db.execute('ROLLBACK');
+    db.execute('ROLLBACK');
     rethrow;
   }
 }

@@ -1,30 +1,21 @@
 import 'dart:convert';
 
-import '../model.dart';
 import '../store/catalog_store.dart';
 import '../store/track_preferences.dart';
 import '../tracking/availability.dart';
 import '../tracking/watch_journal.dart';
-import 'shared_id.dart';
 import 'sync_merge.dart';
 
 /// A source of another device that is not on this one yet: its catalog,
 /// edits and progress are waiting for it. Its credentials never travel:
 /// they are entered here (or sent from the phone).
 class PendingSource {
-  const PendingSource({
-    required this.uid,
-    required this.kind,
-    required this.name,
-    this.server,
-  });
+  const PendingSource({required this.uid, required this.name, this.server});
 
   final String uid;
-  final SourceKind kind;
   final String name;
 
-  /// Xtream server (without credentials); null for an M3U source, whose
-  /// address may hold them.
+  /// Its server (without credentials).
   final String? server;
 }
 
@@ -37,10 +28,9 @@ class PendingSource {
 ///
 /// Keys are a family and a JSON list naming the element, e.g.
 /// `item:["<source uid>","live","1234"]`. Elements of a source are named
-/// by its uid, the same on every device; its local id is not shared. An M3U
-/// entry is named by the hash of its address (see [sharedId]).
+/// by its uid, the same on every device; its local id is not shared.
 ///
-/// Never shared: credentials, M3U addresses, guide addresses, and
+/// Never shared: credentials, guide addresses, and
 /// anything the providers give again (the catalogs, the guide).
 extension CatalogSync on CatalogStore {
   /// Settings worth sharing; the others are about this device.
@@ -60,16 +50,11 @@ extension CatalogSync on CatalogStore {
 
     final uids = _sourceUids();
     for (final r in db.select('SELECT * FROM sources')) {
-      final kind = r['kind'] as String;
       put(
         'source',
         [r['uid']],
-        {
-          'kind': kind,
-          'name': r['name'],
-          // An M3U address can hold the password: never shared.
-          if (kind == SourceKind.xtream.name) 'server': r['url'],
-        },
+        // The versions up to 0.35 read the kind.
+        {'kind': r['kind'], 'name': r['name'], 'server': r['url']},
       );
     }
     for (final r in db.select('SELECT * FROM category_edits')) {
@@ -82,7 +67,7 @@ extension CatalogSync on CatalogStore {
     for (final r in db.select('SELECT * FROM item_edits')) {
       put(
         'item',
-        [uids[r['source_id']], r['kind'], sharedId(r['external_id'] as String)],
+        [uids[r['source_id']], r['kind'], r['external_id']],
         {
           'name': r['name'],
           'hidden': r['hidden'],
@@ -107,7 +92,7 @@ extension CatalogSync on CatalogStore {
           groups[r['group_id']],
           uids[r['source_id']],
           r['kind'],
-          sharedId(r['external_id'] as String),
+          r['external_id'],
         ],
         {'position': r['position']},
       );
@@ -115,16 +100,12 @@ extension CatalogSync on CatalogStore {
     for (final r in db.select('SELECT * FROM favorites')) {
       put(
         'favorite',
-        [uids[r['source_id']], r['kind'], sharedId(r['key'] as String)],
+        [uids[r['source_id']], r['kind'], r['key']],
         {'added': r['added_at']},
       );
     }
     for (final r in db.select('SELECT * FROM progress')) {
-      final name = [
-        uids[r['source_id']],
-        r['kind'],
-        sharedId(r['external_id'] as String),
-      ];
+      final name = [uids[r['source_id']], r['kind'], r['external_id']];
       put('progress', name, {
         'group': r['group_key'],
         'label': r['label'],
@@ -266,19 +247,11 @@ extension CatalogSync on CatalogStore {
     final ids = {for (final e in _sourceUids().entries) e.value: e.key};
     final ordered = changes.entries.toList()
       ..sort((a, b) => _order(a.key).compareTo(_order(b.key)));
-    final addresses = _addressesOf({
-      for (final key in changes.keys) ?_hashedIdOf(key),
-    });
     var made = 0;
     db.execute('BEGIN');
     try {
       for (final MapEntry(:key, :value) in ordered) {
         final (family, name) = parseSyncKey(key);
-        // Not in the playlist of this device (yet): kept under its hash,
-        // see [adoptSharedIds].
-        if (addresses[_hashedIdOf(key)] case final address?) {
-          name[_entryIndex(family)!] = address;
-        }
         final v = value == null
             ? null
             : jsonDecode(value) as Map<String, Object?>;
@@ -562,55 +535,6 @@ extension CatalogSync on CatalogStore {
     return true;
   }
 
-  /// The addresses [hashes] stand for, among the M3U entries known here.
-  Map<String, String> _addressesOf(Set<String> hashes) {
-    final found = <String, String>{};
-    for (final (table, column) in [..._entryTables, ('items', 'external_id')]) {
-      if (found.length == hashes.length) break;
-      final select = db.prepare(
-        'SELECT $column FROM $table WHERE source_id IN '
-        '(SELECT id FROM sources WHERE kind = ?)',
-      );
-      try {
-        final rows = select.selectCursor([SourceKind.m3u.name]);
-        while (found.length < hashes.length && rows.moveNext()) {
-          final id = rows.current.columnAt(0) as String;
-          final hash = sharedId(id);
-          if (hash != id && hashes.contains(hash)) found[hash] = id;
-        }
-      } finally {
-        select.close();
-      }
-    }
-    return found;
-  }
-
-  /// Gives their address to the elements received before the playlist of
-  /// [sourceId] was read here. What was changed here meanwhile stays.
-  void adoptSharedIds(int sourceId) {
-    final hashes = {
-      for (final (table, column) in _entryTables)
-        for (final r in db.select(
-          'SELECT $column FROM $table WHERE source_id = ?',
-          [sourceId],
-        ))
-          if (r.columnAt(0) case final String id when isHashedId(id)) id,
-    };
-    _addressesOf(hashes).forEach((hash, address) {
-      for (final (table, column) in _entryTables) {
-        db.execute(
-          'UPDATE OR IGNORE $table SET $column = ? '
-          'WHERE source_id = ? AND $column = ?',
-          [address, sourceId, hash],
-        );
-        db.execute('DELETE FROM $table WHERE source_id = ? AND $column = ?', [
-          sourceId,
-          hash,
-        ]);
-      }
-    });
-  }
-
   /// The state agreed at the last synchronisation.
   Map<String, SyncEntry> syncBase() => {
     for (final r in db.select('SELECT * FROM sync_base'))
@@ -642,65 +566,20 @@ extension CatalogSync on CatalogStore {
         if (key.startsWith('source:') && !e.deleted)
           if (parseSyncKey(key).$2.first case final String uid
               when !here.contains(uid))
-            _pending(uid, jsonDecode(e.value!) as Map<String, Object?>),
+            // The versions up to 0.35 also shared M3U sources.
+            if (jsonDecode(e.value!) case {
+              'kind': 'xtream',
+              'name': final String name,
+              'server': final String? server,
+            })
+              PendingSource(uid: uid, name: name, server: server),
     ]..sort((a, b) => a.name.compareTo(b.name));
   }
-
-  PendingSource _pending(String uid, Map<String, Object?> v) => PendingSource(
-    uid: uid,
-    kind: SourceKind.values.byName(v['kind'] as String),
-    name: v['name'] as String,
-    server: v['server'] as String?,
-  );
 
   Map<int, String> _sourceUids() => {
     for (final r in db.select('SELECT id, uid FROM sources'))
       r['id'] as int: r['uid'] as String,
   };
-}
-
-/// Where the elements naming an entry of a source are, and by which column.
-const _entryTables = [
-  ('item_edits', 'external_id'),
-  ('custom_group_items', 'external_id'),
-  ('favorites', 'key'),
-  ('progress', 'external_id'),
-];
-
-/// Where the id of the entry is, in the name of an element of [family].
-int? _entryIndex(String family) => switch (family) {
-  'item' || 'favorite' || 'progress' => 2,
-  'member' => 3,
-  _ => null,
-};
-
-/// Whether the element of [key] is about an M3U entry.
-bool namesHashedId(String key) => _hashedIdOf(key) != null;
-
-String? _hashedIdOf(String key) {
-  final (family, name) = parseSyncKey(key);
-  final index = _entryIndex(family);
-  final id = index == null ? null : name[index];
-  return id is String && isHashedId(id) ? id : null;
-}
-
-/// [entries] without the addresses that the versions up to 0.34.2 put in
-/// their keys. Of an element under both names, the latest change is kept.
-Map<String, SyncEntry> withoutAddresses(Map<String, SyncEntry> entries) {
-  final clean = <String, SyncEntry>{};
-  for (final MapEntry(:key, value: entry) in entries.entries) {
-    var shared = key;
-    if (key.contains('://')) {
-      final (family, name) = parseSyncKey(key);
-      if (_entryIndex(family) case final i?) {
-        name[i] = sharedId(name[i] as String);
-        shared = syncKey(family, name);
-      }
-    }
-    final other = clean[shared];
-    if (other == null || entry.at > other.at) clean[shared] = entry;
-  }
-  return clean;
 }
 
 const _matchColumns = [

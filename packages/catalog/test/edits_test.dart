@@ -1,47 +1,30 @@
-import 'dart:io';
-
 import 'package:btf_catalog/btf_catalog.dart';
 import 'package:test/test.dart';
+
+import 'support/playlist.dart';
 
 void main() {
   late CatalogStore store;
   late int sourceId;
-  late Directory dir;
-  late File file;
 
-  Future<void> import() =>
-      M3uImporter(store: store, sourceId: sourceId, location: file.path).run();
+  void import() => importPlaylist(store, sourceId, const [
+    Entry.live('FR| GENERAL', 'FR| TF1 HD', id: '1', epgId: 'tf1.fr'),
+    Entry.live('FR| GENERAL', 'FR| France 2', id: '2'),
+    Entry.live('FR| GENERAL', 'FR| France 3', id: '3'),
+    Entry.live('FR| SPORT', 'FR| Eurosport 1', id: '4'),
+    Entry.live('FR| SPORT', 'FR| beIN Sports 1', id: '5'),
+    Entry.movie('FR| FILMS', 'FR| Le Parrain (1972)', id: '6'),
+    Entry.movie('FR| FILMS', 'FR| Inception (2010)', id: '7'),
+  ]);
 
   setUp(() async {
     store = CatalogStore.inMemory();
-    sourceId = store.addSource(kind: SourceKind.m3u, name: 'T', url: 'x');
-    dir = await Directory.systemTemp.createTemp('btf');
-    file = File('${dir.path}/list.m3u');
-    await file.writeAsString(
-      [
-        '#EXTM3U',
-        '#EXTINF:-1 tvg-id="tf1.fr" group-title="FR| GENERAL",FR| TF1 HD',
-        'http://x/live/1.ts',
-        '#EXTINF:-1 group-title="FR| GENERAL",FR| France 2',
-        'http://x/live/2.ts',
-        '#EXTINF:-1 group-title="FR| GENERAL",FR| France 3',
-        'http://x/live/3.ts',
-        '#EXTINF:-1 group-title="FR| SPORT",FR| Eurosport 1',
-        'http://x/live/4.ts',
-        '#EXTINF:-1 group-title="FR| SPORT",FR| beIN Sports 1',
-        'http://x/live/5.ts',
-        '#EXTINF:-1 group-title="FR| FILMS",FR| Le Parrain (1972)',
-        'http://x/movie/6.mkv',
-        '#EXTINF:-1 group-title="FR| FILMS",FR| Inception (2010)',
-        'http://x/movie/7.mkv',
-      ].join('\n'),
-    );
-    await import();
+    sourceId = store.addSource(name: 'T', url: 'x');
+    import();
   });
 
   tearDown(() async {
     store.close();
-    await dir.delete(recursive: true);
   });
 
   List<String> names(ContentKind kind) => [
@@ -92,7 +75,7 @@ void main() {
     );
 
     // Edits survive a refresh.
-    await import();
+    import();
     expect(names(ContentKind.live), ['FR| SPORT']);
 
     store.resetCategory(sourceId, ContentKind.live, general);
@@ -175,7 +158,7 @@ void main() {
     store.moveInGroup(sport, channel('TF1'), -1);
     expect(store.groupItems(sport).first.title, 'TF1');
 
-    await import();
+    import();
     expect(store.customGroups(ContentKind.live).single.itemCount, 2);
 
     final other = store.createGroup(ContentKind.live, 'Enfants');
@@ -238,28 +221,6 @@ void main() {
           .map((w) => w.title),
       ['Inception'],
     );
-  });
-
-  test('M3U export applies the personal layer', () {
-    final group = store.createGroup(ContentKind.live, 'Favoris "TV"');
-    store.addToGroup(group, channel('Eurosport 1'));
-    store.setItemsHidden([channel('France 3')], true);
-    store.renameCategory(
-      sourceId,
-      ContentKind.live,
-      categoryId('FR| SPORT'),
-      'Sport',
-    );
-    final m3u = store.exportM3u(sourceId, (i) => i.url);
-    final lines = m3u.trim().split('\n');
-    expect(lines.first, '#EXTM3U');
-    expect(lines[1], contains("group-title=\"Favoris 'TV'\""));
-    expect(lines[1], endsWith(',Eurosport 1'));
-    expect(m3u, contains('tvg-id="tf1.fr"'));
-    expect(m3u, isNot(contains('France 3')));
-    expect(m3u, contains('group-title="Sport",beIN Sports 1'));
-    expect(m3u, isNot(contains('Le Parrain')));
-    expect('\n'.allMatches(m3u).length, 1 + 2 * 5);
   });
 
   test('migration from v3 keeps TMDB matches', () {

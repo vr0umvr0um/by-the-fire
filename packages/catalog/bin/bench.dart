@@ -11,7 +11,6 @@
 // config.json, one of:
 //   {"xtream": {"server": "http://host:port", "username": "…", "password": "…"}}
 //   {"xtream_link": "http://host:port/get.php?username=…&password=…&type=m3u_plus"}
-//   {"m3u": "C:/path/list.m3u"}            (or an http(s) URL)
 // optional:
 //   "queries": ["inception", "lupin"],      searches to time
 //   "custom_tags": {"TRK": "tr"}            extra language rules
@@ -63,9 +62,8 @@ Future<void> main(List<String> args) async {
     {'xtream_link': final String link} => XtreamCredentials.fromM3uLink(link),
     _ => null,
   };
-  final m3u = config['m3u'] as String?;
-  if (xtream == null && m3u == null) {
-    stderr.writeln('config.json needs "xtream", "xtream_link" or "m3u".');
+  if (xtream == null) {
+    stderr.writeln('config.json needs "xtream" or "xtream_link".');
     exit(2);
   }
 
@@ -76,51 +74,33 @@ Future<void> main(List<String> args) async {
   Future<ImportReport> runImport(String label) async {
     log('\n== $label ==');
     void onProgress(ImportProgress p) => stdout.writeln('  $p');
-    if (xtream != null) {
-      final client = XtreamClient(xtream);
-      try {
-        final sourceId =
-            store.sources().firstOrNull?.id ??
-            store.addSource(
-              kind: SourceKind.xtream,
-              name: 'bench',
-              url: xtream.server.toString(),
-            );
-        return await XtreamImporter(
-          store: store,
-          sourceId: sourceId,
-          client: client,
-          parser: parser,
-          onProgress: onProgress,
-        ).run();
-      } finally {
-        client.close();
-      }
-    }
-    final sourceId =
-        store.sources().firstOrNull?.id ??
-        store.addSource(kind: SourceKind.m3u, name: 'bench', url: 'm3u');
-    return M3uImporter(
-      store: store,
-      sourceId: sourceId,
-      location: m3u!,
-      parser: parser,
-      onProgress: onProgress,
-    ).run();
-  }
-
-  if (xtream != null) {
     final client = XtreamClient(xtream);
     try {
-      final w = Stopwatch()..start();
-      await client.accountInfo();
-      log('Account check: OK in ${w.elapsedMilliseconds} ms');
-    } on XtreamException catch (e) {
-      stderr.writeln('Account check failed: ${e.message}');
-      exit(1);
+      final sourceId =
+          store.sources().firstOrNull?.id ??
+          store.addSource(name: 'bench', url: xtream.server.toString());
+      return await XtreamImporter(
+        store: store,
+        sourceId: sourceId,
+        client: client,
+        parser: parser,
+        onProgress: onProgress,
+      ).run();
     } finally {
       client.close();
     }
+  }
+
+  final client = XtreamClient(xtream);
+  try {
+    final w = Stopwatch()..start();
+    await client.accountInfo();
+    log('Account check: OK in ${w.elapsedMilliseconds} ms');
+  } on XtreamException catch (e) {
+    stderr.writeln('Account check failed: ${e.message}');
+    exit(1);
+  } finally {
+    client.close();
   }
 
   final first = await runImport('First import (empty catalog)');

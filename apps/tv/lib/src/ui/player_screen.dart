@@ -270,7 +270,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   }
 
   Future<Uri?> _urlOf(CatalogItem item) async {
-    if (item.url != null) return Uri.tryParse(item.url!);
     final credentials = await ref.read(
       xtreamCredentialsProvider(item.sourceId).future,
     );

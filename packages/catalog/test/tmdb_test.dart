@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:btf_catalog/btf_catalog.dart';
 import 'package:test/test.dart';
 
+import 'support/playlist.dart';
+
 /// A tiny TMDB: a few works with their titles per language.
 class FakeTmdb {
   FakeTmdb._(this._server) {
@@ -365,44 +367,25 @@ void main() {
   late FakeTmdb tmdb;
   late CatalogStore store;
   late int sourceId;
-  late Directory dir;
 
   setUp(() async {
     tmdb = await FakeTmdb.start();
     store = CatalogStore.inMemory();
-    sourceId = store.addSource(kind: SourceKind.m3u, name: 'T', url: 'x');
-    dir = await Directory.systemTemp.createTemp('btf');
-    final file = File('${dir.path}/list.m3u');
-    await file.writeAsString(
-      [
-        '#EXTM3U',
-        '#EXTINF:-1 group-title="FR| FILMS",FR| Le Parrain (1972)',
-        'http://x/movie/1.mkv',
-        '#EXTINF:-1 group-title="EN| MOVIES",EN| The Godfather (1972) 4K',
-        'http://x/movie/2.mkv',
-        '#EXTINF:-1 group-title="DE| FILME",DE| Der Pate (1972)',
-        'http://x/movie/3.mkv',
-        '#EXTINF:-1 group-title="FR| FILMS",FR| Inception (2010)',
-        'http://x/movie/4.mkv',
-        '#EXTINF:-1 group-title="FR| FILMS",FR| Le Voyage de Chihiro (2001)',
-        'http://x/movie/8.mkv',
-        '#EXTINF:-1 group-title="FR| FILMS",FR| Film Inconnu (2001)',
-        'http://x/movie/5.mkv',
-        '#EXTINF:-1 group-title="FR| SERIES",FR| Breaking Bad S01E01',
-        'http://x/series/6.mkv',
-      ].join('\n'),
-    );
-    await M3uImporter(
-      store: store,
-      sourceId: sourceId,
-      location: file.path,
-    ).run();
+    sourceId = store.addSource(name: 'T', url: 'x');
+    importPlaylist(store, sourceId, [
+      Entry.movie('FR| FILMS', 'FR| Le Parrain (1972)', id: '1'),
+      Entry.movie('EN| MOVIES', 'EN| The Godfather (1972) 4K', id: '2'),
+      Entry.movie('DE| FILME', 'DE| Der Pate (1972)', id: '3'),
+      Entry.movie('FR| FILMS', 'FR| Inception (2010)', id: '4'),
+      Entry.movie('FR| FILMS', 'FR| Le Voyage de Chihiro (2001)', id: '8'),
+      Entry.movie('FR| FILMS', 'FR| Film Inconnu (2001)', id: '5'),
+      Entry.series('FR| SERIES', 'FR| Breaking Bad', id: '6'),
+    ]);
   });
 
   tearDown(() async {
     store.close();
     await tmdb.close();
-    await dir.delete(recursive: true);
   });
 
   TmdbMatcher matcher([String key = FakeTmdb.key]) => TmdbMatcher(
@@ -451,7 +434,7 @@ void main() {
     expect(store.search('chihiro').single.originalTitle, 'Spirited Away');
 
     final series = store.itemsByIds(
-      store.workIds(sourceId, ContentKind.episode),
+      store.workIds(sourceId, ContentKind.series),
     );
     expect(series.single.tmdb!.id, 1396);
 
@@ -463,9 +446,7 @@ void main() {
   });
 
   test('found by its German title, a film is described in French', () async {
-    store.db.execute(
-      "DELETE FROM items WHERE external_id <> 'http://x/movie/3.mkv'",
-    );
+    store.db.execute("DELETE FROM items WHERE external_id <> '3'");
     await matcher().run();
     TmdbInfo pate() => store
         .itemsByIds(store.workIds(sourceId, ContentKind.movie))

@@ -23,7 +23,7 @@ const posterSizeKey = 'tv.posterSize';
 class WorksScreen extends ConsumerWidget {
   const WorksScreen({super.key, required this.series});
 
-  /// Séries tab (Xtream series or M3U episodes) rather than Films.
+  /// Séries tab rather than Films.
   final bool series;
 
   @override
@@ -32,7 +32,7 @@ class WorksScreen extends ConsumerWidget {
     ref.watch(catalogRevisionProvider);
     ref.watch(userDataRevisionProvider);
     if (source == null) return const SizedBox.shrink();
-    final kind = series ? seriesKindOf(source) : ContentKind.movie;
+    final kind = series ? ContentKind.series : ContentKind.movie;
     final store = ref.watch(catalogStoreProvider);
     if (!store.hasItems(source.id, kind, includeHidden: true)) {
       final running =
