@@ -43,8 +43,8 @@ class SyncEngine {
   /// Version of the file's format.
   static const format = 1;
 
-  /// Newest format read; a newer one is never overwritten. 0.35 wrote 2 when
-  /// the file had M3U entries, the only difference.
+  /// Newest format read; a newer one is never overwritten. The first
+  /// beta of 0.35 wrote 2 when the file had M3U entries, the only difference.
   static const newestFormat = 2;
 
   Future<SyncReport> run({DateTime? now}) async {

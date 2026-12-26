@@ -441,7 +441,7 @@ class CatalogStore {
     ''');
   }
 
-  /// The M3U sources of the versions up to 0.35: nothing reads them any more.
+  /// The M3U sources of the versions up to 0.34.2: nothing reads them any more.
   void _removeM3uSources() {
     db.execute(
       'DELETE FROM items_fts WHERE rowid IN (SELECT i.id FROM items i '

@@ -53,7 +53,7 @@ extension CatalogSync on CatalogStore {
       put(
         'source',
         [r['uid']],
-        // The versions up to 0.35 read the kind.
+        // The versions up to 0.34.2 need the kind.
         {'kind': r['kind'], 'name': r['name'], 'server': r['url']},
       );
     }
@@ -566,7 +566,7 @@ extension CatalogSync on CatalogStore {
         if (key.startsWith('source:') && !e.deleted)
           if (parseSyncKey(key).$2.first case final String uid
               when !here.contains(uid))
-            // The versions up to 0.35 also shared M3U sources.
+            // The versions up to 0.34.2 also shared M3U sources.
             if (jsonDecode(e.value!) case {
               'kind': 'xtream',
               'name': final String name,

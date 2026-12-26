@@ -39,14 +39,14 @@ class XtreamCredentials {
   final String username;
   final String password;
 
-  /// Playback URL of a live channel, movie or episode. Live channels use
-  /// MPEG-TS unless [container] says otherwise (`m3u8` for HLS).
   /// URL of the full XMLTV guide of the account (holds the password).
   Uri get xmltvUrl => server.replace(
     pathSegments: [...server.pathSegments, 'xmltv.php'],
     queryParameters: {'username': username, 'password': password},
   );
 
+  /// Playback URL of a live channel, movie or episode. Live channels use
+  /// MPEG-TS unless [container] says otherwise (`m3u8` for HLS).
   Uri streamUrl(ContentKind kind, String id, {String? container}) {
     final segment = switch (kind) {
       ContentKind.live => 'live',

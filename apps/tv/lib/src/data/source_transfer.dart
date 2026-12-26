@@ -22,7 +22,7 @@ class SourceDraft {
   });
 
   factory SourceDraft.fromJson(Map<String, Object?> j) {
-    // The versions up to 0.35 also sent M3U sources.
+    // The versions up to 0.34.2 also sent M3U sources.
     if (j['kind'] != 'xtream') throw const FormatException('Unknown source');
     return SourceDraft(
       name: (j['name'] as String?) ?? '',
