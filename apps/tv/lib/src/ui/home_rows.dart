@@ -1000,6 +1000,8 @@ class _HomeRowsDialogState extends ConsumerState<_HomeRowsDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    // Narrow margins: on a phone, the names need the width.
+    insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
     title: const Text('Rangées de l’accueil'),
     content: SizedBox(
       width: 420,

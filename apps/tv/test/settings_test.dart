@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:btf_catalog/btf_catalog.dart';
 import 'package:btf_tv/src/data/providers.dart';
 import 'package:btf_tv/src/platform/display_rate.dart';
@@ -28,6 +30,48 @@ void main() {
     );
     await tester.pump();
   }
+
+  testWidgets('a source being counted is not said to be empty', (tester) async {
+    final store = CatalogStore.inMemory();
+    addTearDown(store.close);
+    store.addSource(name: 'Test', url: 'x');
+    final counts = Completer<Map<ContentKind, int>>();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          formFactorProvider.overrideWithValue(FormFactor.desktop),
+          catalogStoreProvider.overrideWithValue(store),
+          sourceCountsProvider.overrideWith((ref, id) => counts.future),
+        ],
+        child: const MaterialApp(home: Scaffold(body: SettingsScreen())),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Vide'), findsNothing);
+    expect(find.text('Comptage…'), findsOneWidget);
+    counts.complete(const {});
+    await tester.pumpAndSettle();
+    expect(find.text('Vide'), findsOneWidget);
+    expect(find.text('Comptage…'), findsNothing);
+  });
+
+  testWidgets('on a phone, the names of the home rows have room', (
+    tester,
+  ) async {
+    await open(tester, FormFactor.mobile);
+    tester.view.physicalSize = const Size(360, 6000);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rangées de l’accueil'));
+    await tester.pumpAndSettle();
+    final label = tester.renderObject<RenderBox>(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('Téléchargements'),
+      ),
+    );
+    // About 105 px in the font of the app.
+    expect(label.constraints.maxWidth, greaterThanOrEqualTo(130));
+  });
 
   /// What is stored after each of two touches on the switch [label].
   Future<List<String?>> switched(

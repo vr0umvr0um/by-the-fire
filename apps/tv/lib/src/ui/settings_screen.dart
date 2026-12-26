@@ -60,7 +60,7 @@ class SettingsScreen extends ConsumerWidget {
             source: s,
             active: s.id == active?.id,
             status: imports[s.id],
-            counts: ref.watch(sourceCountsProvider(s.id)).value ?? const {},
+            counts: ref.watch(sourceCountsProvider(s.id)),
             lastRefresh: store.lastRefresh(s.id, ContentKind.live),
           ),
         for (final p in pending) _PendingSourceCard(pending: p),
@@ -427,7 +427,7 @@ class _SourceCard extends ConsumerWidget {
   final CatalogSource source;
   final bool active;
   final ImportStatus? status;
-  final Map<ContentKind, int> counts;
+  final AsyncValue<Map<ContentKind, int>> counts;
   final DateTime? lastRefresh;
 
   @override
@@ -438,7 +438,7 @@ class _SourceCard extends ConsumerWidget {
     final guideInfo = ref.read(catalogStoreProvider).epgRefresh(source.id);
     final account = storedAccount(ref.read(catalogStoreProvider), source.id);
     final summary = [
-      for (final e in counts.entries)
+      for (final e in (counts.value ?? const {}).entries)
         if (e.value > 0) '${kindLabel(e.key)} ${e.value}',
     ].join(' · ');
     // On a phone, the buttons beside the card would leave it no width.
@@ -480,7 +480,13 @@ class _SourceCard extends ConsumerWidget {
                                 '${status!.count}…',
                     )
                   else ...[
-                    Text(summary.isEmpty ? 'Vide' : summary),
+                    Text(
+                      summary.isNotEmpty
+                          ? summary
+                          : counts.isLoading
+                          ? 'Comptage…'
+                          : 'Vide',
+                    ),
                     if (lastRefresh != null)
                       Text(
                         'Mis à jour le ${_date(lastRefresh!)}',
