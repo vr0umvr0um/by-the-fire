@@ -284,8 +284,12 @@ class _Welcome extends ConsumerWidget {
               style: Theme.of(context).textTheme.headlineMedium,
             ),
             const SizedBox(height: 8),
-            const Text(
-              'Ajoute ta playlist Xtream Codes ou M3U pour commencer.',
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 24),
+              child: Text(
+                'Ajoute ta playlist Xtream Codes ou M3U pour commencer.',
+                textAlign: TextAlign.center,
+              ),
             ),
             const SizedBox(height: 24),
             if (fromPhone) ...[
