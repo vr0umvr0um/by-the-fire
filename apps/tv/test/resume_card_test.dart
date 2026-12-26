@@ -25,30 +25,9 @@ void main() {
     return store;
   }
 
-  testWidgets('« Reprendre » follows the last series watched, also between '
-      'two episodes', (tester) async {
-    final store = (await tester.runAsync(playlist))!;
-    addTearDown(store.close);
-    final source = store.sources().single.id;
-    final series = store.items(source, ContentKind.series);
-
-    void played(String title, int minutes, DateTime at) {
-      final show = series.firstWhere((e) => e.title.contains(title));
-      store.saveProgress(
-        PlaybackProgress(
-          sourceId: source,
-          kind: ContentKind.episode,
-          externalId: '$title-1',
-          parentId: show.externalId,
-          groupKey: show.groupKey,
-          label: '$title · S01E01',
-          position: Duration(minutes: minutes),
-          duration: const Duration(minutes: 40),
-          updatedAt: at,
-        ),
-      );
-    }
-
+  /// « Lost » followed in the tracker, its first episode of two seen.
+  void followLost(CatalogStore store) {
+    final series = store.items(store.sources().single.id, ContentKind.series);
     final lost = series.firstWhere((e) => e.title.contains('Lost'));
     store.setManualMatch([
       lost.groupKey,
@@ -79,6 +58,33 @@ void main() {
     });
     store.cacheShow(show, language: 'fr');
     store.markEpisodes(show, [show.episodes.first], device: 'test');
+  }
+
+  testWidgets('« Reprendre » follows the last series watched, also between '
+      'two episodes', (tester) async {
+    final store = (await tester.runAsync(playlist))!;
+    addTearDown(store.close);
+    final source = store.sources().single.id;
+    final series = store.items(source, ContentKind.series);
+
+    void played(String title, int minutes, DateTime at) {
+      final show = series.firstWhere((e) => e.title.contains(title));
+      store.saveProgress(
+        PlaybackProgress(
+          sourceId: source,
+          kind: ContentKind.episode,
+          externalId: '$title-1',
+          parentId: show.externalId,
+          groupKey: show.groupKey,
+          label: '$title · S01E01',
+          position: Duration(minutes: minutes),
+          duration: const Duration(minutes: 40),
+          updatedAt: at,
+        ),
+      );
+    }
+
+    followLost(store);
 
     played('Dark', 1, DateTime(2026, 12, 14));
     played('Lost', 39, DateTime(2026, 12, 15));
@@ -123,36 +129,7 @@ void main() {
         ),
       );
     }
-    final lost = series.firstWhere((e) => e.title.contains('Lost'));
-    store.setManualMatch([
-      lost.groupKey,
-    ], const TmdbCandidate(id: 4607, title: 'Lost', originalTitle: 'Lost'));
-    store.putInLibrary(
-      LibraryEntry(
-        kind: TmdbKind.tv,
-        tmdbId: 4607,
-        status: LibraryStatus.following,
-        title: 'Lost',
-        addedAt: DateTime(2026),
-      ),
-    );
-    final show = TmdbShow.fromJson({
-      'id': 4607,
-      'name': 'Lost',
-      'status': 'Ended',
-      'seasons': [
-        {'season_number': 1},
-      ],
-      'season/1': {
-        'season_number': 1,
-        'episodes': [
-          {'episode_number': 1, 'air_date': '2004-09-22'},
-          {'episode_number': 2, 'air_date': '2004-09-29'},
-        ],
-      },
-    });
-    store.cacheShow(show, language: 'fr');
-    store.markEpisodes(show, [show.episodes.first], device: 'test');
+    followLost(store);
 
     Future<void> home() async {
       await tester.pumpWidget(
