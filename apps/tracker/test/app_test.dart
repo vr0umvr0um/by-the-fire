@@ -17,6 +17,7 @@ import 'package:btf_tracker/src/data.dart';
 import 'package:btf_tracker/src/library_screen.dart';
 import 'package:btf_tracker/src/work_screen.dart';
 import 'package:btf_ui/btf_ui.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -36,6 +37,12 @@ class _Secrets extends AppSecrets {
 
   @override
   Future<String?> googleRefreshToken() async => null;
+}
+
+/// Connected to Google Drive, nothing synchronised yet.
+class _Connected extends SyncController {
+  @override
+  SyncStatus build() => const SyncStatus(available: true, connected: true);
 }
 
 /// Two seasons: the first aired, the second's last episode far ahead.
@@ -430,6 +437,57 @@ void main() {
     expect(find.text('Aucune série « zzz » ici.'), findsOneWidget);
   });
 
+  testWidgets('the library shows the title of the sheet', (tester) async {
+    store.cacheShow(
+      TmdbShow.fromJson({
+        'id': 16997,
+        'name': 'Le Pacifique',
+        'original_name': 'The Pacific',
+      }),
+      language: 'fr',
+    );
+    store.putInLibrary(
+      LibraryEntry(
+        kind: TmdbKind.tv,
+        tmdbId: 16997,
+        status: LibraryStatus.following,
+        title: 'The Pacific',
+        addedAt: DateTime(2026),
+      ),
+    );
+    await start(tester);
+    await tester.tap(find.text('Bibliothèque').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Le Pacifique'), findsOneWidget);
+    expect(find.text('The Pacific'), findsNothing);
+  });
+
+  testWidgets('the title bar is whole beside the synchronisation icon', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await start(
+      tester,
+      settle: false,
+      overrides: [syncControllerProvider.overrideWith(_Connected.new)],
+    );
+    for (final tab in ['Bibliothèque', 'Rechercher']) {
+      await tester.tap(find.text(tab).last);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byIcon(Icons.cloud_queue), findsOneWidget);
+      final title = find.descendant(
+        of: find.byType(AppBar).first,
+        matching: find.text(tab),
+      );
+      expect(
+        tester.renderObject<RenderParagraph>(title).didExceedMaxLines,
+        isFalse,
+        reason: tab,
+      );
+    }
+  });
   testWidgets('a series up to date waits for its next episode', (tester) async {
     follow();
     final show = _show();

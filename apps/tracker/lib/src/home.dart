@@ -149,12 +149,12 @@ class _TrackerHomeState extends ConsumerState<TrackerHome> {
           children: [
             const TrackerLogo(size: 30),
             const SizedBox(width: 10),
-            // Large system text on a small phone: shortened, never cut off.
+            // Four buttons on a small phone, large system text: smaller,
+            // never cut off.
             Flexible(
-              child: Text(
-                titles[_tab],
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(titles[_tab], maxLines: 1),
               ),
             ),
           ],

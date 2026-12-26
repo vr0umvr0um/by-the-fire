@@ -467,16 +467,22 @@ extension TrackerLibrary on CatalogStore {
     });
   }
 
-  LibraryEntry _entry(Map<String, Object?> r) => LibraryEntry(
-    kind: TmdbKind.values.byName(r['kind'] as String),
-    tmdbId: r['tmdb_id'] as int,
-    status:
-        LibraryStatus.values.asNameMap()[r['status']] ??
-        LibraryStatus.watchlist,
-    title: r['title'] as String,
-    originalTitle: r['original_title'] as String?,
-    year: r['year'] as int?,
-    poster: r['poster'] as String?,
-    addedAt: DateTime.fromMillisecondsSinceEpoch(r['added_at'] as int),
-  );
+  LibraryEntry _entry(Map<String, Object?> r) {
+    final kind = TmdbKind.values.byName(r['kind'] as String);
+    final id = r['tmdb_id'] as int;
+    // The title given when it was added may be in another language.
+    final read = kind == TmdbKind.tv ? cachedShow(id)?.show.title : null;
+    return LibraryEntry(
+      kind: kind,
+      tmdbId: id,
+      status:
+          LibraryStatus.values.asNameMap()[r['status']] ??
+          LibraryStatus.watchlist,
+      title: read == null || read.isEmpty ? r['title'] as String : read,
+      originalTitle: r['original_title'] as String?,
+      year: r['year'] as int?,
+      poster: r['poster'] as String?,
+      addedAt: DateTime.fromMillisecondsSinceEpoch(r['added_at'] as int),
+    );
+  }
 }
