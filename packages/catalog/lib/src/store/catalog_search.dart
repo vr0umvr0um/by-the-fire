@@ -132,21 +132,20 @@ extension CatalogSearch on CatalogStore {
             ['${_escapeLike(query.trim())}%', ...kindArgs],
           );
 
+    // Titles TMDB recognised as one work are one result.
+    String tmdbKey(Row r) =>
+        '${r['kind'] == 'movie' ? 'movie' : 'series'}:tmdb:${r['tmdb_id']}';
+
     final groups = <String, SearchResult>{};
     final seen = <int>{};
     void add(Row r) {
       if (!seen.add(r['id'] as int)) return;
-      // Titles TMDB recognised as one work are one result.
-      final tmdbId = r['tmdb_id'] as int?;
-      final kind = r['kind'] as String;
-      final key = tmdbId == null
-          ? r['group_key'] as String
-          : '${kind == 'movie' ? 'movie' : 'series'}:tmdb:$tmdbId';
+      final key = r['tmdb_id'] == null ? r['group_key'] as String : tmdbKey(r);
       final result = groups.putIfAbsent(
         key,
         () => SearchResult(
           groupKey: key,
-          kind: ContentKind.byName(kind),
+          kind: ContentKind.byName(r['kind'] as String),
           title: r['title'] as String,
           year: r['year'] as int?,
         ),
@@ -190,9 +189,7 @@ extension CatalogSearch on CatalogStore {
         " AND i.kind IN ('movie', 'series')$kindFilter",
         [...tmdbIds, ...kindArgs],
       )) {
-        final key =
-            '${r['kind'] == 'movie' ? 'movie' : 'series'}:tmdb:${r['tmdb_id']}';
-        if (groups.containsKey(key)) add(r);
+        if (groups.containsKey(tmdbKey(r))) add(r);
       }
     }
 

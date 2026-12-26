@@ -309,8 +309,3 @@ void writeCategories(
     rethrow;
   }
 }
-
-/// Convenience for tests and tools.
-extension ResultSetFirstInt on ResultSet {
-  int get firstInt => first.columnAt(0) as int;
-}
