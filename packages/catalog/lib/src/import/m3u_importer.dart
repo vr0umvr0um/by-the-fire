@@ -6,6 +6,7 @@ import '../epg/epg_store.dart';
 import '../model.dart';
 import '../parsing/title_parser.dart';
 import '../store/catalog_store.dart';
+import '../sync/catalog_sync.dart';
 import '../store/source_headers.dart';
 import '../util/lenient.dart';
 import 'import_report.dart';
@@ -53,7 +54,8 @@ class M3uImporter {
       await for (final e in parseM3u(await _open())) {
         final group = e.group;
         if (group != null) groups[e.kind]!.add(group);
-        if (e.kind == ContentKind.live && isSeparatorName(e.name)) continue;
+        final name = e.name == e.url ? _unnamed(e.url) : e.name;
+        if (e.kind == ContentKind.live && isSeparatorName(name)) continue;
         if (e.kind == ContentKind.live) {
           final hours = double.tryParse(e.attributes['tvg-shift'] ?? '');
           if (hours != null && hours.abs() <= 24) {
@@ -62,17 +64,15 @@ class M3uImporter {
           }
         }
         final hash = fnv1a64(
-          utf8.encode(
-            [signature, e.name, group, e.logo, e.tvgId].join('\u0001'),
-          ),
+          utf8.encode([signature, name, group, e.logo, e.tvgId].join('\u0001')),
         );
         writers[e.kind]!.addLazy(
           e.url,
           hash,
           () => ItemRecord(
             externalId: e.url,
-            rawName: e.name,
-            parsed: parser.parse(e.name, category: group),
+            rawName: name,
+            parsed: parser.parse(name, category: group),
             hash: hash,
             categoryExternalId: group,
             logo: e.logo,
@@ -97,6 +97,7 @@ class M3uImporter {
         );
         report.kinds.add(writers[k]!.commit());
       }
+      store.adoptSharedIds(sourceId);
       // One offset for the whole guide: the one most channels give.
       final common = shifts.entries.fold<MapEntry<int, int>?>(
         null,
@@ -137,4 +138,11 @@ class M3uImporter {
     }
     return File(location).openRead();
   }
+}
+
+/// An entry without a name: its address may hold a password, so only the
+/// number it ends with is shown.
+String _unnamed(String url) {
+  final number = RegExp(r'/(\d+)(\.\w+)?$').firstMatch(url)?[1];
+  return number == null ? 'Sans nom' : 'Sans nom $number';
 }

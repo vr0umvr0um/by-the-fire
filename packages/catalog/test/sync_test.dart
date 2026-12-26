@@ -545,6 +545,158 @@ void main() {
       }
     });
 
+    /// The shared file, as anyone who opens the Drive reads it.
+    String sharedFile() =>
+        utf8.decode(gzip.decode(google.files.values.single.bytes));
+
+    /// Everything that names an entry of the playlist: an edit, a favorite,
+    /// a group and a film stopped midway.
+    void personalise(CatalogStore s, int source) {
+      s.renameItems([channel(s, source, 'TF1')], 'TF1 Paris');
+      final france2 = channel(s, source, 'France 2');
+      s.setFavorite(source, ContentKind.live, france2.externalId, true);
+      s.addToGroup(s.createGroup(ContentKind.live, 'Mes chaînes'), france2);
+      final film = s.items(source, ContentKind.movie).single;
+      s.saveProgress(
+        PlaybackProgress(
+          sourceId: source,
+          kind: ContentKind.movie,
+          externalId: film.externalId,
+          groupKey: film.groupKey,
+          position: const Duration(minutes: 42),
+          duration: const Duration(minutes: 148),
+          updatedAt: DateTime(2026, 12, 5, 21),
+        ),
+      );
+    }
+
+    void expectPersonalised(CatalogStore s, int source) {
+      expect(channel(s, source, 'TF1 Paris').renamed, isTrue);
+      expect(s.favoriteChannels(source).single.title, 'France 2');
+      final group = s.customGroups(ContentKind.live).single.id;
+      expect(s.groupItems(group).single.title, 'France 2');
+      final film = s.items(source, ContentKind.movie).single;
+      expect(
+        s.progress(source, ContentKind.movie, film.externalId)!.position,
+        const Duration(minutes: 42),
+      );
+    }
+
+    Future<void> withPasswords() async => playlist.writeAsString(
+      (await playlist.readAsString()).replaceAll(
+        'http://x/',
+        'http://x/me/pw/',
+      ),
+    );
+
+    test('the addresses of an M3U source never reach the file', () async {
+      await withPasswords();
+      final a = device();
+      personalise(a, await addSource(a));
+      await sync(a);
+      expect(sharedFile(), contains('TF1 Paris'));
+      expect(sharedFile(), isNot(contains('://')));
+      expect(sharedFile(), isNot(contains('pw')));
+      // Apps that would write the addresses again must be updated first.
+      expect((jsonDecode(sharedFile()) as Map)['format'], 2);
+
+      // Elsewhere, whether the playlist is read before the changes come...
+      final b = device();
+      final uid = b.pendingSourcesAfter(await sync(b)).single.uid;
+      final tvB = await addSource(b, uid: uid);
+      await sync(b);
+      expectPersonalised(b, tvB);
+
+      // ...or after.
+      final c = device();
+      final tvC = c.addSource(
+        kind: SourceKind.m3u,
+        name: 'Ma playlist',
+        url: playlist.path,
+        uid: uid,
+      );
+      await sync(c);
+      await M3uImporter(store: c, sourceId: tvC, location: playlist.path).run();
+      expectPersonalised(c, tvC);
+      for (final s in [a, b, c]) {
+        final again = await sync(s);
+        expect((again.applied, again.uploaded), (0, false));
+      }
+
+      // A deletion finds its entry too.
+      c.setFavorite(
+        tvC,
+        ContentKind.live,
+        c.favoriteChannels(tvC).single.externalId,
+        false,
+      );
+      await sync(c);
+      await sync(b);
+      expect(b.favoriteChannels(tvB), isEmpty);
+    });
+
+    test('addresses shared by an earlier version are taken out', () async {
+      await withPasswords();
+      final a = device();
+      final tv = await addSource(a);
+      personalise(a, tv);
+      final t0 = DateTime(2026, 12, 5, 22);
+      await sync(a, at: t0);
+
+      // As written by the versions up to 0.34.2, here and in the Drive.
+      final addresses = {
+        for (final kind in [ContentKind.live, ContentKind.movie])
+          for (final i in a.items(tv, kind, includeHidden: true))
+            sharedId(i.externalId): i.externalId,
+      };
+      Map<String, SyncEntry> old(Map<String, SyncEntry> entries) => {
+        for (final MapEntry(:key, :value) in entries.entries)
+          addresses.entries.fold(key, (k, e) => k.replaceAll(e.key, e.value)):
+              value,
+      };
+      final (key, file) = (
+        google.files.keys.single,
+        google.files.values.single,
+      );
+      google.files[key] = (
+        name: file.name,
+        bytes: encodeSyncFile(old(decodeSyncFile(file.bytes))),
+      );
+      a.saveSyncBase(old(a.syncBase()));
+      expect(sharedFile(), contains('/me/pw/'));
+
+      // Any device cleans it, even the tracker, which has no source.
+      final tracker = device();
+      await sync(tracker, at: t0.add(const Duration(minutes: 1)));
+      expect(sharedFile(), isNot(contains('://')));
+
+      final report = await sync(a, at: t0.add(const Duration(minutes: 2)));
+      expect((report.applied, report.uploaded), (0, false));
+      expectPersonalised(a, tv);
+      expect(a.syncBase().keys.where((k) => k.contains('://')), isEmpty);
+    });
+
+    test('without an M3U entry, older apps still read the file', () async {
+      final a = device();
+      a.setRating(TmdbKind.movie, 27205, 9);
+      await sync(a);
+      expect((jsonDecode(sharedFile()) as Map)['format'], 1);
+    });
+
+    test('an entry without a name does not show its address', () async {
+      await playlist.writeAsString(
+        '#EXTM3U\nhttp://x/live/me/pw/12.ts\nhttp://x/movie/me/pw/film.mkv\n',
+      );
+      final a = device();
+      final tv = await addSource(a);
+      expect(a.items(tv, ContentKind.live).single.title, 'Sans nom 12');
+      expect(a.items(tv, ContentKind.movie).single.title, 'Sans nom');
+      expect(
+        a.items(tv, ContentKind.movie).single.groupKey,
+        isNot(contains('pw')),
+      );
+    });
+
     test('removing a source here leaves it on the other devices', () async {
       final a = device();
       final tv = await addSource(a);

@@ -40,8 +40,10 @@ class SyncEngine {
   /// The file in the hidden folder, shared with By The Fire Tracker.
   static const fileName = 'by-the-fire-sync.json.gz';
 
-  /// Version of the file's format; a newer one is never overwritten.
-  static const format = 1;
+  /// Version of the file's format; a newer one is never overwritten. 2: the
+  /// M3U entries are named by a hash. Written only when there are some, so
+  /// that the versions up to 0.34.2 do not put the addresses back.
+  static const format = 2;
 
   Future<SyncReport> run({DateTime? now}) async {
     final id = await drive.find(fileName);
@@ -90,12 +92,13 @@ class SyncEngine {
     List<int>? download,
     int now,
   ) {
-    final remote = download == null
+    final file = download == null
         ? <String, SyncEntry>{}
         : decodeSyncFile(download);
+    final remote = withoutAddresses(file);
     final local = store.syncElements();
     final sourceUids = {for (final s in store.sources()) s.uid!};
-    final base = store.syncBase();
+    final base = withoutAddresses(store.syncBase());
     bool inScope(String key) =>
         key.startsWith('source:') || store.syncInScope(key, sourceUids);
     final merge = mergeSync(
@@ -110,7 +113,7 @@ class SyncEngine {
     final applied = store.applySync(merge.apply);
     return (
       applied: applied,
-      upload: _same(merge.merged, remote) ? null : encodeSyncFile(merge.merged),
+      upload: _same(merge.merged, file) ? null : encodeSyncFile(merge.merged),
       // The base is what this device holds: the elements waiting for a
       // source it lacks are not, else adding the source would look like
       // deleting them.
@@ -126,11 +129,11 @@ class SyncEngine {
 }
 
 /// The shared file: gzipped JSON,
-/// `{"format": 1, "entries": {key: [value or null, date]}}`.
+/// `{"format": 2, "entries": {key: [value or null, date]}}`.
 List<int> encodeSyncFile(Map<String, SyncEntry> entries) => gzip.encode(
   utf8.encode(
     jsonEncode({
-      'format': SyncEngine.format,
+      'format': entries.keys.any(namesHashedId) ? SyncEngine.format : 1,
       'entries': {
         for (final MapEntry(:key, value: e) in entries.entries)
           key: [e.value == null ? null : jsonDecode(e.value!), e.at],

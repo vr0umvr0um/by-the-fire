@@ -8,6 +8,7 @@ environment:
   sdk: ^3.14.0
 
 dependencies:
+  crypto: ^3.0.8
   path: ^1.9.1
   sqlite3: ^3.9.3
   xml: ^7.2.0

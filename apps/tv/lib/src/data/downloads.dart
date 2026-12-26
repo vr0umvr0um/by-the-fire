@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:btf_catalog/btf_catalog.dart';
-import 'package:crypto/crypto.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -186,15 +185,7 @@ Future<void> copyThenDelete(File from, String to) async {
 /// `3-episode-12345`.
 String downloadKey(VodEntry e) =>
     '${e.sourceId}-${e.kind.name}-'
-    '${_writtenId(e.externalId).replaceAll(RegExp(r'[^A-Za-z0-9_.-]'), '_')}';
-
-const _hashed = 'url-';
-
-/// The id of an M3U entry is its address, which may hold a password: only
-/// its hash is written down.
-String _writtenId(String id) => id.contains('://')
-    ? '$_hashed${sha1.convert(utf8.encode(id)).toString().substring(0, 16)}'
-    : id;
+    '${sharedId(e.externalId).replaceAll(RegExp(r'[^A-Za-z0-9_.-]'), '_')}';
 
 const _videoExtensions = {
   'mp4', 'mkv', 'avi', 'ts', 'm2ts', 'm4v', 'mov', 'webm', 'mpg', 'mpeg', //
@@ -240,7 +231,7 @@ File _name(Directory dir, VodEntry e, File from) {
 Map<String, Object?> _describe(VodEntry e) => {
   'source': e.sourceId,
   'kind': e.kind.name,
-  'id': _writtenId(e.externalId),
+  'id': sharedId(e.externalId),
   'group': e.groupKey,
   'title': e.title,
   'subtitle': e.subtitle,
@@ -258,7 +249,7 @@ VodEntry? _entryOf(
   if (kind == null || j['source'] is! int || j['id'] is! String) return null;
   final source = j['source']! as int;
   final id = j['id']! as String;
-  final url = id.startsWith(_hashed)
+  final url = isHashedId(id)
       ? address(source, kind, id)
       : id.contains('://')
       ? id
@@ -336,7 +327,7 @@ class Downloads extends Notifier<Map<String, Download>> {
   String? _address(int source, ContentKind kind, String id) {
     for (final address
         in ref.read(catalogStoreProvider).externalIds(source, kind)) {
-      if (_writtenId(address) == id) return address;
+      if (sharedId(address) == id) return address;
     }
     return null;
   }

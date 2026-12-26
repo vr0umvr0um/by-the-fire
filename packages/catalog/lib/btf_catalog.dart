@@ -25,6 +25,7 @@ export 'src/store/catalog_works.dart';
 export 'src/store/track_preferences.dart';
 export 'src/sync/catalog_sync.dart';
 export 'src/sync/google_drive.dart';
+export 'src/sync/shared_id.dart';
 export 'src/sync/sync_engine.dart';
 export 'src/sync/sync_merge.dart';
 export 'src/tmdb/tmdb_client.dart';
