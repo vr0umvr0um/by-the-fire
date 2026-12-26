@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/downloads.dart';
 import '../data/providers.dart';
+import 'screen_message.dart';
 import 'vod_player_screen.dart';
 
 /// « 1,2 Go », « 350 Mo ».
@@ -48,7 +49,7 @@ Future<bool> _confirmRemove(
           TextButton(
             autofocus: true,
             onPressed: () => Navigator.pop(context, false),
-            child: Text(running ? 'Continuer' : 'Garder'),
+            child: Text(running ? 'Continuer le téléchargement' : 'Garder'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
@@ -139,15 +140,11 @@ class DownloadsScreen extends ConsumerWidget {
         children: [
           const _DownloadOptions(),
           if (all.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(32),
-              child: Text(
-                'Rien de téléchargé. Sur la fiche d’un film ou d’une '
-                'série, touche l’icône de téléchargement d’une version '
-                'ou d’un épisode ; un appui long sur un épisode '
-                'télécharge toute la saison.',
-                textAlign: TextAlign.center,
-              ),
+            const ScreenMessage(
+              'Rien de téléchargé. Sur la fiche d’un film ou d’une '
+              'série, touche l’icône de téléchargement d’une version '
+              'ou d’un épisode ; un appui long sur un épisode '
+              'télécharge toute la saison.',
             ),
           for (final d in all)
             ListTile(

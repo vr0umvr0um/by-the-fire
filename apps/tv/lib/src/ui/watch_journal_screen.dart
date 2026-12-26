@@ -8,6 +8,7 @@ import '../data/watch.dart';
 import 'edit_actions.dart';
 import 'focus_tile.dart';
 import 'player_screen.dart' show recentChannelsRevisionProvider;
+import 'screen_message.dart';
 
 /// Watch settings: when a movie or an episode counts as watched, and the
 /// journal.
@@ -138,15 +139,9 @@ class WatchJournalScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Historique')),
       body: events.isEmpty
-          ? const Center(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: Text(
-                  'Rien pour l’instant. Les films et épisodes regardés '
-                  'jusqu’au bout (et reconnus par TMDB) apparaîtront ici.',
-                  textAlign: TextAlign.center,
-                ),
-              ),
+          ? const ScreenMessage(
+              'Rien pour l’instant. Les films et épisodes regardés '
+              'jusqu’au bout (et reconnus par TMDB) apparaîtront ici.',
             )
           : ListView.builder(
               padding: const EdgeInsets.all(16),

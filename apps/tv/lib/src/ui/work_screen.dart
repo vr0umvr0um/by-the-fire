@@ -18,6 +18,7 @@ import 'home_rows.dart' show CardRow, CardTile;
 import 'live_screen.dart';
 import 'person_screen.dart';
 import 'player_extras.dart' show sleepLabel;
+import 'screen_message.dart';
 import 'tmdb_correction.dart';
 import 'vod_player_screen.dart';
 import 'works_screen.dart';
@@ -123,7 +124,7 @@ class _WorkScreenState extends ConsumerState<WorkScreen> {
     if (source == null || versions.isEmpty) {
       return Scaffold(
         appBar: AppBar(),
-        body: const Center(child: Text('Ce titre n’est plus disponible.')),
+        body: const ScreenMessage('Ce titre n’est plus disponible.'),
       );
     }
     final categories = store.categoryNames(_item.sourceId, _item.kind);

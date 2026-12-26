@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/guide.dart';
 import '../data/providers.dart';
 import 'player_screen.dart' show recentChannelsRevisionProvider;
+import 'screen_message.dart';
 
 /// One choice of an action menu.
 class EditAction {
@@ -46,6 +47,7 @@ Future<String?> askName(
   required String title,
   String? initial,
   String? original,
+  String action = 'Renommer',
 }) {
   final controller = TextEditingController(text: initial);
   return showDialog<String>(
@@ -83,7 +85,7 @@ Future<String?> askName(
           ),
         FilledButton(
           onPressed: () => Navigator.pop(context, controller.text.trim()),
-          child: const Text('Valider'),
+          child: Text(action),
         ),
       ],
     ),
@@ -155,7 +157,7 @@ Future<int?> pickGroup(
     ),
   );
   if (chosen != -1 || !context.mounted) return chosen;
-  final name = await askName(context, title: 'Nouveau groupe');
+  final name = await askName(context, title: 'Nouveau groupe', action: 'Créer');
   if (name == null || name.isEmpty) return null;
   return store.createGroup(kind, name);
 }
@@ -417,7 +419,7 @@ class _EpgChannelDialogState extends ConsumerState<_EpgChannelDialog> {
             const SizedBox(height: 8),
             Expanded(
               child: results.isEmpty
-                  ? const Center(child: Text('Aucune chaîne trouvée.'))
+                  ? const ScreenMessage('Aucune chaîne trouvée.')
                   : ListView.builder(
                       itemCount: results.length,
                       itemBuilder: (context, i) {

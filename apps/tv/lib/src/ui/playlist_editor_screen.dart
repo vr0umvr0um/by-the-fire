@@ -7,6 +7,7 @@ import '../data/providers.dart';
 import 'edit_actions.dart';
 import 'focus_tile.dart';
 import 'live_screen.dart';
+import 'screen_message.dart';
 
 /// The personal layer over the active source: categories, entries, custom
 /// groups. Hidden things are listed here (greyed), and only here.
@@ -29,7 +30,7 @@ class _PlaylistEditorScreenState extends ConsumerState<PlaylistEditorScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Modifier la playlist')),
       body: source == null
-          ? const Center(child: Text('Aucune source.'))
+          ? const ScreenMessage('Aucune source.')
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -148,7 +149,7 @@ class _CategoryEditorState extends ConsumerState<_CategoryEditor> {
     ];
     final hidden = store.hiddenItemCount(source.id, kind);
     if (all.isEmpty && hidden == 0) {
-      return const Center(child: Text('Rien dans cette partie.'));
+      return const ScreenMessage('Rien dans cette partie.');
     }
     return ListView(
       padding: const EdgeInsets.all(8),
@@ -377,7 +378,7 @@ class _ItemsEditor extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: Text(title)),
       body: count == 0
-          ? const Center(child: Text('Vide.'))
+          ? const ScreenMessage('Vide.')
           : ListView.builder(
               padding: const EdgeInsets.all(8),
               itemCount: count,
@@ -433,7 +434,11 @@ class _GroupsEditor extends ConsumerWidget {
           autofocus: groups.isEmpty,
           onTap: () async {
             final messenger = ScaffoldMessenger.maybeOf(context);
-            final name = await askName(context, title: 'Nouveau groupe');
+            final name = await askName(
+              context,
+              title: 'Nouveau groupe',
+              action: 'Créer',
+            );
             if (name == null || name.isEmpty) return;
             final id = store.createGroup(ContentKind.live, name);
             applyEdit(
@@ -520,7 +525,7 @@ class _GroupItems extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: Text(group.name)),
       body: items.isEmpty
-          ? const Center(child: Text('Aucune chaîne dans ce groupe.'))
+          ? const ScreenMessage('Aucune chaîne dans ce groupe.')
           : ListView(
               padding: const EdgeInsets.all(8),
               children: [

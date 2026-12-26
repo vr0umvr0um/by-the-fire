@@ -12,6 +12,7 @@ import 'edit_actions.dart';
 import 'focus_tile.dart';
 import 'guide_grid.dart';
 import 'player_screen.dart';
+import 'screen_message.dart';
 
 /// Live TV: categories on the left, channels on the right (TV and desktop),
 /// or categories then channels (phone).
@@ -28,12 +29,10 @@ class LiveScreen extends ConsumerWidget {
     final store = ref.watch(catalogStoreProvider);
     if (!store.hasItems(source.id, ContentKind.live)) {
       final status = ref.watch(importControllerProvider)[source.id];
-      return Center(
-        child: Text(
-          status?.running ?? false
-              ? 'Chargement des chaînes…'
-              : 'Aucune chaîne dans cette source.',
-        ),
+      return ScreenMessage(
+        status?.running ?? false
+            ? 'Chargement des chaînes…'
+            : 'Aucune chaîne dans cette source.',
       );
     }
     final categories = ref.watch(

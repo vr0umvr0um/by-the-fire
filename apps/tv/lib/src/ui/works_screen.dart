@@ -8,6 +8,7 @@ import '../data/watch.dart';
 import 'category_browser.dart';
 import 'edit_actions.dart';
 import 'focus_tile.dart';
+import 'screen_message.dart';
 import 'vod_player_screen.dart';
 import 'work_screen.dart';
 
@@ -37,14 +38,12 @@ class WorksScreen extends ConsumerWidget {
     if (!store.hasItems(source.id, kind, includeHidden: true)) {
       final running =
           ref.watch(importControllerProvider)[source.id]?.running ?? false;
-      return Center(
-        child: Text(
-          running
-              ? 'Chargement…'
-              : series
-              ? 'Aucune série dans cette source.'
-              : 'Aucun film dans cette source.',
-        ),
+      return ScreenMessage(
+        running
+            ? 'Chargement…'
+            : series
+            ? 'Aucune série dans cette source.'
+            : 'Aucun film dans cette source.',
       );
     }
     final progressKind = series ? ContentKind.episode : ContentKind.movie;
@@ -244,12 +243,9 @@ class _WorkList extends ConsumerWidget {
           value,
           key: key,
         ),
-        AsyncError() => const Center(
-          child: Text(
-            'Impossible de lire cette liste. Mets la source à jour dans les '
-            'Réglages.',
-            textAlign: TextAlign.center,
-          ),
+        AsyncError() => const ScreenMessage(
+          'Impossible de lire cette liste. Mets la source à jour dans les '
+          'Réglages.',
         ),
         _ => SkeletonPosterGrid(
           width: ref.watch(formFactorProvider).isMobile ? 120.0 : 170.0,
@@ -460,7 +456,7 @@ class PosterGrid extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (count == 0) {
-      return const Center(child: Text('Rien ici pour l’instant.'));
+      return const ScreenMessage('Rien ici pour l’instant.');
     }
     final mobile = ref.watch(formFactorProvider).isMobile;
     ref.watch(userDataRevisionProvider);
@@ -610,7 +606,7 @@ class PosterTile extends StatelessWidget {
                           ),
                           decoration: BoxDecoration(
                             color: BtfColors.night,
-                            borderRadius: BorderRadius.circular(6),
+                            borderRadius: BorderRadius.circular(4),
                           ),
                           child: Text(
                             '★ $rating',

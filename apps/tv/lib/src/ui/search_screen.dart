@@ -12,6 +12,7 @@ import 'focus_tile.dart';
 import 'live_screen.dart';
 import 'person_screen.dart';
 import 'player_screen.dart';
+import 'screen_message.dart';
 import 'work_screen.dart';
 import 'works_screen.dart';
 
@@ -431,25 +432,20 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     return _results.isEmpty && _query.text.trim().isEmpty
         ? _recentSearches()
         : _results.isEmpty && people.isEmpty
-        ? Center(
-            child: Text(switch (_kind) {
-              null => 'Aucun résultat.',
-              ContentKind.movie => 'Aucun film. Essaie « Tout ».',
-              ContentKind.live => 'Aucune chaîne. Essaie « Tout ».',
-              _ => 'Aucune série. Essaie « Tout ».',
-            }, style: const TextStyle(color: BtfColors.blush)),
-          )
+        ? ScreenMessage(switch (_kind) {
+            null => 'Aucun résultat.',
+            ContentKind.movie => 'Aucun film. Essaie « Tout ».',
+            ContentKind.live => 'Aucune chaîne. Essaie « Tout ».',
+            _ => 'Aucune série. Essaie « Tout ».',
+          })
         : _resultList(people);
   }
 
   Widget _recentSearches() {
     final recent = _recent();
     if (recent.isEmpty) {
-      return const Center(
-        child: Text(
-          'Cherche dans toutes les catégories et toutes les langues.',
-          style: TextStyle(color: BtfColors.blush),
-        ),
+      return const ScreenMessage(
+        'Cherche dans toutes les catégories et toutes les langues.',
       );
     }
     return ListView(

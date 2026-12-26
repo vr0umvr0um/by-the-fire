@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/providers.dart';
 import 'edit_actions.dart';
 import 'focus_tile.dart';
+import 'screen_message.dart';
 import 'watch_journal_screen.dart';
 import 'work_screen.dart';
 import 'works_screen.dart' show Poster, PosterGrid;
@@ -391,15 +392,11 @@ class _FollowedScreenState extends ConsumerState<FollowedScreen> {
         ),
         if (all.isEmpty)
           const SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.all(32),
-              child: Text(
-                'Ta liste est vide.\n'
-                'Ajoute des films et des séries avec « Ajouter à ma liste » '
-                'sur leur page, ou depuis By The Fire Tracker sur ton '
-                'téléphone.',
-                textAlign: TextAlign.center,
-              ),
+            child: ScreenMessage(
+              'Ta liste est vide.\n'
+              'Ajoute des films et des séries avec « Ajouter à ma liste » '
+              'sur leur page, ou depuis By The Fire Tracker sur ton '
+              'téléphone.',
             ),
           )
         else ...[
@@ -411,10 +408,7 @@ class _FollowedScreenState extends ConsumerState<FollowedScreen> {
           ),
           if (works.isEmpty)
             const SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.all(32),
-                child: Center(child: Text('Rien ne correspond à ces filtres.')),
-              ),
+              child: ScreenMessage('Rien ne correspond à ces filtres.'),
             )
           else
             SliverPadding(

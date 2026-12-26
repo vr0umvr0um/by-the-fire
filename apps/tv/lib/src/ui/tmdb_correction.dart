@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/providers.dart';
 import 'edit_actions.dart';
+import 'screen_message.dart';
 
 /// Lets the user choose the right TMDB entry for a work, or none. Applies
 /// to every version of the work shown.
@@ -210,7 +211,7 @@ class _TmdbSearchDialogState extends State<_TmdbSearchDialog> {
               child: results == null
                   ? const SizedBox.shrink()
                   : results.isEmpty
-                  ? const Center(child: Text('Aucun résultat.'))
+                  ? const ScreenMessage('Aucun résultat.')
                   : ListView.builder(
                       itemCount: results.length,
                       itemBuilder: (context, i) {

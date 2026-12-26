@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/providers.dart';
+import 'screen_message.dart';
 import 'works_screen.dart' show PosterGrid;
 
 /// An actor or a director, with the films and series TMDB knows of them;
@@ -76,16 +77,6 @@ class PersonScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(personProvider(id));
     final source = ref.watch(activeSourceProvider);
-    Widget message(String text) => Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Text(
-          text,
-          textAlign: TextAlign.center,
-          style: const TextStyle(color: BtfColors.blush),
-        ),
-      ),
-    );
     final Widget body;
     if (async.isLoading) {
       body = SkeletonPosterGrid(
@@ -119,7 +110,9 @@ class PersonScreen extends ConsumerWidget {
           _Header(sheet: sheet, inPlaylist: films.length + series.length),
           Expanded(
             child: films.isEmpty && series.isEmpty
-                ? message('Rien de $name dans ta playlist pour l’instant.')
+                ? ScreenMessage(
+                    'Rien de $name dans ta playlist pour l’instant.',
+                  )
                 : ListView(
                     children: [
                       ...section('Films', films),
@@ -130,7 +123,7 @@ class PersonScreen extends ConsumerWidget {
         ],
       );
     } else {
-      body = message(
+      body = ScreenMessage(
         'Impossible de lire cette fiche : vérifie ta connexion et ta clé '
         'TMDB (Réglages → TMDB).',
       );

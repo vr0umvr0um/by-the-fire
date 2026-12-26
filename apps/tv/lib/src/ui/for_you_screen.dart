@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/providers.dart';
 import 'home_rows.dart' show CardRow, CardTile;
+import 'screen_message.dart';
 import 'work_screen.dart';
 import 'works_screen.dart' show Poster;
 
@@ -15,28 +16,20 @@ class ForYouScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final width = ref.watch(formFactorProvider).isMobile ? 110.0 : 150.0;
-    Widget message(String text) => Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Text(
-          text,
-          textAlign: TextAlign.center,
-          style: const TextStyle(color: BtfColors.blush),
-        ),
-      ),
-    );
     final async = ref.watch(forYouProvider);
     if (!async.hasValue) {
       return async.hasError
-          ? message(
+          ? ScreenMessage(
               'Impossible de lire les conseils : vérifie ta connexion et ta clé '
               'TMDB (Réglages → TMDB).',
             )
           : SkeletonPosterGrid(width: width);
     }
     return switch (async.value) {
-      null => message('Ajoute d’abord une clé TMDB dans Réglages → TMDB.'),
-      final rows when rows.isEmpty => message(
+      null => ScreenMessage(
+        'Ajoute d’abord une clé TMDB dans Réglages → TMDB.',
+      ),
+      final rows when rows.isEmpty => ScreenMessage(
         'Rien à proposer dans ta playlist pour l’instant. Note des films et '
         'des séries dans le Tracker : les conseils partent de ce que tu as aimé.',
       ),
