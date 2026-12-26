@@ -68,6 +68,14 @@ void main() {
       expect(store.search('[à]prendre*'), isEmpty);
     });
 
+    test('is found even if one of its versions has no TMDB title', () {
+      store.db.execute(
+        'UPDATE tmdb_matches SET title = NULL WHERE group_key = '
+        "(SELECT group_key FROM items WHERE title = 'Wrath of the Titans')",
+      );
+      expect(store.search('colere').single.versions, hasLength(2));
+    });
+
     test('is still found by the name of the playlist, once', () {
       expect(store.search('wrath').single.title, 'Wrath of the Titans');
       expect(store.search('titans').single.versions, hasLength(2));

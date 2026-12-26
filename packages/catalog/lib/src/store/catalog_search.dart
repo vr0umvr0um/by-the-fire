@@ -149,7 +149,7 @@ extension CatalogSearch on CatalogStore {
           groupKey: key,
           kind: ContentKind.byName(r['kind'] as String),
           title: byTitle.containsKey(key) && r['edited_name'] == null
-              ? r['tmdb_title'] as String
+              ? (r['tmdb_title'] ?? r['title']) as String
               : r['title'] as String,
           year: r['year'] as int?,
         ),
