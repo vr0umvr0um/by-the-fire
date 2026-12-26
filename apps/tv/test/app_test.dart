@@ -12,6 +12,7 @@ import 'package:btf_tv/src/ui/player_extras.dart'
     show deinterlaceKey, passthroughKey;
 import 'package:btf_tv/src/ui/player_screen.dart';
 import 'package:btf_tv/src/ui/settings_screen.dart' show reduceMotionKey;
+import 'package:btf_tv/src/ui/work_screen.dart';
 import 'package:btf_tv/src/ui/works_screen.dart' show posterSizeKey;
 import 'package:btf_tv/src/ui/source_transfer_screens.dart';
 import 'package:btf_tv/src/ui/watch_link.dart';
@@ -964,6 +965,59 @@ void main() {
       expect(store.favoriteWorkIds(source.id, ContentKind.movie), hasLength(1));
     });
 
+    for (final (formFactor, size) in [
+      (FormFactor.mobile, const Size(360, 780)),
+      (FormFactor.desktop, const Size(1280, 780)),
+    ]) {
+      testWidgets('a film started keeps its version readable '
+          '(${formFactor.name})', (tester) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final store = (await tester.runAsync(
+          () => _storeWithChannels(1, extra: movies),
+        ))!;
+        addTearDown(store.close);
+        final source = store.sources().single.id;
+        final film = store
+            .items(source, ContentKind.movie)
+            .firstWhere((m) => m.title == 'Alien');
+        store.saveProgress(
+          PlaybackProgress(
+            sourceId: source,
+            kind: ContentKind.movie,
+            externalId: film.externalId,
+            groupKey: film.groupKey,
+            position: const Duration(hours: 1, minutes: 2, seconds: 3),
+            duration: const Duration(hours: 2),
+            updatedAt: DateTime(2026),
+          ),
+        );
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              formFactorProvider.overrideWithValue(formFactor),
+              catalogStoreProvider.overrideWithValue(store),
+            ],
+            child: MaterialApp(home: WorkScreen(item: film)),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        final category = tester.getRect(find.text('EN| MOVIES'));
+        final resume = tester.getRect(find.textContaining('Reprendre à'));
+        final restart = tester.getRect(find.text('Depuis le début'));
+        expect(restart.right, lessThanOrEqualTo(size.width));
+        if (formFactor == FormFactor.mobile) {
+          expect(category.width, greaterThan(100));
+          expect(resume.top, greaterThanOrEqualTo(category.bottom));
+          expect(restart.top, greaterThanOrEqualTo(resume.bottom));
+        } else {
+          expect(resume.left, greaterThan(category.right));
+          expect(restart.left, greaterThan(resume.right));
+        }
+      });
+    }
     testWidgets('« Non vus » leaves out a film as soon as it is watched', (
       tester,
     ) async {

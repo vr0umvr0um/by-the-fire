@@ -759,59 +759,78 @@ class _VersionTile extends StatelessWidget {
     final resumable = progress?.resumable ?? false;
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
-      child: Row(
-        children: [
-          Expanded(
-            child: FocusTile(
-              autofocus: autofocus,
-              onTap: () => onPlay(true),
-              child: Row(
-                children: [
-                  const Icon(Icons.play_arrow, color: BtfColors.rose),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Wrap(children: [...itemTags(item)]),
-                        if (category != null)
-                          Text(
-                            category!,
-                            style: const TextStyle(
-                              color: BtfColors.blush,
-                              fontSize: 12,
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final narrow = box.maxWidth < 480;
+          final resume = resumable
+              ? Text(
+                  'Reprendre à ${formatPlayTime(progress!.position)}',
+                  style: const TextStyle(color: BtfColors.rose),
+                )
+              : null;
+          final restart = resumable
+              ? TextButton(
+                  onPressed: () => onPlay(false),
+                  child: const Text('Depuis le début'),
+                )
+              : null;
+          final line = Row(
+            children: [
+              Expanded(
+                child: FocusTile(
+                  autofocus: autofocus,
+                  onTap: () => onPlay(true),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.play_arrow, color: BtfColors.rose),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Wrap(children: [...itemTags(item)]),
+                            if (category != null)
+                              Text(
+                                category!,
+                                style: const TextStyle(
+                                  color: BtfColors.blush,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            if (narrow) ?resume,
+                          ],
+                        ),
+                      ),
+                      if (!narrow) ?resume,
+                      if (!resumable && watched)
+                        const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.check, color: BtfColors.blush, size: 18),
+                            SizedBox(width: 4),
+                            Text(
+                              'Vu',
+                              style: TextStyle(color: BtfColors.blush),
                             ),
-                          ),
-                      ],
-                    ),
+                          ],
+                        ),
+                    ],
                   ),
-                  if (resumable)
-                    Text(
-                      'Reprendre à ${formatPlayTime(progress!.position)}',
-                      style: const TextStyle(color: BtfColors.rose),
-                    )
-                  else if (watched)
-                    const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.check, color: BtfColors.blush, size: 18),
-                        SizedBox(width: 4),
-                        Text('Vu', style: TextStyle(color: BtfColors.blush)),
-                      ],
-                    ),
-                ],
+                ),
               ),
-            ),
-          ),
-          if (resumable) ...[
-            const SizedBox(width: 8),
-            TextButton(
-              onPressed: () => onPlay(false),
-              child: const Text('Depuis le début'),
-            ),
-          ],
-          ?trailing,
-        ],
+              if (!narrow && restart != null) ...[
+                const SizedBox(width: 8),
+                restart,
+              ],
+              ?trailing,
+            ],
+          );
+          if (!narrow || restart == null) return line;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [line, restart],
+          );
+        },
       ),
     );
   }
