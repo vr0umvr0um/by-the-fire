@@ -230,6 +230,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     void search() =>
         ref.read(trackerTabProvider.notifier).show(TrackerTab.search);
 
+    Widget tab(EmptyState empty, List<(String, List<Widget>)> sections) =>
+        RefreshIndicator(
+          onRefresh: ref.read(trackerProvider).refresh,
+          child: _Sections(empty: empty, sections: sections),
+        );
+
     return DefaultTabController(
       length: 2,
       child: Column(
@@ -244,51 +250,37 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           Expanded(
             child: TabBarView(
               children: [
-                RefreshIndicator(
-                  onRefresh: ref.read(trackerProvider).refresh,
-                  child: _Sections(
-                    empty:
-                        filteredOut('Aucune série') ??
-                        EmptyState(
-                          icon: Icons.video_library_outlined,
-                          title: 'Aucune série pour l’instant.',
-                          text:
-                              'Les séries que tu regardes, veux voir ou as '
-                              'finies se rangent ici.',
-                          action: ('Chercher une série', search),
-                        ),
-                    sections: [
-                      ('Favoris', favorites(TmdbKind.tv)),
-                      ..._seriesSections(
-                        pick,
-                        card,
-                        progress,
-                        tvSeen.keys,
-                        now,
+                tab(
+                  filteredOut('Aucune série') ??
+                      EmptyState(
+                        icon: Icons.video_library_outlined,
+                        title: 'Aucune série pour l’instant.',
+                        text:
+                            'Les séries que tu regardes, veux voir ou as '
+                            'finies se rangent ici.',
+                        action: ('Chercher une série', search),
                       ),
-                    ],
-                  ),
+                  [
+                    ('Favoris', favorites(TmdbKind.tv)),
+                    ..._seriesSections(pick, card, progress, tvSeen.keys, now),
+                  ],
                 ),
-                RefreshIndicator(
-                  onRefresh: ref.read(trackerProvider).refresh,
-                  child: _Sections(
-                    empty:
-                        filteredOut('Aucun film') ??
-                        EmptyState(
-                          icon: Icons.movie_outlined,
-                          title: 'Aucun film pour l’instant.',
-                          text:
-                              'Les films à voir et ceux déjà vus se '
-                              'rangent ici.',
-                          action: ('Chercher un film', search),
-                        ),
-                    sections: [
-                      ('Favoris', favorites(TmdbKind.movie)),
-                      ('À voir', [for (final e in moviesToWatch) card(e)]),
-                      ('Vus', _seenCards(seenShown, movieRatings)),
-                      ('Abandonnés', [for (final e in moviesStopped) card(e)]),
-                    ],
-                  ),
+                tab(
+                  filteredOut('Aucun film') ??
+                      EmptyState(
+                        icon: Icons.movie_outlined,
+                        title: 'Aucun film pour l’instant.',
+                        text:
+                            'Les films à voir et ceux déjà vus se '
+                            'rangent ici.',
+                        action: ('Chercher un film', search),
+                      ),
+                  [
+                    ('Favoris', favorites(TmdbKind.movie)),
+                    ('À voir', [for (final e in moviesToWatch) card(e)]),
+                    ('Vus', _seenCards(seenShown, movieRatings)),
+                    ('Abandonnés', [for (final e in moviesStopped) card(e)]),
+                  ],
                 ),
               ],
             ),

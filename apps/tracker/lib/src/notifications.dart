@@ -349,13 +349,10 @@ class _Scheduler {
         id: (0x10000000 | entry.tmdbId) & 0x3fffffff,
         title: entry.title,
         body: cancelled ? 'La série est annulée' : 'La série est terminée',
-        notificationDetails: const NotificationDetails(
-          android: AndroidNotificationDetails(
-            'endings',
-            'Fins de séries',
-            channelDescription:
-                'Quand une série que tu regardes est annulée ou se termine.',
-          ),
+        notificationDetails: _channel(
+          'endings',
+          'Fins de séries',
+          'Quand une série que tu regardes est annulée ou se termine.',
         ),
       );
     }
@@ -364,33 +361,24 @@ class _Scheduler {
         id: (0x20000000 | entry.tmdbId) & 0x3fffffff,
         title: entry.title,
         body: 'Saison $n annoncée',
-        notificationDetails: const NotificationDetails(
-          android: AndroidNotificationDetails(
-            'seasons',
-            'Nouvelles saisons',
-            channelDescription:
-                'Quand une nouvelle saison d’une série que tu regardes est '
-                'annoncée.',
-          ),
+        notificationDetails: _channel(
+          'seasons',
+          'Nouvelles saisons',
+          'Quand une nouvelle saison d’une série que tu regardes est '
+              'annoncée.',
         ),
       );
     }
-    const details = NotificationDetails(
-      android: AndroidNotificationDetails(
-        'episodes',
-        'Sorties d’épisodes',
-        channelDescription:
-            'Le jour où sort un épisode d’une série que tu regardes.',
-      ),
+    final details = _channel(
+      'episodes',
+      'Sorties d’épisodes',
+      'Le jour où sort un épisode d’une série que tu regardes.',
     );
-    const releaseDetails = NotificationDetails(
-      android: AndroidNotificationDetails(
-        'releases',
-        'Sorties de films et séries',
-        channelDescription:
-            'Le jour où sort un film de ta liste, ou un film ou une série '
-            'd’une personne que tu suis.',
-      ),
+    final releaseDetails = _channel(
+      'releases',
+      'Sorties de films et séries',
+      'Le jour où sort un film de ta liste, ou un film ou une série '
+          'd’une personne que tu suis.',
     );
     for (final (n, d) in [
       for (final n in planned) (n, details),
@@ -408,3 +396,12 @@ class _Scheduler {
     }
   }
 }
+
+NotificationDetails _channel(String id, String name, String description) =>
+    NotificationDetails(
+      android: AndroidNotificationDetails(
+        id,
+        name,
+        channelDescription: description,
+      ),
+    );
