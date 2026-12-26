@@ -44,7 +44,6 @@ class XtreamImporter {
           ImportProgress(phase, watch.elapsed, kind: kind, count: count),
         );
 
-    // Categories, in parallel.
     final lists = await Future.wait(kinds.map(client.categories));
     final categoryNames = <ContentKind, Map<String, String>>{};
     for (var i = 0; i < kinds.length; i++) {
@@ -59,7 +58,6 @@ class XtreamImporter {
     report.categories = watch.elapsed;
     progress(ImportPhase.categoriesReady);
 
-    // Entries, kind by kind.
     for (final kind in kinds) {
       final writer = KindWriter(store, sourceId, kind);
       try {

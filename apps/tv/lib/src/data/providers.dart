@@ -380,40 +380,15 @@ final workIdsProvider = FutureProvider.autoDispose
         )
         ..onResume(() => release?.cancel())
         ..onDispose(() => release?.cancel());
-      final (sourceId, kind, categoryId) = key;
-      final (:sort, :minRating, :decade, :language, :genre) = ref.watch(
-        workOrderProvider,
-      );
+      final order = ref.watch(workOrderProvider);
       final path = ref.watch(dbPathProvider);
       if (path == null) {
-        return ref
-            .read(catalogStoreProvider)
-            .workIds(
-              sourceId,
-              kind,
-              categoryId: categoryId,
-              sort: sort,
-              minRating: minRating,
-              decade: decade,
-              language: language,
-              genre: genre,
-            );
+        return _workIds(ref.read(catalogStoreProvider), key, order);
       }
       // The isolate opens its own store: it needs the languages too, to put
       // the user's categories first.
       final languages = ref.watch(preferredLanguagesProvider);
-      return _workIdsInIsolate(
-        path,
-        sourceId,
-        kind,
-        categoryId,
-        languages,
-        sort,
-        minRating,
-        decade,
-        language,
-        genre,
-      );
+      return _workIdsInIsolate(path, languages, key, order);
     });
 
 /// « Non vus » in the lists of films and series, for the time the app is
@@ -496,32 +471,32 @@ final newWorkIdsProvider = FutureProvider.autoDispose
 /// provider's state (a keep-alive link cannot be sent).
 Future<List<int>> _workIdsInIsolate(
   String path,
-  int sourceId,
-  ContentKind kind,
-  String? categoryId,
   List<String> languages,
-  WorkSort sort,
-  double? minRating,
-  int? decade,
-  String? language,
-  int? genre,
+  (int, ContentKind, String?) key,
+  WorkOrderState order,
 ) => Isolate.run(() {
   final store = CatalogStore.open(path)..preferredLanguages = languages;
   try {
-    return store.workIds(
-      sourceId,
-      kind,
-      categoryId: categoryId,
-      sort: sort,
-      minRating: minRating,
-      decade: decade,
-      language: language,
-      genre: genre,
-    );
+    return _workIds(store, key, order);
   } finally {
     store.close();
   }
 });
+
+List<int> _workIds(
+  CatalogStore store,
+  (int, ContentKind, String?) key,
+  WorkOrderState order,
+) => store.workIds(
+  key.$1,
+  key.$2,
+  categoryId: key.$3,
+  sort: order.sort,
+  minRating: order.minRating,
+  decade: order.decade,
+  language: order.language,
+  genre: order.genre,
+);
 
 /// Where the TMDB matching stands.
 class TmdbStatus {
