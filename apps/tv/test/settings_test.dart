@@ -1,7 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:btf_catalog/btf_catalog.dart';
 import 'package:btf_tv/src/data/providers.dart';
+import 'package:btf_tv/src/data/source_secrets.dart';
 import 'package:btf_tv/src/platform/display_rate.dart';
 import 'package:btf_tv/src/platform/form_factor.dart';
 import 'package:btf_tv/src/ui/settings_screen.dart';
@@ -9,11 +12,65 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// TMDB, answering with [status] once [gate] opens.
+class _SlowTmdb extends Fake
+    implements HttpOverrides, HttpClient, HttpClientRequest {
+  _SlowTmdb(this.status);
+
+  final int status;
+  final gate = Completer<void>();
+
+  @override
+  HttpClient createHttpClient(SecurityContext? context) => this;
+
+  @override
+  set connectionTimeout(Duration? value) {}
+
+  @override
+  Future<HttpClientRequest> getUrl(Uri url) async => this;
+
+  @override
+  HttpHeaders get headers => _NoHeaders();
+
+  @override
+  Future<HttpClientResponse> close({bool force = false}) async {
+    await gate.future;
+    return _Answer(status);
+  }
+}
+
+class _NoHeaders extends Fake implements HttpHeaders {
+  @override
+  void set(String name, Object value, {bool preserveHeaderCase = false}) {}
+}
+
+class _Answer extends StreamView<List<int>> implements HttpClientResponse {
+  _Answer(this.statusCode) : super(Stream.value(utf8.encode('{}')));
+
+  @override
+  final int statusCode;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Secrets extends SourceSecrets {
+  String? saved;
+
+  @override
+  Future<String?> tmdbKey() async => saved;
+
+  @override
+  Future<void> saveTmdbKey(String? key) async => saved = key;
+}
+
 void main() {
   late CatalogStore store;
+  late _Secrets secrets;
 
   Future<void> open(WidgetTester tester, FormFactor device) async {
     store = CatalogStore.inMemory();
+    secrets = _Secrets();
     addTearDown(store.close);
     // Everything at once: the list only builds what is on screen.
     tester.view.physicalSize = const Size(1200, 6000);
@@ -23,6 +80,7 @@ void main() {
       ProviderScope(
         overrides: [
           formFactorProvider.overrideWithValue(device),
+          sourceSecretsProvider.overrideWithValue(secrets),
           catalogStoreProvider.overrideWithValue(store),
         ],
         child: const MaterialApp(home: Scaffold(body: SettingsScreen())),
@@ -76,6 +134,42 @@ void main() {
     final field = tester.widget<TextField>(find.byType(TextField));
     expect(field.controller!.text, isEmpty);
   });
+
+  for (final (status, answer) in [(200, 'accepted'), (401, 'refused')]) {
+    testWidgets('a TMDB key given up while checked, then $answer', (
+      tester,
+    ) async {
+      final tmdb = _SlowTmdb(status);
+      final before = HttpOverrides.current;
+      HttpOverrides.global = tmdb;
+      addTearDown(() => HttpOverrides.global = before);
+      await open(tester, FormFactor.desktop);
+      await tester.tap(find.text('Ajouter une clé TMDB'));
+      await tester.pump();
+      await tester.enterText(find.byType(TextField), 'abandon');
+      await tester.tap(find.text('Enregistrer'));
+      await tester.pump();
+      expect(find.text('Vérification…'), findsOneWidget);
+      await tester.tap(find.text('Annuler'));
+      await tester.pump();
+      // Asked again before TMDB answers.
+      await tester.tap(find.text('Ajouter une clé TMDB'));
+      await tester.pump();
+      await tester.enterText(find.byType(TextField), 'autre');
+      tmdb.gate.complete();
+      await tester.pumpAndSettle();
+
+      expect(secrets.saved, isNull);
+      expect(find.textContaining('Clé refusée'), findsNothing);
+      expect(find.text('Enregistrer'), findsOneWidget);
+      final field = tester.widget<TextField>(find.byType(TextField));
+      expect(field.controller!.text, 'autre');
+
+      await tester.tap(find.text('Enregistrer'));
+      await tester.pumpAndSettle();
+      expect(secrets.saved, status == 200 ? 'autre' : isNull);
+    });
+  }
 
   testWidgets('on a phone, the names of the home rows have room', (
     tester,

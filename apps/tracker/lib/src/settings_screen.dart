@@ -106,6 +106,9 @@ class _TmdbKeyTileState extends ConsumerState<_TmdbKeyTile> {
   bool _saving = false;
   String? _error;
 
+  /// Counts the checks: the answer to one given up is ignored.
+  int _check = 0;
+
   @override
   void dispose() {
     _key.dispose();
@@ -118,6 +121,7 @@ class _TmdbKeyTileState extends ConsumerState<_TmdbKeyTile> {
       setState(() => _error = 'Colle ta clé d’API TMDB.');
       return;
     }
+    final check = ++_check;
     setState(() {
       _saving = true;
       _error = null;
@@ -126,6 +130,7 @@ class _TmdbKeyTileState extends ConsumerState<_TmdbKeyTile> {
     String? error;
     try {
       await client.check();
+      if (!mounted || check != _check) return;
       await ref.read(appSecretsProvider).saveTmdbKey(key);
       ref.invalidate(tmdbKeyProvider);
       // The posters and running times missing so far, now.
@@ -137,7 +142,7 @@ class _TmdbKeyTileState extends ConsumerState<_TmdbKeyTile> {
     } finally {
       client.close();
     }
-    if (!mounted) return;
+    if (!mounted || check != _check) return;
     setState(() {
       _saving = false;
       _error = error;
@@ -192,7 +197,9 @@ class _TmdbKeyTileState extends ConsumerState<_TmdbKeyTile> {
               ),
               TextButton(
                 onPressed: () => setState(() {
+                  _check++;
                   _editing = false;
+                  _saving = false;
                   _error = null;
                   _key.clear();
                 }),

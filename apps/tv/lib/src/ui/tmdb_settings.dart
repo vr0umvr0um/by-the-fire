@@ -18,6 +18,9 @@ class _TmdbSettingsTileState extends ConsumerState<TmdbSettingsTile> {
   bool _saving = false;
   String? _error;
 
+  /// Counts the checks: the answer to one given up is ignored.
+  int _check = 0;
+
   @override
   void dispose() {
     _key.dispose();
@@ -38,14 +41,15 @@ class _TmdbSettingsTileState extends ConsumerState<TmdbSettingsTile> {
       );
       if (!sure || !mounted) return;
     }
+    final check = ++_check;
     setState(() {
       _saving = true;
       _error = null;
     });
     final error = await ref
         .read(tmdbControllerProvider.notifier)
-        .saveKey(_key.text);
-    if (!mounted) return;
+        .saveKey(_key.text, cancelled: () => check != _check);
+    if (!mounted || check != _check) return;
     setState(() {
       _saving = false;
       _error = error;
@@ -128,7 +132,9 @@ class _TmdbSettingsTileState extends ConsumerState<TmdbSettingsTile> {
               const SizedBox(width: 8),
               TextButton(
                 onPressed: () => setState(() {
+                  _check++;
                   _editing = false;
+                  _saving = false;
                   _error = null;
                   _key.clear();
                 }),

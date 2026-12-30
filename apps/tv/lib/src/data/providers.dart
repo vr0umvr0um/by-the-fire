@@ -654,7 +654,11 @@ class TmdbController extends Notifier<TmdbStatus> {
   }
 
   /// Checks and saves a key (empty: forget it), then starts the matching.
-  Future<String?> saveKey(String key) async {
+  /// Nothing is saved when [cancelled] once checked.
+  Future<String?> saveKey(
+    String key, {
+    required bool Function() cancelled,
+  }) async {
     key = key.trim();
     if (key.isNotEmpty) {
       final client = TmdbClient(key);
@@ -667,6 +671,7 @@ class TmdbController extends Notifier<TmdbStatus> {
       } finally {
         client.close();
       }
+      if (cancelled()) return null;
     }
     await ref.read(sourceSecretsProvider).saveTmdbKey(key);
     if (key.isEmpty && builtInTmdbKey.isEmpty) {

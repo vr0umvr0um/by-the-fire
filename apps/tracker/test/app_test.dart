@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:btf_catalog/btf_catalog.dart';
 import 'package:btf_common/btf_common.dart';
@@ -22,6 +23,48 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+/// TMDB, answering with [status] once [gate] opens.
+class _SlowTmdb extends Fake
+    implements HttpOverrides, HttpClient, HttpClientRequest {
+  _SlowTmdb(this.status);
+
+  final int status;
+  final gate = Completer<void>();
+
+  @override
+  HttpClient createHttpClient(SecurityContext? context) => this;
+
+  @override
+  set connectionTimeout(Duration? value) {}
+
+  @override
+  Future<HttpClientRequest> getUrl(Uri url) async => this;
+
+  @override
+  HttpHeaders get headers => _NoHeaders();
+
+  @override
+  Future<HttpClientResponse> close({bool force = false}) async {
+    await gate.future;
+    return _Answer(status);
+  }
+}
+
+class _NoHeaders extends Fake implements HttpHeaders {
+  @override
+  void set(String name, Object value, {bool preserveHeaderCase = false}) {}
+}
+
+class _Answer extends StreamView<List<int>> implements HttpClientResponse {
+  _Answer(this.statusCode) : super(Stream.value(utf8.encode('{}')));
+
+  @override
+  final int statusCode;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 /// Secrets kept in memory: no TMDB key, no Google account.
 class _Secrets extends AppSecrets {
@@ -984,6 +1027,37 @@ void main() {
     expect(parseYear('1869', now: now), isNull);
     expect(parseYear('abc', now: now), isNull);
   });
+
+  for (final (status, answer) in [(200, 'accepted'), (401, 'refused')]) {
+    testWidgets('a TMDB key given up while checked, then $answer', (
+      tester,
+    ) async {
+      final tmdb = _SlowTmdb(status);
+      final before = HttpOverrides.current;
+      HttpOverrides.global = tmdb;
+      addTearDown(() => HttpOverrides.global = before);
+      tester.view.physicalSize = const Size(1200, 6000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await start(tester);
+      await tester.tap(find.byTooltip('Réglages'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ajouter une clé'));
+      await tester.pumpAndSettle();
+      final field = find.widgetWithText(TextField, 'Clé d’API TMDB');
+      await tester.enterText(field, 'abandon');
+      await tester.tap(find.text('Enregistrer'));
+      await tester.pump();
+      expect(find.text('Vérification…'), findsOneWidget);
+      await tester.tap(find.text('Annuler'));
+      await tester.pumpAndSettle();
+      tmdb.gate.complete();
+      await tester.pumpAndSettle();
+
+      expect(find.text('Aucune clé.'), findsOneWidget);
+      expect(find.textContaining('Clé refusée'), findsNothing);
+    });
+  }
 
   testWidgets('settings show the synchronisation and TMDB', (tester) async {
     await start(tester);
