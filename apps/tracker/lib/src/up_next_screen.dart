@@ -573,7 +573,7 @@ class _UpNextScreenState extends ConsumerState<UpNextScreen> {
                     Icons.done_all,
                     'Toute la saison ${next.season} vue',
                     () => _markWatched(
-                      context,
+                      this.context,
                       ref,
                       item,
                       _store.unwatchedUpTo(show, season.last),
@@ -710,6 +710,15 @@ class _UpNextScreenState extends ConsumerState<UpNextScreen> {
           ];
     final sections = _sections(s, series);
     if (sections.isEmpty && _query.isEmpty && !inPlaylist) {
+      if (all.any((i) => i.show == null)) {
+        return const EmptyState(
+          icon: Icons.cloud_off,
+          title: 'Les épisodes n’ont pas pu être chargés.',
+          text:
+              'Vérifie ta connexion et ta clé TMDB dans les réglages, puis '
+              'tire vers le bas pour réessayer.',
+        );
+      }
       return EmptyState(
         icon: Icons.live_tv,
         title: 'Aucun épisode à voir ni annoncé.',

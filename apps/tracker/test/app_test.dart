@@ -237,6 +237,22 @@ void main() {
     expect(find.text('Breaking Bad · S01E01 vu'), findsOneWidget);
   });
 
+  testWidgets('from a series: the whole season, on another day', (
+    tester,
+  ) async {
+    follow();
+    await start(tester);
+    await tester.longPress(find.text('Breaking Bad'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Toute la saison 1 vue'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Un autre jour…'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(store.watchedEpisodes(1396).length, 3);
+  });
+
   testWidgets('from a series: the whole season, a pause, then back', (
     tester,
   ) async {
@@ -371,6 +387,26 @@ void main() {
     await tester.tap(find.text('Ouvrir la bibliothèque'));
     await tester.pumpAndSettle();
     expect(find.text('Terminées (1)'), findsOneWidget);
+  });
+
+  testWidgets('« À suivre » says when the episodes could not be read', (
+    tester,
+  ) async {
+    store.putInLibrary(
+      LibraryEntry(
+        kind: TmdbKind.tv,
+        tmdbId: 5,
+        status: LibraryStatus.following,
+        title: 'Hors ligne',
+        addedAt: DateTime(2026, 12, 2),
+      ),
+    );
+    await start(tester);
+    expect(find.text('Aucun épisode à voir ni annoncé.'), findsNothing);
+    expect(
+      find.text('Les épisodes n’ont pas pu être chargés.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('an empty « À suivre » leads to the search', (tester) async {
