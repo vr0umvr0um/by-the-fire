@@ -244,67 +244,95 @@ void main() {
     expect(find.textContaining('n’est pas dans « Test »'), findsOneWidget);
   });
 
-  testWidgets('« Accueil » shows the recent channels, unless hidden', (
+  testWidgets('« Accueil » shows the favorite channels, unless hidden', (
     tester,
   ) async {
     final store = (await tester.runAsync(() => _storeWithChannels(3)))!;
     addTearDown(store.close);
     final id = store.sources().single.id;
     final channel = store.items(id, ContentKind.live).first;
+    store.setFavorite(id, ContentKind.live, channel.externalId, true);
     store.recordChannel(id, channel.externalId);
+    // Rows since removed, saved by an older version: left out.
+    store.setSetting(homeRowsKey, 'onNow,-recentChannels,favorites');
     await tester.pumpWidget(_app(store, FormFactor.desktop));
     await tester.pump();
-    expect(find.text('Chaînes récentes'), findsOneWidget);
-    expect(find.text('Dernière chaîne'), findsOneWidget);
+    expect(homeRows(store).first, (HomeRow.favorites, true));
+    expect(find.text('Chaînes favorites'), findsOneWidget);
+    expect(find.text('Chaînes récentes'), findsNothing);
+    expect(find.text('En ce moment'), findsNothing);
+    expect(find.text('Dernière chaîne'), findsNothing);
     // « Ma liste » has a page of its own.
     expect(find.text('Ma liste'), findsNothing);
     await tester.tap(find.text('Suivie').first);
     await tester.pump();
     expect(find.text('Ma liste'), findsOneWidget);
-    expect(find.text('Chaînes récentes'), findsNothing);
+    expect(find.text('Chaînes favorites'), findsNothing);
 
-    saveHomeRows(store, [(HomeRow.recentChannels, false)]);
-    expect(homeRows(store).first, (HomeRow.recentChannels, false));
+    saveHomeRows(store, [(HomeRow.favorites, false)]);
+    expect(homeRows(store).first, (HomeRow.favorites, false));
     expect(homeRows(store).length, HomeRow.values.length);
     await tester.tap(find.text('Accueil').first);
     await tester.pump();
-    expect(find.text('Dernière chaîne'), findsOneWidget);
-    expect(find.text('Chaînes récentes'), findsNothing);
+    expect(find.text('Chaînes favorites'), findsNothing);
   });
 
-  testWidgets('« Suivie »: favourites first, the focus follows its channel', (
+  testWidgets('« Accueil »: the focus follows its favorite channel', (
     tester,
   ) async {
     final store = (await tester.runAsync(() => _storeWithChannels(3)))!;
     addTearDown(store.close);
     final id = store.sources().single.id;
     final items = store.items(id, ContentKind.live);
+    store.setFavorite(id, ContentKind.live, items[1].externalId, true);
     store.setFavorite(id, ContentKind.live, items[2].externalId, true);
-    store.recordChannel(id, items[0].externalId);
-    store.recordChannel(id, items[1].externalId);
     await tester.pumpWidget(_app(store, FormFactor.tv));
     await tester.pump();
-    expect(
-      tester.getTopLeft(find.text('Favoris')).dy,
-      lessThan(tester.getTopLeft(find.text('Chaînes récentes')).dy),
-    );
-
-    Finder inRecent(String title) => find.descendant(
-      of: find.ancestor(
-        of: find.text('Chaînes récentes'),
-        matching: find.byType(CardRow),
-      ),
-      matching: find.text(title),
-    );
-    Focus.of(tester.element(inRecent('Chaîne 1'))).requestFocus();
+    Focus.of(tester.element(find.text('Chaîne 3'))).requestFocus();
     await tester.pump();
-    // Played again: first of the recent channels, the focus goes with it.
-    store.recordChannel(id, items[0].externalId);
+    // The channel before it leaves the row: the focus stays on its own.
+    store.setFavorite(id, ContentKind.live, items[1].externalId, false);
     ProviderScope.containerOf(tester.element(find.byType(HomeRows)))
         .read(userDataRevisionProvider.notifier)
         .bump();
     await tester.pump();
-    expect(Focus.of(tester.element(inRecent('Chaîne 1'))).hasFocus, isTrue);
+    expect(find.text('Chaîne 2'), findsNothing);
+    expect(Focus.of(tester.element(find.text('Chaîne 3'))).hasFocus, isTrue);
+  });
+
+  testWidgets('a channel is starred from the list, with the remote too', (
+    tester,
+  ) async {
+    final store = (await tester.runAsync(() => _storeWithChannels(3)))!;
+    addTearDown(store.close);
+    final id = store.sources().single.id;
+    List<String> favorites() => [
+      for (final c in store.favoriteChannels(id)) c.title,
+    ];
+    await tester.pumpWidget(_app(store, FormFactor.tv));
+    await tester.pump();
+    await _openLive(tester);
+    await tester.tap(find.byTooltip('Ajouter aux favoris').first);
+    await tester.pump();
+    expect(favorites(), ['Chaîne 1']);
+
+    Focus.of(tester.element(find.text('Chaîne 2'))).requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(favorites(), unorderedEquals(['Chaîne 1', 'Chaîne 2']));
+
+    await tester.tap(find.text('Favoris'));
+    await tester.pump();
+    expect(find.text('Chaîne 3'), findsNothing);
+    await tester.tap(find.byTooltip('Retirer des favoris').first);
+    await tester.pump();
+    await tester.tap(find.byTooltip('Retirer des favoris').first);
+    await tester.pump();
+    expect(favorites(), isEmpty);
+    expect(find.textContaining('Aucune chaîne favorite'), findsOneWidget);
   });
 
   testWidgets('a source of another device can be added here', (tester) async {

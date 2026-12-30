@@ -206,6 +206,31 @@ Future<int?> pickGroup(
   return store.createGroup(kind, name);
 }
 
+/// Adds the channel to the favorites, or takes it away, with « Annuler ».
+void toggleFavoriteChannel(
+  WidgetRef ref,
+  ScaffoldMessengerState? messenger,
+  CatalogItem item,
+) {
+  final store = ref.read(catalogStoreProvider);
+  final favorite = store.isFavorite(
+    item.sourceId,
+    ContentKind.live,
+    item.externalId,
+  );
+  void set(bool on) =>
+      store.setFavorite(item.sourceId, ContentKind.live, item.externalId, on);
+  set(!favorite);
+  applyEdit(
+    ref,
+    messenger,
+    favorite
+        ? '${item.title} retirée des favoris'
+        : '${item.title} ajoutée aux favoris',
+    () => set(favorite),
+  );
+}
+
 /// Everything that can be done to a channel: favorite, groups, name,
 /// visibility, place. [groupId]: the channel is shown in that group.
 Future<void> showChannelActions(
@@ -237,25 +262,7 @@ Future<void> showChannelActions(
     EditAction(
       favorite ? Icons.star : Icons.star_border,
       favorite ? 'Retirer des favoris' : 'Ajouter aux favoris',
-      () {
-        store.setFavorite(
-          item.sourceId,
-          ContentKind.live,
-          item.externalId,
-          !favorite,
-        );
-        done(
-          favorite
-              ? '${item.title} retirée des favoris'
-              : '${item.title} ajoutée aux favoris',
-          () => store.setFavorite(
-            item.sourceId,
-            ContentKind.live,
-            item.externalId,
-            favorite,
-          ),
-        );
-      },
+      () => toggleFavoriteChannel(ref, messenger, item),
     ),
     if (recent)
       EditAction(Icons.history_toggle_off, 'Retirer des chaînes récentes', () {

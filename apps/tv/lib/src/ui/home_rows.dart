@@ -24,12 +24,10 @@ import 'works_screen.dart' show Poster;
 /// The rows of « Accueil ». Their order, and those hidden,
 /// are chosen in the Réglages.
 enum HomeRow {
-  favorites('Favoris'),
+  favorites('Chaînes favorites'),
   resume('Reprendre'),
   continueWatching('Continuer'),
   nextEpisodes('Épisodes suivants'),
-  onNow('En ce moment'),
-  recentChannels('Chaînes récentes'),
   reminders('Bientôt à la télé'),
   newInPlaylist('Nouveautés dans ta playlist'),
   trending('Tendances de la semaine'),
@@ -39,7 +37,7 @@ enum HomeRow {
   final String label;
 }
 
-/// `resume,onNow,-reminders`: the rows in order, `-` before a hidden one.
+/// `resume,trending,-reminders`: the rows in order, `-` before a hidden one.
 const homeRowsKey = 'tv.home.rows';
 
 /// Every row, in the chosen order, with whether it is shown.
@@ -248,9 +246,6 @@ class HomeHeader extends ConsumerWidget {
     final ending = account != null && accountEndsSoon(account, now)
         ? accountLine(account, now)
         : null;
-    final recent = source == null
-        ? const <CatalogItem>[]
-        : store.recentChannels(source.id);
     void drop() {
       store.setPlayRequest(null);
       ref.read(userDataRevisionProvider.notifier).bump();
@@ -322,19 +317,6 @@ class HomeHeader extends ConsumerWidget {
                     spacing: 8,
                     runSpacing: 4,
                     children: [
-                      if (recent.isNotEmpty)
-                        shortcut(
-                          Icons.live_tv,
-                          'Dernière chaîne',
-                          () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => PlayerScreen(
-                                playlist: LivePlaylist.of(recent),
-                                index: 0,
-                              ),
-                            ),
-                          ),
-                        ),
                       shortcut(Icons.search, 'Chercher', () => onSearch(false)),
                       if (tv)
                         shortcut(
@@ -437,8 +419,8 @@ class HomeRows extends ConsumerWidget {
     CatalogItem? workOf(PlaybackProgress p) => _workOf(store, source, p);
     void open(CatalogItem item) => Navigator.of(context)
         .push(MaterialPageRoute<void>(builder: (_) => WorkScreen(item: item)));
-    // Keyed by what they show: when a row changes (a channel played moves
-    // first), the focus stays on its card.
+    // Keyed by what they show: when a row changes, the focus stays on its
+    // card.
     Widget work(
       CatalogItem item, {
       String? line,
@@ -477,13 +459,6 @@ class HomeRows extends ConsumerWidget {
         ? _resumed(store, source.id, workOf, ref.watch(followedProvider), now)
         : null;
     final favorites = store.favoriteChannels(source.id);
-    final favoriteIds = {for (final f in favorites) f.id};
-    final channels = <CatalogItem>[
-      ...favorites,
-      for (final c in store.recentChannels(source.id))
-        if (!favoriteIds.contains(c.id)) c,
-    ];
-    final epg = ref.read(epgServiceProvider);
     Widget channel(List<CatalogItem> list, int i) =>
         _channelCard(context, ref, list, i, width: width, now: now);
 
@@ -540,17 +515,6 @@ class HomeRows extends ConsumerWidget {
                   onLongPress: () =>
                       _nextActions(context, ref, source, w, item, next),
                 ),
-          ]);
-        case HomeRow.onNow:
-          final live = [
-            for (final c in channels)
-              if (epg.nowNext(c, now).current != null) c,
-          ];
-          add(row, [for (var i = 0; i < live.length; i++) channel(live, i)]);
-        case HomeRow.recentChannels:
-          final recent = store.recentChannels(source.id);
-          add(row, [
-            for (var i = 0; i < recent.length; i++) channel(recent, i),
           ]);
         case HomeRow.reminders:
           final coming = [
@@ -682,6 +646,7 @@ class HomeRows extends ConsumerWidget {
               PlayerScreen(playlist: LivePlaylist.of(list), index: i),
         ),
       ),
+      onLongPress: () => showChannelActions(context, ref, c, movable: false),
     );
   }
 

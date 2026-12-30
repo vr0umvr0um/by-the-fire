@@ -44,13 +44,12 @@ class LiveScreen extends ConsumerWidget {
     final recent = store.recentChannels(source.id).length;
     return CategoryBrowser(
       categories: [
-        if (favorites > 0)
-          BrowseCategory(
-            favoritesKey,
-            'Favoris',
-            count: favorites,
-            icon: Icons.star,
-          ),
+        BrowseCategory(
+          favoritesKey,
+          'Favoris',
+          count: favorites,
+          icon: Icons.star,
+        ),
         if (recent > 0)
           BrowseCategory(
             recentKey,
@@ -164,11 +163,11 @@ class _ChannelListState extends ConsumerState<ChannelList> {
   @override
   Widget build(BuildContext context) {
     ref.watch(catalogRevisionProvider);
+    ref.watch(userDataRevisionProvider);
     final store = ref.watch(catalogStoreProvider);
     LivePlaylist playlist;
     final group = groupIdOf(categoryKey);
     if (categoryKey == favoritesKey) {
-      ref.watch(userDataRevisionProvider);
       playlist = LivePlaylist.of(store.favoriteChannels(sourceId));
     } else if (categoryKey == recentKey) {
       ref.watch(recentChannelsRevisionProvider);
@@ -183,6 +182,12 @@ class _ChannelListState extends ConsumerState<ChannelList> {
         store,
         sourceId,
         categoryKey == allKey ? null : categoryKey,
+      );
+    }
+    if (categoryKey == favoritesKey && playlist.length == 0) {
+      return const ScreenMessage(
+        'Aucune chaîne favorite. Choisis l’étoile à droite d’une chaîne '
+        'pour la retrouver ici et sur l’accueil.',
       );
     }
     if (_query.trim().isNotEmpty) playlist = _matching(playlist, _query);
@@ -267,6 +272,7 @@ class _ChannelListState extends ConsumerState<ChannelList> {
     int? group,
     bool movable,
   ) {
+    final store = ref.read(catalogStoreProvider);
     final list = ListView.builder(
       padding: const EdgeInsets.all(8),
       itemExtent: _rowHeight,
@@ -274,21 +280,54 @@ class _ChannelListState extends ConsumerState<ChannelList> {
       itemBuilder: (context, i) {
         final item = playlist[i];
         if (item == null) return const SizedBox.shrink();
-        return FocusTile(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => PlayerScreen(playlist: playlist, index: i),
+        final favorite = store.isFavorite(
+          item.sourceId,
+          ContentKind.live,
+          item.externalId,
+        );
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: FocusTile(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 4,
+                ),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => PlayerScreen(playlist: playlist, index: i),
+                  ),
+                ),
+                onLongPress: () => showChannelActions(
+                  context,
+                  ref,
+                  item,
+                  groupId: group,
+                  movable: movable,
+                ),
+                child: ChannelRow(item: item, number: i + 1),
+              ),
             ),
-          ),
-          onLongPress: () => showChannelActions(
-            context,
-            ref,
-            item,
-            groupId: group,
-            movable: movable,
-          ),
-          child: ChannelRow(item: item, number: i + 1),
+            // Beside the tile, not in it: « Right » on the remote reaches it.
+            Center(
+              child: IconButton(
+                style: focusRing,
+                tooltip: favorite
+                    ? 'Retirer des favoris'
+                    : 'Ajouter aux favoris',
+                icon: Icon(
+                  favorite ? Icons.star : Icons.star_border,
+                  color: favorite ? BtfColors.rose : BtfColors.blush,
+                ),
+                onPressed: () => toggleFavoriteChannel(
+                  ref,
+                  ScaffoldMessenger.maybeOf(context),
+                  item,
+                ),
+              ),
+            ),
+          ],
         );
       },
     );
