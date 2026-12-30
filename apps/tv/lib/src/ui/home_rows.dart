@@ -417,8 +417,6 @@ class HomeRows extends ConsumerWidget {
     final width = mobile ? 110.0 : 150.0;
 
     CatalogItem? workOf(PlaybackProgress p) => _workOf(store, source, p);
-    void open(CatalogItem item) => Navigator.of(context)
-        .push(MaterialPageRoute<void>(builder: (_) => WorkScreen(item: item)));
     // Keyed by what they show: when a row changes, the focus stays on its
     // card.
     Widget work(
@@ -434,7 +432,7 @@ class HomeRows extends ConsumerWidget {
       line: line,
       progress: progress,
       onFocused: () => onFocus(item),
-      onTap: () => open(item),
+      onTap: () => openWork(context, item),
       onLongPress: onLongPress,
     );
     void startedActions(CatalogItem item) =>
@@ -484,7 +482,7 @@ class HomeRows extends ConsumerWidget {
                 progress: p,
                 autofocus: first && !mobile,
                 onFocused: () => onFocus(item),
-                onTap: () => open(item),
+                onTap: () => openWork(context, item),
                 onLongPress: () => startedActions(item),
               ),
             );
@@ -640,12 +638,7 @@ class HomeRows extends ConsumerWidget {
           : now.difference(current.start).inSeconds /
                 current.stop.difference(current.start).inSeconds,
       onFocused: () => onFocus(null),
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) =>
-              PlayerScreen(playlist: LivePlaylist.of(list), index: i),
-        ),
-      ),
+      onTap: () => openChannel(context, LivePlaylist.of(list), i),
       onLongPress: () => showChannelActions(context, ref, c, movable: false),
     );
   }
@@ -669,12 +662,7 @@ class HomeRows extends ConsumerWidget {
     onTap: () {
       final item = store.item(r.itemId);
       if (item == null) return;
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) =>
-              PlayerScreen(playlist: LivePlaylist.of([item]), index: 0),
-        ),
-      );
+      openChannel(context, LivePlaylist.of([item]), 0);
     },
   );
 

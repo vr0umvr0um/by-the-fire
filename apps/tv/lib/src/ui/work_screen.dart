@@ -54,6 +54,10 @@ List<CatalogItem> worksInPlaylist(
     ?store.itemForTmdb(sourceId, kind, id),
 ];
 
+void openWork(BuildContext context, CatalogItem item) =>
+    Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => WorkScreen(item: item)));
+
 /// Detail of a movie or a series: every version (language, quality), and
 /// for a series its seasons and episodes.
 class WorkScreen extends ConsumerStatefulWidget {
@@ -420,9 +424,7 @@ class _Related extends ConsumerWidget {
               image: Poster(url: item.poster, title: item.title),
               title: item.renamed ? item.title : item.tmdb?.title ?? item.title,
               line: (item.tmdb?.year ?? item.year)?.toString(),
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => WorkScreen(item: item)),
-              ),
+              onTap: () => openWork(context, item),
             ),
         ],
       );

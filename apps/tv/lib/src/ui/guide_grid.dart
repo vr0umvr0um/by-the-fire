@@ -342,12 +342,7 @@ class _GuideGridState extends ConsumerState<GuideGrid> {
               end: end,
               x: x,
               channelWidth: channelWidth,
-              onPlay: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) =>
-                      PlayerScreen(playlist: widget.playlist, index: i),
-                ),
-              ),
+              onPlay: () => openChannel(context, widget.playlist, i),
               highlight: _genre,
               reminded: (p) => reminders.has(item, p),
               onRemind: (p) {

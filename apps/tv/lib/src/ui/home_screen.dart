@@ -107,12 +107,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     if (source == null || store.setting(resumeChannelKey) != 'true') return;
     final recent = store.recentChannels(source.id);
     if (recent.isEmpty || !mounted) return;
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) =>
-            PlayerScreen(playlist: LivePlaylist.of(recent), index: 0),
-      ),
-    );
+    openChannel(context, LivePlaylist.of(recent), 0);
   }
 
   @override

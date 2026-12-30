@@ -52,7 +52,7 @@ Future<CatalogStore> _storeWithChannels(
   return store;
 }
 
-/// The app opens on « Suivie »: goes to « Direct ».
+/// The app opens on « Accueil »: goes to « Direct ».
 Future<void> _openLive(WidgetTester tester) async {
   await tester.tap(find.text('Direct').first);
   await tester.pump();
@@ -215,7 +215,7 @@ void main() {
     expect(find.text('C'), findsNothing);
   });
 
-  testWidgets('« Lire sur la TV » from the phone is offered on « Suivie »', (
+  testWidgets('« Lire sur la TV » from the phone is offered on « Accueil »', (
     tester,
   ) async {
     final store = (await tester.runAsync(() => _storeWithChannels(2)))!;

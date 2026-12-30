@@ -91,6 +91,13 @@ class _CategoryPlaylist extends LivePlaylist {
   }
 }
 
+void openChannel(BuildContext context, LivePlaylist playlist, int index) =>
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => PlayerScreen(playlist: playlist, index: index),
+      ),
+    );
+
 /// Full-screen live player.
 ///
 /// Remote / keyboard: up-down or channel keys zap, OK shows the info,

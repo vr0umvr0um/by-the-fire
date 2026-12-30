@@ -487,9 +487,7 @@ class PosterGrid extends ConsumerWidget {
             null => false,
           },
           autofocus: autofocus && i == 0 && !mobile,
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => WorkScreen(item: item)),
-          ),
+          onTap: () => openWork(context, item),
           onLongPress: () => _actions(context, ref, item),
         );
       },

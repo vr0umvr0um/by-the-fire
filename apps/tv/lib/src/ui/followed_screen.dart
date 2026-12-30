@@ -457,9 +457,7 @@ class _FollowedTile extends ConsumerWidget {
       padding: const EdgeInsets.all(4),
       onTap: () {
         if (item != null) {
-          Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => WorkScreen(item: item)),
-          );
+          openWork(context, item);
         } else {
           ScaffoldMessenger.of(context)
             ..hideCurrentSnackBar()

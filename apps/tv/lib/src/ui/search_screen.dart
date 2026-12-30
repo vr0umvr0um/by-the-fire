@@ -291,18 +291,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         if (identical(c, r)) index = channels.length;
         channels.add(item);
       }
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) =>
-              PlayerScreen(playlist: LivePlaylist.of(channels), index: index),
-        ),
-      );
+      openChannel(context, LivePlaylist.of(channels), index);
       return;
     }
     final item = store.item(r.versions.first.itemId);
     if (item == null) return;
-    Navigator.of(context)
-        .push(MaterialPageRoute<void>(builder: (_) => WorkScreen(item: item)));
+    openWork(context, item);
   }
 
   @override

@@ -294,11 +294,7 @@ class _ChannelListState extends ConsumerState<ChannelList> {
                   horizontal: 12,
                   vertical: 4,
                 ),
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => PlayerScreen(playlist: playlist, index: i),
-                  ),
-                ),
+                onTap: () => openChannel(context, playlist, i),
                 onLongPress: () => showChannelActions(
                   context,
                   ref,
@@ -487,11 +483,7 @@ class NowNextList extends ConsumerWidget {
                   horizontal: 12,
                   vertical: 4,
                 ),
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => PlayerScreen(playlist: playlist, index: i),
-                  ),
-                ),
+                onTap: () => openChannel(context, playlist, i),
                 onLongPress: onLongPress == null
                     ? null
                     : () => onLongPress!(item),
