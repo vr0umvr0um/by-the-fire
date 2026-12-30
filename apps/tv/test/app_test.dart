@@ -549,6 +549,49 @@ void main() {
     });
   }
 
+  testWidgets('channels with programmes fit on a phone with large text', (
+    tester,
+  ) async {
+    // Wider than a phone: every letter of the test font is a square.
+    tester.view.physicalSize = const Size(960, 1480);
+    tester.view.devicePixelRatio = 2;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final store = (await tester.runAsync(() => _storeWithChannels(3)))!;
+    addTearDown(store.close);
+    final id = store.sources().single.id;
+    final now = DateTime.now();
+    for (final c in store.items(id, ContentKind.live)) {
+      saveProgrammes(store, id, c.epgKey, [
+        EpgProgramme(
+          start: now.subtract(const Duration(minutes: 20)),
+          stop: now.add(const Duration(minutes: 40)),
+          title: 'Le journal de la nuit',
+        ),
+        EpgProgramme(
+          start: now.add(const Duration(minutes: 40)),
+          stop: now.add(const Duration(minutes: 130)),
+          title: 'Le film du dimanche',
+        ),
+      ]);
+    }
+    await tester.pumpWidget(_app(store, FormFactor.mobile));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.live_tv_outlined).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Toutes les chaînes'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Le journal de la nuit'), findsWidgets);
+    expect(tester.takeException(), isNull, reason: 'Liste');
+    await tester.tap(find.text('Guide'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull, reason: 'Guide');
+    await tester.tap(find.byIcon(Icons.view_column_outlined));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull, reason: 'En ce moment');
+  });
+
   testWidgets('an empty TMDB key is not erased without asking', (tester) async {
     final store = (await tester.runAsync(() => _storeWithChannels(1)))!;
     addTearDown(store.close);

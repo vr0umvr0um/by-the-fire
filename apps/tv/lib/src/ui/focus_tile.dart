@@ -260,3 +260,7 @@ class _HeaderAboveState extends State<HeaderAbove> {
     );
   }
 }
+
+/// The [height] of a list row, more when the system enlarges the text.
+double rowExtent(BuildContext context, double height) =>
+    height * max(1, MediaQuery.textScalerOf(context).scale(1));

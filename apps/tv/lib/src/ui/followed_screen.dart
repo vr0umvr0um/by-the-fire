@@ -263,6 +263,7 @@ class _FollowedScreenState extends ConsumerState<FollowedScreen> {
               },
               child: TextField(
                 controller: _query,
+                textAlignVertical: TextAlignVertical.center,
                 focusNode: _field,
                 onChanged: (v) =>
                     setState(() => _filter = _filter.copyWith(query: v)),

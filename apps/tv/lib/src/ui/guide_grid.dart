@@ -57,7 +57,6 @@ class GuideGrid extends ConsumerStatefulWidget {
 class _GuideGridState extends ConsumerState<GuideGrid> {
   late Duration _span = guideSpanOf(ref.read(catalogStoreProvider));
   static const _step = Duration(hours: 2);
-  static const _rowHeight = 64.0;
 
   late DateTime _start = _startFor(DateTime.now());
 
@@ -327,7 +326,7 @@ class _GuideGridState extends ConsumerState<GuideGrid> {
           ),
         ListView.builder(
           padding: const EdgeInsets.all(8),
-          itemExtent: _rowHeight,
+          itemExtent: rowExtent(context, 64),
           itemCount: widget.playlist.length,
           itemBuilder: (context, i) {
             final item = widget.playlist[i];

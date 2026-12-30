@@ -412,6 +412,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         Expanded(
           child: TextField(
             controller: _search,
+            textAlignVertical: TextAlignVertical.center,
             onChanged: (v) => setState(() => _query = v),
             textInputAction: TextInputAction.search,
             decoration: InputDecoration(

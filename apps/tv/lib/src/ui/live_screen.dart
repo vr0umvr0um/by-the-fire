@@ -92,7 +92,7 @@ class ChannelList extends ConsumerStatefulWidget {
 }
 
 class _ChannelListState extends ConsumerState<ChannelList> {
-  static const _rowHeight = 68.0;
+  double get _rowHeight => rowExtent(context, 68);
 
   String _query = '';
 
@@ -233,6 +233,7 @@ class _ChannelListState extends ConsumerState<ChannelList> {
           Expanded(
             child: TextField(
               key: ValueKey(categoryKey),
+              textAlignVertical: TextAlignVertical.center,
               decoration: InputDecoration(
                 isDense: true,
                 prefixIcon: const Icon(Icons.search),
@@ -448,8 +449,6 @@ class NowNextList extends ConsumerWidget {
   final LivePlaylist playlist;
   final void Function(CatalogItem item)? onLongPress;
 
-  static const _rowHeight = 64.0;
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final now = watchGuideTime(ref, context);
@@ -470,7 +469,7 @@ class NowNextList extends ConsumerWidget {
         Expanded(
           child: ListView.builder(
             padding: const EdgeInsets.all(8),
-            itemExtent: _rowHeight,
+            itemExtent: rowExtent(context, 64),
             itemCount: playlist.length,
             itemBuilder: (context, i) {
               final item = playlist[i];

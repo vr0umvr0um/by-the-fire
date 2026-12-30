@@ -158,6 +158,7 @@ class _CategoryEditorState extends ConsumerState<_CategoryEditor> {
           padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
           child: TextField(
             controller: _filterField,
+            textAlignVertical: TextAlignVertical.center,
             onChanged: (v) => setState(() => _filter = v),
             decoration: InputDecoration(
               prefixIcon: const Icon(Icons.search),
@@ -382,7 +383,7 @@ class _ItemsEditor extends ConsumerWidget {
           : ListView.builder(
               padding: const EdgeInsets.all(8),
               itemCount: count,
-              itemExtent: 56,
+              itemExtent: rowExtent(context, 56),
               itemBuilder: (context, i) {
                 final found = at(i);
                 if (found.isEmpty) return const SizedBox.shrink();
