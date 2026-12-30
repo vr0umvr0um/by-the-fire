@@ -48,11 +48,14 @@ List<TmdbSearchHit> filterHits(
       h,
 ];
 
+const _firstYear = 1870;
+int _lastYear(DateTime now) => now.year + 5;
+
 /// A year typed in the filter, or null when it is not one.
 int? parseYear(String text, {DateTime? now}) {
   final year = int.tryParse(text.trim());
-  final last = (now ?? DateTime.now()).year + 5;
-  return year != null && year >= 1870 && year <= last ? year : null;
+  final last = _lastYear(now ?? DateTime.now());
+  return year != null && year >= _firstYear && year <= last ? year : null;
 }
 
 /// Any series, movie or person, from TMDB: to follow, to watch later, or
@@ -331,6 +334,7 @@ class _YearDialog extends StatefulWidget {
 
 class _YearDialogState extends State<_YearDialog> {
   late final _field = TextEditingController(text: widget.year?.toString());
+  String? _error;
 
   @override
   void dispose() {
@@ -338,7 +342,14 @@ class _YearDialogState extends State<_YearDialog> {
     super.dispose();
   }
 
-  void _submit() => Navigator.of(context).pop(parseYear(_field.text));
+  void _submit() {
+    final year = parseYear(_field.text);
+    if (year != null) return Navigator.of(context).pop(year);
+    setState(
+      () => _error =
+          'Tape une année entre $_firstYear et ${_lastYear(DateTime.now())}.',
+    );
+  }
 
   @override
   Widget build(BuildContext context) => AlertDialog(
@@ -348,8 +359,16 @@ class _YearDialogState extends State<_YearDialog> {
       autofocus: true,
       keyboardType: TextInputType.number,
       maxLength: 4,
-      decoration: const InputDecoration(hintText: 'Par exemple 2008'),
-      onSubmitted: (_) => _submit(),
+      decoration: InputDecoration(
+        hintText: 'Par exemple 2008',
+        errorText: _error,
+        errorMaxLines: 3,
+      ),
+      onChanged: (_) {
+        if (_error != null) setState(() => _error = null);
+      },
+      // Keeps the keyboard when the year has to be typed again.
+      onEditingComplete: _submit,
     ),
     actions: [
       TextButton(

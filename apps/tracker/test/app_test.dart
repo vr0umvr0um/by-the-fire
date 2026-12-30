@@ -975,6 +975,31 @@ void main() {
     expect(find.text('Raccourcis clavier'), findsNothing);
   });
 
+  testWidgets('a year out of range says which ones are', (tester) async {
+    await start(tester);
+    await tester.tap(find.text('Rechercher').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Année'));
+    await tester.pumpAndSettle();
+    final field = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(TextField),
+    );
+    final error = find.textContaining('Tape une année entre 1870 et ');
+    for (final wrong in ['1500', '']) {
+      await tester.enterText(field, wrong);
+      await tester.pumpAndSettle();
+      expect(error, findsNothing);
+      await tester.tap(find.text('Filtrer'));
+      await tester.pumpAndSettle();
+      expect(error, findsOneWidget);
+    }
+    await tester.enterText(field, '2008');
+    await tester.tap(find.text('Filtrer'));
+    await tester.pumpAndSettle();
+    expect(find.text('Année 2008'), findsOneWidget);
+  });
+
   testWidgets('a year alone searches, with a TMDB key', (tester) async {
     await start(tester);
     await tester.tap(find.text('Rechercher').last);
