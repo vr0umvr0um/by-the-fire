@@ -302,6 +302,52 @@ class PlayerBanner extends StatelessWidget {
   );
 }
 
+/// « Passer le générique », opening or closing: leaves on its own after
+/// five seconds, as with « Rester ».
+class SkipBanner extends StatefulWidget {
+  const SkipBanner({
+    super.key,
+    required this.text,
+    this.hint,
+    required this.onSkip,
+    required this.onStay,
+  });
+
+  final String text;
+  final String? hint;
+  final VoidCallback onSkip;
+  final VoidCallback onStay;
+
+  @override
+  State<SkipBanner> createState() => _SkipBannerState();
+}
+
+class _SkipBannerState extends State<SkipBanner> {
+  late final Timer _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer(const Duration(seconds: 5), () => widget.onStay());
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => PlayerBanner(
+    text: widget.text,
+    hint: widget.hint,
+    actions: [
+      ('Passer le générique', widget.onSkip),
+      ('Rester', widget.onStay),
+    ],
+  );
+}
+
 /// A clearer message than the player's raw error, without the address
 /// (it may hold the credentials).
 String playbackErrorMessage(String? error, {required bool live}) {

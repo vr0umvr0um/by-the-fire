@@ -133,12 +133,13 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
   static const _countdown = 10;
 
   /// Past the watched threshold with a next episode: « Passer le
-  /// générique ». Back hides it for this episode.
+  /// générique ». Back, or five seconds, hides it for this episode.
   bool _credits = false;
   bool _creditsDismissed = false;
 
   /// Opening credits of an episode: skipped up to their end, or that end
-  /// to mark. Back hides « Passer le générique » for this episode.
+  /// to mark. Back, or five seconds, hides « Passer le générique » for
+  /// this episode.
   IntroOffer _intro = IntroOffer.none;
   bool _introDismissed = false;
 
@@ -730,34 +731,26 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
                           ],
                         )
                       else if (_credits && !isSmall)
-                        PlayerBanner(
+                        SkipBanner(
+                          key: const ValueKey('credits'),
                           text: 'Générique de fin',
                           hint: mobile
                               ? null
                               : 'OK : épisode suivant · Retour : rester',
-                          actions: [
-                            (
-                              'Passer le générique',
-                              () => _open(_index + 1, resume: false),
-                            ),
-                            ('Rester', _skipCreditsLater),
-                          ],
+                          onSkip: () => _open(_index + 1, resume: false),
+                          onStay: _skipCreditsLater,
                         )
                       else if (_intro == IntroOffer.skip &&
                           !_introDismissed &&
                           !isSmall)
-                        PlayerBanner(
+                        SkipBanner(
+                          key: const ValueKey('intro'),
                           text: 'Générique de début',
                           hint: mobile
                               ? null
                               : 'OK : passer le générique · Retour : rester',
-                          actions: [
-                            ('Passer le générique', _skipIntro),
-                            (
-                              'Rester',
-                              () => setState(() => _introDismissed = true),
-                            ),
-                          ],
+                          onSkip: _skipIntro,
+                          onStay: () => setState(() => _introDismissed = true),
                         )
                       else if (sleepWarning)
                         PlayerBanner(
