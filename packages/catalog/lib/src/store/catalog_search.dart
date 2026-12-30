@@ -143,7 +143,7 @@ extension CatalogSearch on CatalogStore {
     void add(Row r) {
       if (!seen.add(r['id'] as int)) return;
       final key = r['tmdb_id'] == null ? r['group_key'] as String : tmdbKey(r);
-      final result = groups.putIfAbsent(
+      final work = groups.putIfAbsent(
         key,
         () => SearchResult(
           groupKey: key,
@@ -155,13 +155,13 @@ extension CatalogSearch on CatalogStore {
         ),
       );
       final poster = r['poster'] as String?;
-      result.logo ??= poster != null
+      work.logo ??= poster != null
           ? '${TmdbInfo.imageBase}/w185$poster'
           : r['logo'] as String?;
-      result.originalTitle ??= r['edited_name'] != null
+      work.originalTitle ??= r['edited_name'] != null
           ? r['title'] as String
           : r['original_title'] as String?;
-      result.versions.add(
+      work.versions.add(
         SearchVersion(
           itemId: r['id'] as int,
           sourceId: r['source_id'] as int,

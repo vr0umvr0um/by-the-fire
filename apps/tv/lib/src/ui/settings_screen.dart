@@ -595,14 +595,14 @@ class _SourceCard extends ConsumerWidget {
   /// Asks the provider for the account and says how it answered: time,
   /// subscription, connections in use.
   Future<void> _test(BuildContext context, WidgetRef ref) async {
-    final result = ValueNotifier<List<String>?>(null);
+    final answer = ValueNotifier<List<String>?>(null);
     unawaited(
       showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
           title: Text('Test de « ${source.name} »'),
           content: ValueListenableBuilder(
-            valueListenable: result,
+            valueListenable: answer,
             builder: (context, lines, _) => lines == null
                 ? const Row(
                     children: [
@@ -634,7 +634,7 @@ class _SourceCard extends ConsumerWidget {
       xtreamCredentialsProvider(source.id).future,
     );
     if (credentials == null) {
-      result.value = ['Identifiants introuvables sur cet appareil.'];
+      answer.value = ['Identifiants introuvables sur cet appareil.'];
       return;
     }
     final client = xtreamClientOf(
@@ -651,7 +651,7 @@ class _SourceCard extends ConsumerWidget {
         await client.accountInfo(),
       );
       final now = DateTime.now();
-      result.value = [
+      answer.value = [
         'Le serveur répond en ${watch.elapsedMilliseconds} ms.',
         accountLine(a, now) ?? 'Abonnement sans date de fin.',
         if (a.maxConnections != null)
@@ -659,7 +659,7 @@ class _SourceCard extends ConsumerWidget {
               'sur ${a.maxConnections} utilisées.',
       ];
     } on Object catch (e) {
-      result.value = [
+      answer.value = [
         'Échec après ${watch.elapsedMilliseconds} ms.',
         redactSecrets(unreachableReason(e), xtream: credentials),
       ];

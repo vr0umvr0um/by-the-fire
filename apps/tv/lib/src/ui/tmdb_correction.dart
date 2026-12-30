@@ -26,7 +26,7 @@ Future<void> showTmdbCorrection(
     );
     return;
   }
-  final result = await showDialog<_Choice>(
+  final choice = await showDialog<_Choice>(
     context: context,
     builder: (context) => _TmdbSearchDialog(
       apiKey: key,
@@ -38,10 +38,10 @@ Future<void> showTmdbCorrection(
       current: lead.tmdb?.id,
     ),
   );
-  if (result == null) return;
+  if (choice == null) return;
   final store = ref.read(catalogStoreProvider);
   final keys = {for (final v in versions) v.groupKey};
-  switch (result) {
+  switch (choice) {
     case _Pick(:final candidate):
       applyEdit(
         ref,
