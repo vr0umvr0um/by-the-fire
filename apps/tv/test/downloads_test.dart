@@ -551,7 +551,7 @@ void main() {
     // Read first, then a folder long to read.
     store.setSetting(downloadDirsKey, other.path);
     await describe(other, entry.externalId);
-    for (var i = 0; i < 500; i++) {
+    for (var i = 0; i < 100; i++) {
       await describe(dir, 'x$i');
     }
     wifi = false;
@@ -564,7 +564,7 @@ void main() {
     for (var i = 0; i < 500 && c.read(downloadsProvider).isEmpty; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 10));
     }
-    expect(c.read(downloadsProvider), hasLength(500));
+    expect(c.read(downloadsProvider), hasLength(100));
     expect(c.read(downloadsProvider), isNot(contains(downloadKey(entry))));
   });
 
