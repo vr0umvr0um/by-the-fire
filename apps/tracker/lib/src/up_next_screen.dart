@@ -709,6 +709,19 @@ class _UpNextScreenState extends ConsumerState<UpNextScreen> {
               tile(i, until: resting ? _postponed[i.entry.tmdbId] : null),
           ];
     final sections = _sections(s, series);
+    if (sections.isEmpty && _query.isEmpty && !inPlaylist) {
+      return EmptyState(
+        icon: Icons.live_tv,
+        title: 'Aucun épisode à voir ni annoncé.',
+        text:
+            'Les prochains épisodes de tes séries arriveront ici. Tes séries '
+            'à jour et terminées sont dans la bibliothèque.',
+        action: (
+          'Ouvrir la bibliothèque',
+          () => ref.read(trackerTabProvider.notifier).show(TrackerTab.library),
+        ),
+      );
+    }
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.only(bottom: 24),

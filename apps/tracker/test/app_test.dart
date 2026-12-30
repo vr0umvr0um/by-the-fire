@@ -344,6 +344,35 @@ void main() {
     expect(find.byType(LinearProgressIndicator), findsNothing);
   });
 
+  testWidgets('« À suivre » without an episode leads to the library', (
+    tester,
+  ) async {
+    follow();
+    store.cacheShow(
+      TmdbShow.fromJson({
+        'id': 1396,
+        'name': 'Breaking Bad',
+        'status': 'Ended',
+        'seasons': [
+          {'season_number': 1},
+        ],
+        'season/1': {
+          'season_number': 1,
+          'episodes': [
+            {'episode_number': 1, 'air_date': '2008-01-20'},
+          ],
+        },
+      }),
+      language: 'fr',
+    );
+    store.logWatch(const WatchTarget.episode(1396, 1, 1), device: 'TV');
+    await start(tester);
+    expect(find.text('Aucun épisode à voir ni annoncé.'), findsOneWidget);
+    await tester.tap(find.text('Ouvrir la bibliothèque'));
+    await tester.pumpAndSettle();
+    expect(find.text('Terminées (1)'), findsOneWidget);
+  });
+
   testWidgets('an empty « À suivre » leads to the search', (tester) async {
     await start(tester);
     await tester.tap(find.text('Chercher une série'));
