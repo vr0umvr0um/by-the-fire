@@ -60,10 +60,21 @@ void main() {
       [for (final (label, g) in s.coming) '$label: ${titles(g)}'],
       ['Demain: [Demain]', 'Cette semaine: [Bientôt]', 'Plus tard: [Loin]'],
     );
-    expect(titles(s.finished), ['Finie']);
-    expect(titles(s.waiting), ['En attente']);
     expect((s.episodes, s.minutes), (8, 200));
     expect(formatMinutes(s.minutes), '3 h 20');
+  });
+
+  test('« À suivre » keeps the series watched last in its section', () {
+    final s = arrangeUpNext(
+      [
+        item(1, 'Avant-hier', lastWatched: now.subtract(Duration(days: 2))),
+        item(2, 'Hier', lastWatched: now.subtract(Duration(days: 1))),
+      ],
+      now: now,
+      resumeApart: false,
+    );
+    expect(s.resume, isNull);
+    expect(titles(s.oneLeft), ['Hier', 'Avant-hier']);
   });
 
   test('sorted by choice; a pinned series goes on top', () {

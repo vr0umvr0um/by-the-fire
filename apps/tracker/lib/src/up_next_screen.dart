@@ -75,8 +75,6 @@ class UpNextSections {
     this.behind = const [],
     this.dormant = const [],
     this.coming = const [],
-    this.waiting = const [],
-    this.finished = const [],
     this.paused = const [],
     this.episodes = 0,
     this.minutes = 0,
@@ -98,10 +96,6 @@ class UpNextSections {
   /// Coming, by date: « Demain », « Cette semaine »…
   final List<(String, List<UpNext>)> coming;
 
-  /// Up to date, more to come (date unknown).
-  final List<UpNext> waiting;
-  final List<UpNext> finished;
-
   /// Paused, or put off until a day still to come.
   final List<UpNext> paused;
 
@@ -110,6 +104,9 @@ class UpNextSections {
   final int minutes;
 }
 
+/// The series up to date without a date to come, and those finished, are in
+/// no section. [resumeApart]: the series watched last is taken out of the
+/// sections, for « Continuer ».
 UpNextSections arrangeUpNext(
   List<UpNext> items, {
   required DateTime now,
@@ -117,6 +114,7 @@ UpNextSections arrangeUpNext(
   Set<int> pinned = const {},
   Set<int> paused = const {},
   Map<int, DateTime> postponed = const {},
+  bool resumeApart = true,
 }) {
   final today = DateTime(now.year, now.month, now.day);
   bool resting(UpNext i) =>
@@ -161,9 +159,8 @@ UpNextSections arrangeUpNext(
     minutes += i.progress!.minutesToWatch;
   }
 
-  final readyOnes = items.where(ready).toList();
   UpNext? resume;
-  for (final i in readyOnes) {
+  for (final i in resumeApart ? items.where(ready) : const <UpNext>[]) {
     final at = i.lastWatched;
     if (at == null || now.difference(at) > dormantAfter) continue;
     if (resume == null || at.isAfter(resume.lastWatched!)) resume = i;
@@ -174,8 +171,6 @@ UpNextSections arrangeUpNext(
   final behind = <UpNext>[];
   final dormant = <UpNext>[];
   final coming = <(DateTime, UpNext)>[];
-  final waiting = <UpNext>[];
-  final finished = <UpNext>[];
   for (final i in items) {
     if (identical(i, resume)) continue;
     final p = i.progress;
@@ -192,10 +187,6 @@ UpNextSections arrangeUpNext(
       }
     } else if (p?.next?.airDate case final day?) {
       coming.add((day, i));
-    } else if (p != null && p.finished) {
-      finished.add(i);
-    } else {
-      waiting.add(i);
     }
   }
 
@@ -223,8 +214,6 @@ UpNextSections arrangeUpNext(
     behind: sorted(behind),
     dormant: sorted(dormant),
     coming: [for (final e in groups.entries) (e.key, e.value)],
-    waiting: sorted(waiting),
-    finished: sorted(finished),
     paused: sorted(rest),
     episodes: episodes,
     minutes: minutes,
@@ -386,8 +375,8 @@ List<Widget> _episodeDetails(TmdbShow show, ShowEpisode next, DateTime now) {
   ];
 }
 
-/// The next episode of every series followed, in sections: to watch now,
-/// then coming, then up to date.
+/// The next episode of the series followed, in sections: to watch now, then
+/// coming, then paused. The rest is in « Bibliothèque ».
 class UpNextScreen extends ConsumerStatefulWidget {
   const UpNextScreen({super.key});
 
@@ -396,8 +385,7 @@ class UpNextScreen extends ConsumerStatefulWidget {
 }
 
 class _UpNextScreenState extends ConsumerState<UpNextScreen> {
-  /// « À jour » stays folded until opened.
-  bool _showUpToDate = false;
+  /// « En pause » stays folded until opened.
   bool _showPaused = false;
   bool _searching = false;
   String _query = '';
@@ -669,7 +657,6 @@ class _UpNextScreenState extends ConsumerState<UpNextScreen> {
   @override
   Widget build(BuildContext context) {
     final list = ref.watch(upNextProvider);
-    final films = ref.watch(watchlistFilmsProvider).value ?? const [];
     final body = list.when(
       loading: () => const SkeletonList(),
       error: (_, _) => const EmptyState(
@@ -677,7 +664,7 @@ class _UpNextScreenState extends ConsumerState<UpNextScreen> {
         title: 'La liste n’a pas pu être lue.',
         text: 'Tire vers le bas pour réessayer.',
       ),
-      data: (all) => _content(all, films),
+      data: _content,
     );
     return RefreshIndicator(
       onRefresh: ref.read(trackerProvider).refresh,
@@ -685,8 +672,8 @@ class _UpNextScreenState extends ConsumerState<UpNextScreen> {
     );
   }
 
-  Widget _content(List<UpNext> all, List<WatchlistFilm> films) {
-    if (all.isEmpty && films.isEmpty) {
+  Widget _content(List<UpNext> all) {
+    if (all.isEmpty) {
       return EmptyState(
         icon: Icons.live_tv,
         title: 'Aucune série suivie pour l’instant.',
@@ -709,10 +696,6 @@ class _UpNextScreenState extends ConsumerState<UpNextScreen> {
       for (final i in all)
         if (shown(i.entry)) i,
     ];
-    final (out, soon) = arrangeFilms([
-      for (final f in films)
-        if (shown(f.entry)) f,
-    ], now: now);
     final s = arrangeUpNext(
       items,
       now: now,
@@ -720,6 +703,7 @@ class _UpNextScreenState extends ConsumerState<UpNextScreen> {
       pinned: _pinned,
       paused: _paused,
       postponed: _postponed,
+      resumeApart: false,
     );
     final view = _view;
     Widget tile(UpNext i, {DateTime? until}) => _Swipe(
@@ -752,22 +736,7 @@ class _UpNextScreenState extends ConsumerState<UpNextScreen> {
             for (final i in list)
               tile(i, until: resting ? _postponed[i.entry.tmdbId] : null),
           ];
-    List<Widget> movies(List<WatchlistFilm> list) => view == UpNextView.gallery
-        ? [
-            _Gallery([
-              for (final f in list)
-                _GalleryCard(
-                  poster: f.entry.poster,
-                  title: f.entry.title,
-                  line: filmLine(f, now),
-                  onTap: () => _openFilm(context, f.entry),
-                ),
-            ]),
-          ]
-        : [
-            for (final f in list)
-              _FilmTile(f, compact: view == UpNextView.compact),
-          ];
+    final sections = _sections(s, series);
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.only(bottom: 24),
@@ -798,8 +767,8 @@ class _UpNextScreenState extends ConsumerState<UpNextScreen> {
               onChanged: (q) => setState(() => _query = q),
             ),
           ),
-        ..._sections(s, out, soon, tile: tile, series: series, movies: movies),
-        if (_query.isNotEmpty && items.isEmpty && out.isEmpty && soon.isEmpty)
+        ...sections,
+        if (_query.isNotEmpty && sections.isEmpty)
           Padding(
             padding: const EdgeInsets.all(24),
             child: Text(
@@ -819,24 +788,9 @@ class _UpNextScreenState extends ConsumerState<UpNextScreen> {
 
   List<Widget> _sections(
     UpNextSections s,
-    List<WatchlistFilm> out,
-    List<WatchlistFilm> soon, {
-    required Widget Function(UpNext) tile,
-    required List<Widget> Function(List<UpNext>, {bool resting}) series,
-    required List<Widget> Function(List<WatchlistFilm>) movies,
-  }) {
-    final upToDate = s.waiting.length + s.finished.length;
+    List<Widget> Function(List<UpNext>, {bool resting}) series,
+  ) {
     return [
-      if (s.resume case final r? when _view != UpNextView.compact)
-        _Swipe(
-          r,
-          onLeft: () => _actions(r),
-          child: _ResumeCard(r, onLongPress: () => _actions(r)),
-        ),
-      if (s.resume case final r? when _view == UpNextView.compact) ...[
-        const SectionTitle('Continuer'),
-        tile(r),
-      ],
       if (s.pinned.isNotEmpty) ...[
         const SectionTitle('Épinglées'),
         ...series(s.pinned),
@@ -858,28 +812,6 @@ class _UpNextScreenState extends ConsumerState<UpNextScreen> {
         for (final (label, group) in s.coming) ...[
           _SubHeader(label),
           ...series(group),
-        ],
-      ],
-      if (out.isNotEmpty || soon.isNotEmpty) ...[
-        const SectionTitle('Films à voir'),
-        if (out.isNotEmpty) ...[const _SubHeader('Sortis'), ...movies(out)],
-        if (soon.isNotEmpty) ...[const _SubHeader('À venir'), ...movies(soon)],
-      ],
-      if (upToDate > 0) ...[
-        _fold(
-          'À jour ($upToDate)',
-          _showUpToDate,
-          () => _showUpToDate = !_showUpToDate,
-        ),
-        if (_showUpToDate) ...[
-          if (s.waiting.isNotEmpty) ...[
-            const _SubHeader('En attente de la suite'),
-            ...series(s.waiting),
-          ],
-          if (s.finished.isNotEmpty) ...[
-            const _SubHeader('Terminées'),
-            ...series(s.finished),
-          ],
         ],
       ],
       if (s.paused.isNotEmpty) ...[
@@ -1101,36 +1033,6 @@ class _CompactTile extends ConsumerWidget {
   }
 }
 
-/// A movie of « À voir »: out, or when.
-class _FilmTile extends StatelessWidget {
-  const _FilmTile(this.film, {this.compact = false});
-
-  final WatchlistFilm film;
-  final bool compact;
-
-  @override
-  Widget build(BuildContext context) {
-    final line = filmLine(film, DateTime.now());
-    return ListTile(
-      dense: compact,
-      visualDensity: compact ? VisualDensity.compact : null,
-      leading: compact ? null : Poster(film.entry.poster, width: 44),
-      title: Row(
-        children: [
-          Expanded(child: Text(film.entry.title)),
-          PlaylistMark(
-            kind: TmdbKind.movie,
-            id: film.entry.tmdbId,
-            languages: true,
-          ),
-        ],
-      ),
-      subtitle: line.isEmpty ? null : Text(line),
-      onTap: () => _openFilm(context, film.entry),
-    );
-  }
-}
-
 void _openFilm(BuildContext context, LibraryEntry e) =>
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -1162,10 +1064,9 @@ ShowEpisode? previouslyOn(
 
 /// The series watched last, in large: one tap to go on.
 class _ResumeCard extends ConsumerWidget {
-  const _ResumeCard(this.item, {this.onLongPress});
+  const _ResumeCard(this.item);
 
   final UpNext item;
-  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1181,7 +1082,6 @@ class _ResumeCard extends ConsumerWidget {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: () => _openWork(context, item),
-          onLongPress: onLongPress,
           child: Flex(
             direction: wide ? Axis.horizontal : Axis.vertical,
             crossAxisAlignment: wide
@@ -1378,7 +1278,7 @@ Future<void> markNextWatched(
 }
 
 /// « Accueil »: the week, the series to go on with, what comes soon, what
-/// to start. The whole list is in « À suivre ».
+/// to start. Every episode to watch is in « À suivre ».
 class TrackerAccueil extends ConsumerWidget {
   const TrackerAccueil({super.key});
 

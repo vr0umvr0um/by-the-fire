@@ -278,7 +278,7 @@ void main() {
     expect(r.title, 'Breaking Bad · S01E01');
   });
 
-  testWidgets('« À suivre »: films, search, playlist filter and views', (
+  testWidgets('« À suivre »: series only, search, playlist filter, views', (
     tester,
   ) async {
     follow();
@@ -292,27 +292,39 @@ void main() {
         addedAt: DateTime(2026, 12, 2),
       ),
     );
+    store.cacheShow(_airing(), language: 'fr');
+    store.putInLibrary(
+      LibraryEntry(
+        kind: TmdbKind.tv,
+        tmdbId: 100,
+        status: LibraryStatus.following,
+        title: 'Severance',
+        addedAt: DateTime(2026, 12, 2),
+      ),
+    );
     store.applySync({
       'available:["src1","tv",1396]': '{"langs":["fr"],"name":"Maison"}',
     });
     await start(tester);
-    expect(find.text('Films à voir'), findsOneWidget);
-    expect(find.text('Sorti en 1999'), findsOneWidget);
+    expect(find.text('Severance'), findsOneWidget);
+    // The films are on « Accueil » and in « Bibliothèque ».
+    expect(find.text('Films à voir'), findsNothing);
+    expect(find.text('Matrix'), findsNothing);
     expect(find.text('FR'), findsOneWidget); // Next to the playlist mark.
 
     await tester.tap(find.byTooltip('Dans ma playlist seulement'));
     await tester.pumpAndSettle();
-    expect(find.text('Matrix'), findsNothing);
+    expect(find.text('Severance'), findsNothing);
     expect(find.text('Breaking Bad'), findsOneWidget);
     await tester.tap(find.byTooltip('Tout afficher'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byTooltip('Chercher'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'matr');
+    await tester.enterText(find.byType(TextField), 'sever');
     await tester.pumpAndSettle();
     expect(find.text('Breaking Bad'), findsNothing);
-    expect(find.text('Matrix'), findsOneWidget);
+    expect(find.text('Severance'), findsOneWidget);
     await tester.tap(find.byTooltip('Fermer la recherche'));
     await tester.pumpAndSettle();
 
@@ -541,6 +553,7 @@ void main() {
         TmdbCandidate(id: id, title: title, originalTitle: title);
     await start(
       tester,
+      upNext: false,
       overrides: [
         sheetProvider((TmdbKind.movie, 603)).overrideWith(
           (ref) async =>
@@ -1245,7 +1258,7 @@ void main() {
       store.markEpisodes(show, [
         show.seasons.first.episodes.first,
       ], device: 'x');
-      await start(tester);
+      await start(tester, upNext: false);
       final picture = tester.getRect(find.byType(AspectRatio).first);
       final title = tester.getRect(find.text('Breaking Bad').first);
       expect(title.bottom, lessThan(size.height));

@@ -200,7 +200,7 @@ Duration _releaseRefresh(DateTime? released, DateTime now) =>
     ? const Duration(days: 60)
     : const Duration(days: 1);
 
-/// The movies of « À voir », for « À suivre ». Their release days are kept
+/// The movies of « À voir », for « Accueil ». Their release days are kept
 /// on the device: only the new movies wait for TMDB.
 final watchlistFilmsProvider = FutureProvider<List<WatchlistFilm>>((ref) async {
   ref.watch(userDataRevisionProvider);
