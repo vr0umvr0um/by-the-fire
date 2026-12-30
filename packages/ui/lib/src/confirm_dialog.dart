@@ -1,12 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Asks before doing [action]; false when left. [careful]: « Annuler » has
-/// the focus, against a slip of the remote.
+/// Asks before doing [action]; false when left. [careful]: [cancel] has the
+/// focus, against a slip of the remote.
 Future<bool> confirm(
   BuildContext context, {
   required String title,
   required String text,
   required String action,
+  String cancel = 'Annuler',
   bool careful = false,
 }) async =>
     await showDialog<bool>(
@@ -18,7 +19,7 @@ Future<bool> confirm(
           TextButton(
             autofocus: careful,
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Annuler'),
+            child: Text(cancel),
           ),
           FilledButton(
             autofocus: !careful,

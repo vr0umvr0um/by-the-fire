@@ -38,29 +38,17 @@ Future<void> removeDownload(
   bool running = false,
 }) async {
   final downloads = ref.read(downloadsProvider.notifier);
-  final confirmed = await showDialog<bool>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: Text(
-        running
-            ? 'Arrêter le téléchargement ?'
-            : 'Supprimer le téléchargement ?',
-      ),
-      content: Text([e.title, ?e.subtitle].join(' · ')),
-      actions: [
-        TextButton(
-          autofocus: true,
-          onPressed: () => Navigator.pop(context, false),
-          child: Text(running ? 'Continuer le téléchargement' : 'Garder'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(context, true),
-          child: Text(running ? 'Arrêter' : 'Supprimer'),
-        ),
-      ],
-    ),
+  final confirmed = await confirm(
+    context,
+    title: running
+        ? 'Arrêter le téléchargement ?'
+        : 'Supprimer le téléchargement ?',
+    text: [e.title, ?e.subtitle].join(' · '),
+    action: running ? 'Arrêter' : 'Supprimer',
+    cancel: running ? 'Continuer le téléchargement' : 'Garder',
+    careful: true,
   );
-  if (confirmed ?? false) await downloads.remove(e);
+  if (confirmed) await downloads.remove(e);
 }
 
 /// The system's folder picker, replaced in the tests; null when cancelled.
@@ -222,33 +210,20 @@ class _DownloadOptionsState extends ConsumerState<_DownloadOptions> {
     }
     final many = videos.length > 1;
     final size = formatBytes(videos.fold(0, (sum, d) => sum + d.received));
-    final move = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(
-          many
-              ? 'Déplacer aussi les ${videos.length} vidéos déjà téléchargées ?'
-              : 'Déplacer aussi la vidéo déjà téléchargée ?',
-        ),
-        content: Text(
+    final move = await confirm(
+      context,
+      title: many
+          ? 'Déplacer aussi les ${videos.length} vidéos déjà téléchargées ?'
+          : 'Déplacer aussi la vidéo déjà téléchargée ?',
+      text:
           '$size à mettre dans ce dossier. Sinon, '
           '${many ? 'elles restent où elles sont et se lisent' : 'elle reste où elle est et se lit'} '
           'toujours ici.',
-        ),
-        actions: [
-          TextButton(
-            autofocus: true,
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Laisser'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Déplacer'),
-          ),
-        ],
-      ),
+      action: 'Déplacer',
+      cancel: 'Laisser',
+      careful: true,
     );
-    if (move != true || !mounted) return;
+    if (!move || !mounted) return;
     void progress(int done) {
       if (mounted && done < videos.length) {
         setState(() => _moving = '${done + 1} sur ${videos.length}');
