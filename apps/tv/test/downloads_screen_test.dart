@@ -114,6 +114,44 @@ void main() {
     expect(old.listSync(), isEmpty);
   });
 
+  testWidgets('a video, and a download cut off, are deleted once confirmed', (
+    tester,
+  ) async {
+    final dir = Directory.systemTemp.createTempSync('btf_delete');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    for (final (id, title) in [('7', 'Film'), ('8', 'Autre')]) {
+      File('${dir.path}/1-movie-$id.json').writeAsStringSync(
+        '{"source": 1, "kind": "movie", "id": "$id", "title": "$title", '
+        '"container": "mkv", "file": "$title.mkv"}',
+      );
+    }
+    File('${dir.path}/Film.mkv').writeAsStringSync('vidéo');
+    File('${dir.path}/1-movie-8.part').writeAsStringSync('vid');
+    await open(tester, FormFactor.desktop, downloads: dir);
+    // Two descriptions to read, a few disk accesses each.
+    for (var i = 0; i < 10 && find.text('Autre').evaluate().isEmpty; i++) {
+      await written(tester);
+    }
+    Finder delete(String title) => find.descendant(
+      of: find.widgetWithText(ListTile, title),
+      matching: find.byTooltip('Supprimer le téléchargement'),
+    );
+    await tester.tap(delete('Film'));
+    await written(tester);
+    await tester.tap(find.text('Garder'));
+    await written(tester);
+    expect(File('${dir.path}/Film.mkv').existsSync(), isTrue);
+
+    for (final title in ['Film', 'Autre']) {
+      await tester.tap(delete(title));
+      await written(tester);
+      await tester.tap(find.text('Supprimer'));
+      await written(tester);
+      expect(find.text(title), findsNothing);
+    }
+    expect(dir.listSync(), isEmpty);
+  });
+
   testWidgets('on Android, the folder is one of a few places', (tester) async {
     final dir = Directory.systemTemp.createTempSync('btf_pick');
     addTearDown(() => dir.deleteSync(recursive: true));

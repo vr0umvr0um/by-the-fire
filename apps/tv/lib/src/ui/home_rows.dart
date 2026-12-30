@@ -10,6 +10,7 @@ import '../data/guide.dart';
 import '../data/providers.dart';
 import '../data/reminders.dart';
 import '../data/source_account.dart';
+import 'downloads_screen.dart' show removeDownload;
 import 'edit_actions.dart';
 import 'focus_tile.dart';
 import 'followed_screen.dart' show followedProvider;
@@ -581,7 +582,7 @@ class HomeRows extends ConsumerWidget {
               if (d.status == DownloadStatus.done) d.entry,
           ];
           add(row, [
-            for (final e in done) _downloadCard(context, e, width: width),
+            for (final e in done) _downloadCard(context, ref, e, width: width),
           ]);
       }
     }
@@ -714,6 +715,7 @@ class HomeRows extends ConsumerWidget {
 
   Widget _downloadCard(
     BuildContext context,
+    WidgetRef ref,
     VodEntry e, {
     required double width,
   }) => CardTile(
@@ -738,6 +740,13 @@ class HomeRows extends ConsumerWidget {
         builder: (_) => VodPlayerScreen(queue: [e], index: 0),
       ),
     ),
+    onLongPress: () => showActions(context, e.title, [
+      EditAction(
+        Icons.delete_outline,
+        'Supprimer le téléchargement',
+        () => removeDownload(context, ref, e),
+      ),
+    ]),
   );
 }
 

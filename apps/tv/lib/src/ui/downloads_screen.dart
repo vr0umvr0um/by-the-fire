@@ -30,35 +30,38 @@ String downloadLine(Download d) => switch (d.status) {
   DownloadStatus.failed => 'Interrompu, à reprendre',
 };
 
-/// Asked before a file, or the part already received, is thrown away.
-Future<bool> _confirmRemove(
+/// Throws a file, or the part already received, away, once confirmed.
+Future<void> removeDownload(
   BuildContext context,
+  WidgetRef ref,
   VodEntry e, {
   bool running = false,
-}) async =>
-    await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(
-          running
-              ? 'Arrêter le téléchargement ?'
-              : 'Supprimer le téléchargement ?',
-        ),
-        content: Text([e.title, ?e.subtitle].join(' · ')),
-        actions: [
-          TextButton(
-            autofocus: true,
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(running ? 'Continuer le téléchargement' : 'Garder'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(running ? 'Arrêter' : 'Supprimer'),
-          ),
-        ],
+}) async {
+  final downloads = ref.read(downloadsProvider.notifier);
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(
+        running
+            ? 'Arrêter le téléchargement ?'
+            : 'Supprimer le téléchargement ?',
       ),
-    ) ??
-    false;
+      content: Text([e.title, ?e.subtitle].join(' · ')),
+      actions: [
+        TextButton(
+          autofocus: true,
+          onPressed: () => Navigator.pop(context, false),
+          child: Text(running ? 'Continuer le téléchargement' : 'Garder'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, true),
+          child: Text(running ? 'Arrêter' : 'Supprimer'),
+        ),
+      ],
+    ),
+  );
+  if (confirmed ?? false) await downloads.remove(e);
+}
 
 /// The system's folder picker, replaced in the tests; null when cancelled.
 final pickFolderProvider = Provider<Future<String?> Function(String? from)>(
@@ -95,17 +98,11 @@ class DownloadButton extends ConsumerWidget {
       DownloadStatus.done => IconButton(
         tooltip: 'Téléchargé · supprimer',
         icon: const Icon(Icons.download_done, color: BtfColors.rose),
-        onPressed: () async {
-          if (await _confirmRemove(context, entry)) downloads.remove(entry);
-        },
+        onPressed: () => removeDownload(context, ref, entry),
       ),
       _ => IconButton(
         tooltip: 'Arrêter le téléchargement',
-        onPressed: () async {
-          if (await _confirmRemove(context, entry, running: true)) {
-            downloads.remove(entry);
-          }
-        },
+        onPressed: () => removeDownload(context, ref, entry, running: true),
         icon: SizedBox(
           width: 22,
           height: 22,
@@ -172,7 +169,19 @@ class DownloadsScreen extends ConsumerWidget {
                     ),
                 ],
               ),
-              trailing: DownloadButton(d.entry),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (d.status != DownloadStatus.done) DownloadButton(d.entry),
+                  if (d.status
+                      case DownloadStatus.done || DownloadStatus.failed)
+                    IconButton(
+                      tooltip: 'Supprimer le téléchargement',
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: () => removeDownload(context, ref, d.entry),
+                    ),
+                ],
+              ),
               onTap: d.status == DownloadStatus.done
                   ? () => Navigator.of(context).push(
                       MaterialPageRoute<void>(
