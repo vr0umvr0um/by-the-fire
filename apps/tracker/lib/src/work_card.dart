@@ -42,16 +42,8 @@ class WorkCard extends ConsumerWidget {
         onActions: () => _menu(context, ref, kept != null),
         child: InkWell(
           borderRadius: BorderRadius.circular(6),
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => WorkScreen(
-                kind: kind,
-                id: work.id,
-                title: work.title,
-                candidate: work,
-              ),
-            ),
-          ),
+          onTap: () =>
+              openWork(context, kind, work.id, work.title, candidate: work),
           onLongPress: () => _menu(context, ref, kept != null),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

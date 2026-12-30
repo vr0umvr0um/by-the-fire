@@ -394,16 +394,7 @@ class _WorkTile extends StatelessWidget {
             semanticLabel: 'Dans la bibliothèque',
           )
         : null,
-    onTap: () => Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => WorkScreen(
-          kind: kind,
-          id: work.id,
-          title: work.title,
-          candidate: work,
-        ),
-      ),
-    ),
+    onTap: () => openWork(context, kind, work.id, work.title, candidate: work),
   );
 }
 

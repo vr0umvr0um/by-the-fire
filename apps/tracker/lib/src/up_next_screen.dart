@@ -464,40 +464,6 @@ class _UpNextScreenState extends ConsumerState<UpNextScreen> {
     });
   }
 
-  /// Marks [episodes] watched [at] a day already chosen, else on the day
-  /// asked.
-  Future<void> _mark(
-    UpNext item,
-    List<ShowEpisode> episodes, {
-    DateTime? at,
-  }) async {
-    final show = item.show;
-    if (show == null || episodes.isEmpty) return;
-    final tracker = ref.read(trackerProvider);
-    if (at != null) {
-      tracker.markEpisodes(show, episodes, at: at);
-    } else if (!await markEpisodesAsked(context, ref, show, episodes) ||
-        !mounted) {
-      return;
-    }
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            episodes.length == 1
-                ? '${item.entry.title} · ${episodes.single.code} vu'
-                : '${item.entry.title} · ${episodes.length} épisodes vus',
-          ),
-          action: SnackBarAction(
-            label: 'Annuler',
-            onPressed: () =>
-                tracker.markEpisodes(show, episodes, watched: false),
-          ),
-        ),
-      );
-  }
-
   /// « Vu jusqu'à… »: the episodes out from the next one, to choose from.
   Future<void> _watchedUpTo(UpNext item) async {
     final show = item.show!;
@@ -524,7 +490,7 @@ class _UpNextScreenState extends ConsumerState<UpNextScreen> {
       ),
     );
     if (last != null && mounted) {
-      _mark(item, _store.unwatchedUpTo(show, last));
+      _markWatched(context, ref, item, _store.unwatchedUpTo(show, last));
     }
   }
 
@@ -540,7 +506,8 @@ class _UpNextScreenState extends ConsumerState<UpNextScreen> {
     );
     if (day == null || !mounted) return;
     // Noon: the day stays the same whatever the time zone.
-    _mark(item, [next], at: DateTime(day.year, day.month, day.day, 12));
+    final noon = DateTime(day.year, day.month, day.day, 12);
+    _markWatched(context, ref, item, [next], at: noon);
   }
 
   Future<void> _actions(UpNext item) async {
@@ -605,7 +572,12 @@ class _UpNextScreenState extends ConsumerState<UpNextScreen> {
                   action(
                     Icons.done_all,
                     'Toute la saison ${next.season} vue',
-                    () => _mark(item, _store.unwatchedUpTo(show, season.last)),
+                    () => _markWatched(
+                      context,
+                      ref,
+                      item,
+                      _store.unwatchedUpTo(show, season.last),
+                    ),
                   ),
                   action(
                     Icons.event,
@@ -727,7 +699,7 @@ class _UpNextScreenState extends ConsumerState<UpNextScreen> {
                   poster: i.entry.poster,
                   title: i.entry.title,
                   line: i.progress?.next?.code ?? '',
-                  onTap: () => _openWork(context, i),
+                  onTap: () => _open(context, i.entry),
                   onLongPress: () => _actions(i),
                 ),
             ]),
@@ -1027,19 +999,14 @@ class _CompactTile extends ConsumerWidget {
               onPressed: () => markNextWatched(context, ref, item),
             )
           : null,
-      onTap: () => _openWork(context, item),
+      onTap: () => _open(context, item.entry),
       onLongPress: onLongPress,
     );
   }
 }
 
-void _openFilm(BuildContext context, LibraryEntry e) =>
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) =>
-            WorkScreen(kind: TmdbKind.movie, id: e.tmdbId, title: e.title),
-      ),
-    );
+void _open(BuildContext context, LibraryEntry e) =>
+    openWork(context, e.kind, e.tmdbId, e.title);
 
 /// The episode before [next], to be reminded of after three weeks without
 /// the series ([lastWatched]); null sooner, or without its summary.
@@ -1081,7 +1048,7 @@ class _ResumeCard extends ConsumerWidget {
       child: Card(
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: () => _openWork(context, item),
+          onTap: () => _open(context, item.entry),
           child: Flex(
             direction: wide ? Axis.horizontal : Axis.vertical,
             crossAxisAlignment: wide
@@ -1182,16 +1149,6 @@ class _ResumeCard extends ConsumerWidget {
   }
 }
 
-void _openWork(BuildContext context, UpNext item) => Navigator.of(context).push(
-  MaterialPageRoute<void>(
-    builder: (_) => WorkScreen(
-      kind: TmdbKind.tv,
-      id: item.entry.tmdbId,
-      title: item.entry.title,
-    ),
-  ),
-);
-
 /// Swiping a series to the right marks its next episode watched (with a
 /// way back), as the check button does; to the left, its actions.
 class _Swipe extends ConsumerWidget {
@@ -1251,27 +1208,47 @@ class _Swipe extends ConsumerWidget {
   }
 }
 
-/// Marks the next episode of [item] watched, on the day asked, with
-/// « Annuler ».
+/// Marks the next episode of [item] watched, on the day asked.
 Future<void> markNextWatched(
   BuildContext context,
   WidgetRef ref,
   UpNext item,
 ) async {
+  if (item.progress?.next case final next?) {
+    await _markWatched(context, ref, item, [next]);
+  }
+}
+
+/// Marks [episodes] watched [at] a day already chosen, else on the day
+/// asked, with « Annuler ».
+Future<void> _markWatched(
+  BuildContext context,
+  WidgetRef ref,
+  UpNext item,
+  List<ShowEpisode> episodes, {
+  DateTime? at,
+}) async {
   final show = item.show;
-  final next = item.progress?.next;
-  if (show == null || next == null) return;
-  final messenger = ScaffoldMessenger.of(context);
-  if (!await markEpisodesAsked(context, ref, show, [next])) return;
+  if (show == null || episodes.isEmpty) return;
   final tracker = ref.read(trackerProvider);
+  final messenger = ScaffoldMessenger.of(context);
+  if (at != null) {
+    tracker.markEpisodes(show, episodes, at: at);
+  } else if (!await markEpisodesAsked(context, ref, show, episodes)) {
+    return;
+  }
   messenger
     ..hideCurrentSnackBar()
     ..showSnackBar(
       SnackBar(
-        content: Text('${item.entry.title} · ${next.code} vu'),
+        content: Text(
+          episodes.length == 1
+              ? '${item.entry.title} · ${episodes.single.code} vu'
+              : '${item.entry.title} · ${episodes.length} épisodes vus',
+        ),
         action: SnackBarAction(
           label: 'Annuler',
-          onPressed: () => tracker.markEpisodes(show, [next], watched: false),
+          onPressed: () => tracker.markEpisodes(show, episodes, watched: false),
         ),
       ),
     );
@@ -1351,7 +1328,7 @@ class TrackerAccueil extends ConsumerWidget {
                   poster: i.entry.poster,
                   title: i.entry.title,
                   line: i.progress?.next?.code ?? '',
-                  onTap: () => _openWork(context, i),
+                  onTap: () => _open(context, i.entry),
                 ),
             ]),
           ],
@@ -1363,7 +1340,7 @@ class TrackerAccueil extends ConsumerWidget {
                   poster: f.entry.poster,
                   title: f.entry.title,
                   line: filmLine(f, now),
-                  onTap: () => _openFilm(context, f.entry),
+                  onTap: () => _open(context, f.entry),
                 ),
             ]),
           ],
@@ -1474,7 +1451,7 @@ class _UpNextTile extends ConsumerWidget {
               onPressed: () => markNextWatched(context, ref, item),
             )
           : null,
-      onTap: () => _openWork(context, item),
+      onTap: () => _open(context, item.entry),
       onLongPress: onLongPress,
     );
   }

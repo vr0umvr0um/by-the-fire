@@ -108,11 +108,7 @@ class _HistoryTile extends StatelessWidget {
           '${episodes.length} épisodes · ${code(episodes.first)} à '
               '${code(episodes.last)}',
       }),
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => WorkScreen(kind: kind, id: id, title: title),
-        ),
-      ),
+      onTap: () => openWork(context, kind, id, title),
     );
   }
 }

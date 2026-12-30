@@ -226,11 +226,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
           contentPadding: EdgeInsets.zero,
           title: Text(title),
           trailing: Text('$rating/10'),
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => WorkScreen(kind: kind, id: id, title: title),
-            ),
-          ),
+          onTap: () => openWork(context, kind, id, title),
         ),
     ];
   }

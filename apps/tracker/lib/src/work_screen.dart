@@ -11,6 +11,19 @@ import 'person_screen.dart';
 import 'poster.dart';
 import 'work_card.dart';
 
+void openWork(
+  BuildContext context,
+  TmdbKind kind,
+  int id,
+  String title, {
+  TmdbCandidate? candidate,
+}) => Navigator.of(context).push(
+  MaterialPageRoute<void>(
+    builder: (_) =>
+        WorkScreen(kind: kind, id: id, title: title, candidate: candidate),
+  ),
+);
+
 /// A series or a movie: its place in the library, its note, and for a
 /// series every season and episode to mark.
 class WorkScreen extends ConsumerWidget {

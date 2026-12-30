@@ -598,13 +598,6 @@ Future<void> _chooseFilter(
   );
 }
 
-void _open(BuildContext context, TmdbKind kind, int id, String title) =>
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => WorkScreen(kind: kind, id: id, title: title),
-      ),
-    );
-
 class _Sections extends StatefulWidget {
   const _Sections({required this.sections, required this.empty});
 
@@ -746,7 +739,7 @@ class _PosterCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) => InkWell(
     borderRadius: BorderRadius.circular(6),
-    onTap: () => _open(context, kind, id, title),
+    onTap: () => openWork(context, kind, id, title),
     onLongPress: () => rateWork(context, ref, kind, id),
     onSecondaryTap: () => rateWork(context, ref, kind, id),
     child: LayoutBuilder(
