@@ -281,6 +281,9 @@ class Downloads extends Notifier<Map<String, Download>> {
   /// provider can be asked.
   final _wanted = <String, VodEntry>{};
 
+  /// Removed since the launch: [_read] may have seen their files before.
+  final _removed = <String>{};
+
   @override
   Map<String, Download> build() {
     ref.onDispose(() {
@@ -313,6 +316,10 @@ class Downloads extends Notifier<Map<String, Download>> {
       }
     }
     if (!ref.mounted) return;
+    for (final key in _removed) {
+      found.remove(key);
+      if (!state.containsKey(key)) _wanted.remove(key);
+    }
     state = {...found, ...state};
     if (_wanted.isNotEmpty) unawaited(_run());
   }
@@ -509,10 +516,9 @@ class Downloads extends Notifier<Map<String, Download>> {
 
   /// Adds [entries] to the queue (those already there are left as they are).
   Future<void> add(Iterable<VodEntry> entries) async {
-    final next = {...state};
     for (final e in entries) {
       final key = downloadKey(e);
-      final d = next[key];
+      final d = state[key];
       if (d != null && d.status != DownloadStatus.failed) continue;
       // What was received is in its first folder.
       final dir = d != null && await d.dir.exists() ? d.dir : await _dir;
@@ -527,15 +533,17 @@ class Downloads extends Notifier<Map<String, Download>> {
         status = DownloadStatus.failed; // A disk unplugged.
         error = _reason(e);
       }
-      next[key] = Download(
-        e,
-        dir: dir,
-        status: status,
-        received: d?.received ?? 0,
-        error: error,
-      );
+      state = {
+        ...state,
+        key: Download(
+          e,
+          dir: dir,
+          status: status,
+          received: d?.received ?? 0,
+          error: error,
+        ),
+      };
     }
-    state = next;
     unawaited(_run());
   }
 
@@ -551,6 +559,7 @@ class Downloads extends Notifier<Map<String, Download>> {
     final dir = state[key]?.dir ?? await _dir;
     state = {...state}..remove(key);
     _wanted.remove(key);
+    _removed.add(key);
     for (final f in [
       ?video,
       for (final ext in ['.part', '.json', '.next']) File(_path(dir, key, ext)),
@@ -594,11 +603,11 @@ class Downloads extends Notifier<Map<String, Download>> {
           _retryLater();
           break;
         }
-        // Removed meanwhile.
-        if (!state.containsKey(next.key)) continue;
         await host.keepGoing(
           [next.value.entry.title, ?next.value.entry.subtitle].join(' · '),
         );
+        // Removed meanwhile.
+        if (!state.containsKey(next.key)) continue;
         await _download(next.key, next.value);
         if (!ref.mounted) return;
       }

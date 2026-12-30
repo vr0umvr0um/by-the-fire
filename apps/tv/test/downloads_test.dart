@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -26,13 +27,17 @@ const entry = VodEntry(
 
 class _Host extends DownloadHost {
   int? free;
+  Future<void>? gate;
   final asked = <String?>[];
 
   @override
   Future<int?> freeSpace(Directory dir) async => free;
 
   @override
-  Future<void> keepGoing(String? title) async => asked.add(title);
+  Future<void> keepGoing(String? title) async {
+    asked.add(title);
+    await gate;
+  }
 }
 
 void main() {
@@ -534,6 +539,61 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 200));
     expect(ranges, hasLength(1));
     expect(c.read(downloadsProvider), isEmpty);
+    expect(dir.listSync(), isEmpty);
+  });
+
+  test('removed while the folders are read, it does not come back', () async {
+    final other = await Directory.systemTemp.createTemp('btf_other');
+    addTearDown(() => other.delete(recursive: true));
+    Future<void> describe(Directory folder, String id) => File(
+      '${folder.path}/3-episode-$id.json',
+    ).writeAsString(jsonEncode({'source': 3, 'kind': 'episode', 'id': id}));
+    // Read first, then a folder long to read.
+    store.setSetting(downloadDirsKey, other.path);
+    await describe(other, entry.externalId);
+    for (var i = 0; i < 500; i++) {
+      await describe(dir, 'x$i');
+    }
+    wifi = false;
+    final c = container();
+    final downloads = c.read(downloadsProvider.notifier);
+    await downloads.add([entry]);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(c.read(downloadsProvider), hasLength(1));
+    await downloads.remove(entry);
+    for (var i = 0; i < 500 && c.read(downloadsProvider).isEmpty; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(c.read(downloadsProvider), hasLength(500));
+    expect(c.read(downloadsProvider), isNot(contains(downloadKey(entry))));
+  });
+
+  test('removed while others are added, it does not come back', () async {
+    final c = container();
+    final downloads = c.read(downloadsProvider.notifier);
+    await downloads.add([entry]);
+    await settled(c);
+    final adding = downloads.add([after]);
+    await downloads.remove(entry);
+    await adding;
+    await settled(c, after);
+    expect(c.read(downloadsProvider).keys, [downloadKey(after)]);
+  });
+
+  test('removed just before it starts, it is not downloaded', () async {
+    final gate = Completer<void>();
+    host.gate = gate.future;
+    final c = container();
+    final downloads = c.read(downloadsProvider.notifier);
+    await downloads.add([entry]);
+    for (var i = 0; i < 100 && host.asked.isEmpty; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    expect(host.asked, hasLength(1));
+    await downloads.remove(entry);
+    gate.complete();
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(ranges, isEmpty);
     expect(dir.listSync(), isEmpty);
   });
 
