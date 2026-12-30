@@ -55,6 +55,28 @@ void main() {
     expect(find.text('Comptage…'), findsNothing);
   });
 
+  testWidgets('a TMDB key given up is not there when asked again', (
+    tester,
+  ) async {
+    await open(tester, FormFactor.desktop);
+    await tester.tap(find.text('Ajouter une clé TMDB'));
+    await tester.pump();
+    // The tests have no network: the key cannot be checked.
+    await tester.enterText(find.byType(TextField), 'abandon');
+    await tester.tap(find.text('Enregistrer'));
+    await tester.pumpAndSettle();
+    final error = find.text('TMDB ne répond pas. Réessaie plus tard.');
+    expect(error, findsOneWidget);
+
+    await tester.tap(find.text('Annuler'));
+    await tester.pump();
+    await tester.tap(find.text('Ajouter une clé TMDB'));
+    await tester.pump();
+    expect(error, findsNothing);
+    final field = tester.widget<TextField>(find.byType(TextField));
+    expect(field.controller!.text, isEmpty);
+  });
+
   testWidgets('on a phone, the names of the home rows have room', (
     tester,
   ) async {

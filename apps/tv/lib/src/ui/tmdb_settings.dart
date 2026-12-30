@@ -127,7 +127,11 @@ class _TmdbSettingsTileState extends ConsumerState<TmdbSettingsTile> {
               ),
               const SizedBox(width: 8),
               TextButton(
-                onPressed: () => setState(() => _editing = false),
+                onPressed: () => setState(() {
+                  _editing = false;
+                  _error = null;
+                  _key.clear();
+                }),
                 child: const Text('Annuler'),
               ),
             ],
