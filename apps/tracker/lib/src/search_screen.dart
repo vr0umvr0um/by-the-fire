@@ -356,7 +356,7 @@ class _YearDialogState extends State<_YearDialog> {
         onPressed: () => Navigator.of(context).pop(),
         child: const Text('Annuler'),
       ),
-      FilledButton(onPressed: _submit, child: const Text('OK')),
+      FilledButton(onPressed: _submit, child: const Text('Filtrer')),
     ],
   );
 }

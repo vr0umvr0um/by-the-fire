@@ -984,7 +984,7 @@ void main() {
     await tester.tap(find.text('Année'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, '2008');
-    await tester.tap(find.text('OK'));
+    await tester.tap(find.text('Filtrer'));
     await tester.pumpAndSettle();
     expect(find.text('Année 2008'), findsOneWidget);
     expect(find.textContaining('Ajoute ta clé TMDB'), findsOneWidget);
