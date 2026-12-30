@@ -170,7 +170,7 @@ class _TmdbSettingsTileState extends ConsumerState<TmdbSettingsTile> {
         const Text(
           'Ce produit utilise l’API TMDB mais n’est ni approuvé ni certifié '
           'par TMDB.',
-          style: TextStyle(fontSize: 11, color: BtfColors.blush),
+          style: TextStyle(fontSize: 12, color: BtfColors.blush),
         ),
       ],
     );

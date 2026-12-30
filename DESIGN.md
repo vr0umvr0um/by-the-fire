@@ -62,6 +62,7 @@ Police système de Material (Roboto sur Android, Segoe UI sur Windows) : pas de 
 |---|---|
 | Titre d'écran | `AppBar` |
 | Titre de section | `titleMedium` en `rose` |
+| Titre d'un bloc des réglages | `titleLarge` |
 | Sous-titre de section | 13, `blush` |
 | Texte courant | taille par défaut, blanc |
 | Ligne secondaire (durée, date, compteur) | 12, `blush` |
