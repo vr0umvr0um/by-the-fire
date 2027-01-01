@@ -21,6 +21,7 @@ import 'player_extras.dart' show sleepLabel;
 import 'screen_message.dart';
 import 'tmdb_correction.dart';
 import 'vod_player_screen.dart';
+import 'work_showcase.dart';
 import 'works_screen.dart';
 
 /// What TMDB advises after a work, then the works like it; empty offline
@@ -144,7 +145,10 @@ class _WorkScreenState extends ConsumerState<WorkScreen> {
 
     final ({String? plot, String? original, String? genre, double? rating})
     info;
+    final tv = ref.watch(formFactorProvider).isTv;
     Widget? body;
+    // On a TV, in the header: what one most often came for.
+    Widget? play;
     switch (_item.kind) {
       case ContentKind.movie:
         final details = ref
@@ -161,6 +165,7 @@ class _WorkScreenState extends ConsumerState<WorkScreen> {
           categories: categories,
           journal: journal,
         );
+        if (tv) play = _moviePlay(store, versions);
       case ContentKind.series:
         final version = versions[_version.clamp(0, versions.length - 1)];
         final details = ref.watch(
@@ -172,7 +177,7 @@ class _WorkScreenState extends ConsumerState<WorkScreen> {
           genre: details.value?.genre,
           rating: lead.tmdb?.rating ?? details.value?.rating ?? lead.rating,
         );
-        body = _XtreamSeries(
+        final series = _XtreamSeries(
           versions: versions,
           categories: categories,
           version: _version,
@@ -185,6 +190,8 @@ class _WorkScreenState extends ConsumerState<WorkScreen> {
           onSeason: (s) => setState(() => _season = s),
           journal: journal,
         );
+        body = series;
+        if (tv) play = series.play(context, ref);
       case ContentKind.live || ContentKind.episode:
         info = (plot: null, original: null, genre: null, rating: null);
     }
@@ -195,8 +202,9 @@ class _WorkScreenState extends ConsumerState<WorkScreen> {
       null => null,
     };
     final header = _Header(
+      play: play,
+      tv: tv,
       trailer: sheet?.trailerUrl,
-      cast: sheet?.cast ?? const [],
       item: lead,
       original: info.original,
       genre: info.genre,
@@ -225,26 +233,62 @@ class _WorkScreenState extends ConsumerState<WorkScreen> {
       },
       onRate: () => _rate(lead),
     );
-    return Scaffold(
+    final page = ListView(
+      padding: EdgeInsets.fromLTRB(20, tv ? 0 : 20, 20, 20),
+      children: [
+        header,
+        const SizedBox(height: 24),
+        ?body,
+        if (sheet != null) _Cast(sheet.cast),
+        if (sheet != null && lead.tmdb != null)
+          _Related(
+            sourceId: source.id,
+            kind: _listKind(lead),
+            tmdbId: lead.tmdb!.id,
+            saga: sheet.collection,
+          ),
+      ],
+    );
+    final scaffold = Scaffold(
+      backgroundColor: tv ? Colors.transparent : null,
       // The same title as the header: TMDB's, in the user's language.
       appBar: AppBar(
+        backgroundColor: tv ? Colors.transparent : null,
         title: Text(lead.renamed ? lead.title : lead.tmdb?.title ?? lead.title),
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          header,
-          const SizedBox(height: 24),
-          ?body,
-          if (sheet != null) _Cast(sheet.cast),
-          if (sheet != null && lead.tmdb != null)
-            _Related(
-              sourceId: source.id,
-              kind: _listKind(lead),
-              tmdbId: lead.tmdb!.id,
-              saga: sheet.collection,
-            ),
-        ],
+      body: page,
+    );
+    if (!tv) return scaffold;
+    return ColoredBox(
+      color: Theme.of(context).scaffoldBackgroundColor,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [WorkBackdrop(lead.tmdb?.backdropUrl), scaffold],
+      ),
+    );
+  }
+
+  /// The version left in the middle last, else the first one (the user's
+  /// languages come first).
+  Widget _moviePlay(CatalogStore store, List<CatalogItem> versions) {
+    final saved = store.progressOfWork(_item.sourceId, _item.groupKey);
+    PlaybackProgress? begun;
+    var version = versions.first;
+    for (final v in versions) {
+      final p = saved[v.externalId];
+      if (p == null || !p.resumable) continue;
+      if (begun == null || p.updatedAt.isAfter(begun.updatedAt)) {
+        begun = p;
+        version = v;
+      }
+    }
+    return _PlayButton(
+      begun == null ? 'Lire' : 'Reprendre à ${formatPlayTime(begun.position)}',
+      onPressed: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) =>
+              VodPlayerScreen(queue: [movieEntry(version)], index: 0),
+        ),
       ),
     );
   }
@@ -448,12 +492,13 @@ class _Header extends StatelessWidget {
     required this.onFavorite,
     required this.onEdit,
     required this.compact,
+    this.tv = false,
+    this.play,
     this.inList,
     this.onList,
     this.myRating,
     this.onRate,
     this.trailer,
-    this.cast = const [],
     this.original,
     this.genre,
     this.rating,
@@ -473,7 +518,6 @@ class _Header extends StatelessWidget {
   /// YouTube page of the trailer (TMDB), opened in SmartTube when there,
   /// else in the YouTube app or the browser.
   final Uri? trailer;
-  final List<TmdbCastMember> cast;
   final String? original;
   final String? genre;
   final double? rating;
@@ -482,6 +526,12 @@ class _Header extends StatelessWidget {
   final VoidCallback onFavorite;
   final VoidCallback onEdit;
   final bool compact;
+
+  /// Icons alone, their name under the one focused.
+  final bool tv;
+
+  /// Before the other buttons.
+  final Widget? play;
 
   @override
   Widget build(BuildContext context) {
@@ -494,6 +544,18 @@ class _Header extends StatelessWidget {
       if (rating != null && rating! > 0 && rating! < 10)
         '★ ${rating!.toStringAsFixed(1).replaceAll('.', ',')}',
     ].join(' · ');
+    Widget action(
+      IconData icon,
+      String label,
+      VoidCallback? onPressed, {
+      bool on = false,
+    }) => tv
+        ? _IconAction(icon, label, onPressed, on: on)
+        : OutlinedButton.icon(
+            icon: Icon(icon, color: on ? BtfColors.rose : null),
+            label: Text(label),
+            onPressed: onPressed,
+          );
     final text = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -519,30 +581,14 @@ class _Header extends StatelessWidget {
         ],
         if (plot != null) ...[
           const SizedBox(height: 12),
-          Text(plot!, maxLines: 8, overflow: TextOverflow.ellipsis),
-        ],
-        // The main actors, each with their role: read at a glance.
-        if (cast.isNotEmpty) ...[
-          const SizedBox(height: 10),
-          Text.rich(
-            TextSpan(
-              children: [
-                const TextSpan(
-                  text: 'Avec ',
-                  style: TextStyle(color: BtfColors.blush),
-                ),
-                TextSpan(
-                  text: [
-                    for (final c in cast.take(6))
-                      c.character == null || c.character!.isEmpty
-                          ? c.name
-                          : '${c.name} (${c.character})',
-                  ].join(', '),
-                ),
-              ],
+          // Short lines: read from a couch.
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: Text(
+              plot!,
+              maxLines: tv ? 5 : 8,
+              overflow: TextOverflow.ellipsis,
             ),
-            maxLines: 3,
-            overflow: TextOverflow.ellipsis,
           ),
         ],
         const SizedBox(height: 12),
@@ -550,65 +596,34 @@ class _Header extends StatelessWidget {
           spacing: 8,
           runSpacing: 8,
           children: [
-            OutlinedButton.icon(
-              icon: Icon(
-                favorite ? Icons.star : Icons.star_border,
-                color: favorite ? BtfColors.rose : null,
-              ),
-              label: Text(
-                favorite ? 'Dans mes favoris' : 'Ajouter aux favoris',
-              ),
-              onPressed: onFavorite,
+            ?play,
+            action(
+              favorite ? Icons.star : Icons.star_border,
+              favorite ? 'Dans mes favoris' : 'Ajouter aux favoris',
+              onFavorite,
+              on: favorite,
             ),
-            if (inList != null)
-              OutlinedButton.icon(
-                icon: Icon(
-                  inList! ? Icons.bookmark : Icons.bookmark_border,
-                  color: inList! ? BtfColors.rose : null,
-                ),
-                label: Text(inList! ? 'Dans ma liste' : 'Ajouter à ma liste'),
-                onPressed: onList,
+            if (inList case final inList?) ...[
+              action(
+                inList ? Icons.bookmark : Icons.bookmark_border,
+                inList ? 'Dans ma liste' : 'Ajouter à ma liste',
+                onList,
+                on: inList,
               ),
-            if (inList != null)
-              OutlinedButton.icon(
-                icon: Icon(
-                  myRating == null ? Icons.thumb_up_outlined : Icons.thumb_up,
-                  color: myRating == null ? null : BtfColors.rose,
-                ),
-                label: Text(
-                  myRating == null ? 'Noter' : 'Ma note : $myRating/10',
-                ),
-                onPressed: onRate,
+              action(
+                myRating == null ? Icons.thumb_up_outlined : Icons.thumb_up,
+                myRating == null ? 'Noter' : 'Ma note : $myRating/10',
+                onRate,
+                on: myRating != null,
               ),
+            ],
             if (trailer case final url?)
-              OutlinedButton.icon(
-                icon: const Icon(Icons.smart_display_outlined),
-                label: const Text('Bande-annonce'),
-                onPressed: () async {
-                  final opened =
-                      await openInSmartTube(url) ||
-                      await launchUrl(
-                        url,
-                        mode: LaunchMode.externalApplication,
-                      ).catchError((Object _) => false);
-                  if (!opened && context.mounted) {
-                    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'Impossible d’ouvrir la bande-annonce : ni '
-                          'SmartTube, ni YouTube, ni navigateur sur cet '
-                          'appareil.',
-                        ),
-                      ),
-                    );
-                  }
-                },
+              action(
+                Icons.smart_display_outlined,
+                'Bande-annonce',
+                () => _openTrailer(context, url),
               ),
-            OutlinedButton.icon(
-              icon: const Icon(Icons.edit_outlined),
-              label: const Text('Modifier'),
-              onPressed: onEdit,
-            ),
+            action(Icons.edit_outlined, 'Modifier', onEdit),
           ],
         ),
       ],
@@ -632,6 +647,106 @@ class _Header extends StatelessWidget {
       ],
     );
   }
+}
+
+Future<void> _openTrailer(BuildContext context, Uri url) async {
+  final opened =
+      await openInSmartTube(url) ||
+      await launchUrl(
+        url,
+        mode: LaunchMode.externalApplication,
+      ).catchError((Object _) => false);
+  if (!opened && context.mounted) {
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Impossible d’ouvrir la bande-annonce : ni SmartTube, ni YouTube, '
+          'ni navigateur sur cet appareil.',
+        ),
+      ),
+    );
+  }
+}
+
+/// « Lire », « Reprendre… »: large, and where the remote arrives.
+class _PlayButton extends StatelessWidget {
+  const _PlayButton(
+    this.label, {
+    required this.onPressed,
+    this.icon = Icons.play_arrow,
+  });
+
+  final String label;
+  final IconData icon;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: 420),
+    child: FilledButton.icon(
+      autofocus: true,
+      style: FilledButton.styleFrom(
+        minimumSize: const Size(160, 48),
+        textStyle: Theme.of(context).textTheme.titleMedium,
+      ).merge(focusRing),
+      icon: Icon(icon, size: 28),
+      label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+      onPressed: onPressed,
+    ),
+  );
+}
+
+/// An icon whose name is written under it when the remote is on it.
+class _IconAction extends StatefulWidget {
+  const _IconAction(this.icon, this.label, this.onPressed, {required this.on});
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onPressed;
+  final bool on;
+
+  @override
+  State<_IconAction> createState() => _IconActionState();
+}
+
+class _IconActionState extends State<_IconAction> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onFocusChange: (focused) => setState(() => _focused = focused),
+        child: IconButton(
+          constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+          tooltip: widget.label,
+          icon: Icon(widget.icon, color: widget.on ? BtfColors.rose : null),
+          onPressed: widget.onPressed,
+        ),
+      ),
+      SizedBox(
+        width: 48,
+        height: MediaQuery.textScalerOf(context).scale(20),
+        child: _focused
+            ? OverflowBox(
+                maxWidth: double.infinity,
+                child: ExcludeSemantics(
+                  child: Text(
+                    widget.label,
+                    style: const TextStyle(
+                      color: BtfColors.blush,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              )
+            : null,
+      ),
+    ],
+  );
 }
 
 class _SectionTitle extends StatelessWidget {
@@ -675,7 +790,8 @@ class _MovieVersions extends ConsumerWidget {
       category: categories[v.categoryExternalId],
       progress: saved[v.externalId],
       watched: watched,
-      autofocus: i == 0,
+      // On a TV, the focus starts on « Lire », above.
+      autofocus: i == 0 && downloads,
       trailing: downloads ? DownloadButton(movieEntry(v)) : null,
       onPlay: (resume) => Navigator.of(context).push(
         MaterialPageRoute<void>(
@@ -857,6 +973,15 @@ class _VersionLabel extends StatelessWidget {
   );
 }
 
+typedef _SeriesPlan = ({
+  Map<String, PlaybackProgress> saved,
+  PlaybackProgress? lastWatched,
+  ({int index, bool resume})? next,
+  int shown,
+  TmdbEpisode? Function(SeriesEpisode) tmdbOf,
+  List<VodEntry> queue,
+});
+
 /// Xtream series: choice of version, then seasons and episodes, loaded from
 /// the provider when the page opens.
 class _XtreamSeries extends ConsumerWidget {
@@ -883,7 +1008,8 @@ class _XtreamSeries extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final current = versions[version.clamp(0, versions.length - 1)];
-    final children = <Widget>[..._versionPicker()];
+    final tv = ref.watch(formFactorProvider).isTv;
+    final children = <Widget>[..._versionPicker(focus: !tv)];
     switch (details) {
       case AsyncData(value: final d?) when d.seasons.isNotEmpty:
         children.addAll(_episodes(context, ref, current, d));
@@ -906,7 +1032,7 @@ class _XtreamSeries extends ConsumerWidget {
     );
   }
 
-  List<Widget> _versionPicker() => [
+  List<Widget> _versionPicker({required bool focus}) => [
     // Like a movie: one line per version, with its languages, subtitles,
     // quality and category; the chosen one shows its episodes.
     _SectionTitle(
@@ -922,7 +1048,7 @@ class _XtreamSeries extends ConsumerWidget {
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 260),
               child: FocusTile(
-                autofocus: i == version,
+                autofocus: focus && i == version,
                 selected: i == version,
                 onTap: () => onVersion(i),
                 child: _VersionLabel(
@@ -938,7 +1064,7 @@ class _XtreamSeries extends ConsumerWidget {
         Padding(
           padding: const EdgeInsets.only(bottom: 6),
           child: FocusTile(
-            autofocus: i == version,
+            autofocus: focus && i == version,
             selected: i == version,
             onTap: () => onVersion(i),
             child: Row(
@@ -963,12 +1089,52 @@ class _XtreamSeries extends ConsumerWidget {
     const SizedBox(height: 20),
   ];
 
-  List<Widget> _episodes(
+  /// « Reprendre », « Épisode suivant » or the first episode, for the header.
+  Widget? play(BuildContext context, WidgetRef ref) {
+    final current = versions[version.clamp(0, versions.length - 1)];
+    switch (details) {
+      case AsyncData(value: final d?) when d.seasons.isNotEmpty:
+        final (:next, :queue, saved: _, lastWatched: _, shown: _, tmdbOf: _) =
+            _plan(ref, current, d);
+        final index = next?.index ?? 0;
+        final what = next == null
+            ? 'Lire'
+            : next.resume
+            ? 'Reprendre'
+            : 'Épisode suivant';
+        return _PlayButton(
+          '$what · ${queue[index].subtitle}',
+          onPressed: () => _open(context, queue, index),
+        );
+      case AsyncData():
+        return null;
+      case AsyncError():
+        return _PlayButton(
+          'Réessayer',
+          icon: Icons.refresh,
+          onPressed: () => ref.invalidate(
+            seriesDetailsProvider((current.sourceId, current.externalId)),
+          ),
+        );
+      default:
+        return _PlayButton('Chargement…', onPressed: () {});
+    }
+  }
+
+  void _open(
     BuildContext context,
-    WidgetRef ref,
-    CatalogItem current,
-    SeriesDetails d,
-  ) {
+    List<VodEntry> queue,
+    int index, {
+    bool resume = true,
+  }) => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) =>
+          VodPlayerScreen(queue: queue, index: index, resume: resume),
+    ),
+  );
+
+  /// What was seen, what comes next and the season shown.
+  _SeriesPlan _plan(WidgetRef ref, CatalogItem current, SeriesDetails d) {
     final seasons = d.seasons.keys.toList();
     final store = ref.watch(catalogStoreProvider);
     final saved = store.progressOfWork(current.sourceId, current.groupKey);
@@ -1028,18 +1194,38 @@ class _XtreamSeries extends ConsumerWidget {
             watch: episodeTarget(current, e.season, e.number),
           ),
     ];
+    return (
+      saved: saved,
+      lastWatched: lastWatched,
+      next: next,
+      shown: shown,
+      tmdbOf: tmdbOf,
+      queue: queue,
+    );
+  }
+
+  List<Widget> _episodes(
+    BuildContext context,
+    WidgetRef ref,
+    CatalogItem current,
+    SeriesDetails d,
+  ) {
+    final tv = ref.watch(formFactorProvider).isTv;
+    final seasons = d.seasons.keys.toList();
+    final (:saved, :lastWatched, :next, :shown, :tmdbOf, :queue) = _plan(
+      ref,
+      current,
+      d,
+    );
+    String titleOf(SeriesEpisode e) => tmdbOf(e)?.name ?? e.title;
     int indexOf(SeriesEpisode e) =>
         queue.indexWhere((q) => q.externalId == e.id);
     VodEntry entryOf(SeriesEpisode e) => queue[indexOf(e)];
     bool seen(VodEntry q) => isWatched(journal, q.watch, saved[q.externalId]);
-    void play(int index, {bool resume = true}) => Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) =>
-            VodPlayerScreen(queue: queue, index: index, resume: resume),
-      ),
-    );
+    void play(int index, {bool resume = true}) =>
+        _open(context, queue, index, resume: resume);
     return [
-      if (next != null) ...[
+      if (next != null && !tv) ...[
         Align(
           alignment: Alignment.centerLeft,
           child: FocusTile(
@@ -1105,6 +1291,7 @@ class _XtreamSeries extends ConsumerWidget {
             onPlayFromStart: () => play(indexOf(e), resume: false),
           ),
           autofocus:
+              !tv &&
               versions.length == 1 &&
               seasons.length == 1 &&
               next == null &&

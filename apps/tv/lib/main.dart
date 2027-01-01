@@ -78,7 +78,20 @@ class ByTheFireTvApp extends ConsumerWidget {
     if (ref.watch(formFactorProvider).isTv) {
       theme = theme.copyWith(
         textButtonTheme: TextButtonThemeData(style: focusRing),
-        filledButtonTheme: FilledButtonThemeData(style: focusRing),
+        // Violet: on the rose of a full button, the border would not show.
+        filledButtonTheme: FilledButtonThemeData(
+          style: focusRing.copyWith(
+            backgroundColor: WidgetStateProperty.resolveWith(
+              (states) => states.contains(WidgetState.disabled)
+                  ? null
+                  : BtfColors.violet,
+            ),
+            foregroundColor: WidgetStateProperty.resolveWith(
+              (states) =>
+                  states.contains(WidgetState.disabled) ? null : Colors.white,
+            ),
+          ),
+        ),
         outlinedButtonTheme: OutlinedButtonThemeData(style: focusRing),
         iconButtonTheme: IconButtonThemeData(style: focusRing),
         chipTheme: theme.chipTheme.copyWith(
