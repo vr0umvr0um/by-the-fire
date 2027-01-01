@@ -63,40 +63,39 @@ final seriesDetailsProvider =
       (ref, key) => withXtream(ref, key.$1, (c) => c.seriesInfo(key.$2)),
     );
 
+/// [ask] in the user's language; [fallback] offline or without a key.
+Future<T> askTmdb<T>(
+  Ref ref,
+  T fallback,
+  Future<T> Function(TmdbClient client) ask,
+) async {
+  final language = ref.watch(preferredLanguagesProvider).first;
+  final apiKey = await ref.read(tmdbControllerProvider.notifier).key();
+  if (apiKey == null) return fallback;
+  final client = TmdbClient(apiKey, language: language, retries: 1);
+  try {
+    return await ask(client);
+  } on Object {
+    return fallback;
+  } finally {
+    client.close();
+  }
+}
+
 /// Episodes of a series season as TMDB tells them, in the user's language
 /// (TMDB series id, season number): titles and summaries the provider often
 /// has only in English. Empty without a key or when TMDB cannot be reached.
 final tmdbSeasonProvider = FutureProvider.autoDispose
-    .family<Map<int, TmdbEpisode>, (int, int)>((ref, key) async {
-      final language = ref.watch(preferredLanguagesProvider).first;
-      final apiKey = await ref.read(tmdbControllerProvider.notifier).key();
-      if (apiKey == null) return const {};
-      final client = TmdbClient(apiKey, language: language, retries: 1);
-      try {
-        return await client.season(key.$1, key.$2);
-      } on Object {
-        return const {};
-      } finally {
-        client.close();
-      }
-    });
+    .family<Map<int, TmdbEpisode>, (int, int)>(
+      (ref, key) => askTmdb(ref, const {}, (c) => c.season(key.$1, key.$2)),
+    );
 
 /// Cast and trailer of a work from TMDB (kind, TMDB id); null without a
 /// key or when TMDB cannot be reached.
 final tmdbSheetProvider = FutureProvider.autoDispose
-    .family<TmdbSheet?, (TmdbKind, int)>((ref, key) async {
-      final language = ref.watch(preferredLanguagesProvider).first;
-      final apiKey = await ref.read(tmdbControllerProvider.notifier).key();
-      if (apiKey == null) return null;
-      final client = TmdbClient(apiKey, language: language, retries: 1);
-      try {
-        return await client.sheet(key.$1, key.$2);
-      } on Object {
-        return null;
-      } finally {
-        client.close();
-      }
-    });
+    .family<TmdbSheet?, (TmdbKind, int)>(
+      (ref, key) => askTmdb(ref, null, (c) => c.sheet(key.$1, key.$2)),
+    );
 
 /// Details of an Xtream movie (movie external id).
 final movieDetailsProvider =

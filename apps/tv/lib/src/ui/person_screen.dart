@@ -20,25 +20,6 @@ final peopleSearchProvider = FutureProvider.autoDispose
           askTmdb(ref, const [], (client) => client.searchPeople(query)),
     );
 
-/// [ask] in the user's language; [fallback] offline or without a key.
-Future<T> askTmdb<T>(
-  Ref ref,
-  T fallback,
-  Future<T> Function(TmdbClient client) ask,
-) async {
-  final language = ref.watch(preferredLanguagesProvider).first;
-  final apiKey = await ref.read(tmdbControllerProvider.notifier).key();
-  if (apiKey == null) return fallback;
-  final client = TmdbClient(apiKey, language: language, retries: 1);
-  try {
-    return await ask(client);
-  } on Object {
-    return fallback;
-  } finally {
-    client.close();
-  }
-}
-
 /// The films or the series of [sheet] the playlist has, the newest first;
 /// undated ones at the end.
 List<CatalogItem> personWorks(
