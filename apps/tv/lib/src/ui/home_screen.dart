@@ -9,6 +9,8 @@ import '../data/guide.dart';
 import '../data/providers.dart';
 import '../data/source_account.dart';
 import 'add_source_screen.dart';
+import 'category_browser.dart'
+    show BrowsingArea, CroppedRight, browsingProvider, menuMotion;
 import 'focus_tile.dart';
 import 'followed_screen.dart';
 import 'home_rows.dart' show HomeTab;
@@ -149,21 +151,58 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ),
       );
     }
+    final reduces = body is WorksScreen;
+    final reduced = reduces && ref.watch(browsingProvider);
+    final motion = menuMotion(context);
     return Scaffold(
-      body: Row(
-        children: [
-          FocusTraversalGroup(
-            child: _Rail(
-              selected: _tab,
-              onSelect: (i) => setState(() {
-                _tab = i;
-                _dictate = false;
-              }),
+      body: LayoutBuilder(
+        builder: (context, box) => Stack(
+          children: [
+            AnimatedPositioned(
+              duration: motion,
+              left: 0,
+              top: 0,
+              bottom: 0,
+              width: reduced ? _Rail.reducedWidth : _Rail.width,
+              child: BrowsingArea(
+                browsing: false,
+                child: FocusTraversalGroup(
+                  child: _Rail(
+                    selected: _tab,
+                    reduced: reduced,
+                    onSelect: (i) => setState(() {
+                      _tab = i;
+                      _dictate = false;
+                    }),
+                  ),
+                ),
+              ),
             ),
-          ),
-          const VerticalDivider(width: 1),
-          Expanded(child: FocusTraversalGroup(child: body)),
-        ],
+            // As wide as with the reduced menu, and only moved (see
+            // CategoryBrowser).
+            AnimatedPositioned(
+              duration: motion,
+              left: reduced ? _Rail.reducedWidth : _Rail.width,
+              top: 0,
+              bottom: 0,
+              width:
+                  box.maxWidth - (reduces ? _Rail.reducedWidth : _Rail.width),
+              child: Row(
+                children: [
+                  const VerticalDivider(width: 1),
+                  Expanded(
+                    child: CroppedRight(
+                      reduces && !reduced
+                          ? _Rail.width - _Rail.reducedWidth
+                          : 0,
+                      child: FocusTraversalGroup(child: body),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -172,16 +211,27 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 /// Side menu of TV and Windows. Its entries show the focus as everywhere
 /// else in the app: rose border, violet when chosen.
 class _Rail extends StatelessWidget {
-  const _Rail({required this.selected, required this.onSelect});
+  const _Rail({
+    required this.selected,
+    required this.reduced,
+    required this.onSelect,
+  });
+
+  static const width = 88.0;
+  static const reducedWidth = 56.0;
 
   final int selected;
+
+  /// The icons alone, in entries as high.
+  final bool reduced;
   final ValueChanged<int> onSelect;
 
   @override
   Widget build(BuildContext context) {
+    final motion = menuMotion(context);
+    final labelHeight = MediaQuery.textScalerOf(context).scale(18);
     // The whole height of the window, entries at the top.
     return Container(
-      width: 88,
       height: double.infinity,
       alignment: Alignment.topCenter,
       color: BtfColors.dusk,
@@ -221,24 +271,42 @@ class _Rail extends StatelessWidget {
                   // longest label (« Réglages ») inside its border too.
                   child: SizedBox(
                     width: double.infinity,
+                    height: 28 + labelHeight,
                     child: Column(
-                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(
-                          i == selected ? chosen : icon,
-                          color: i == selected ? Colors.white : BtfColors.blush,
+                        AnimatedSlide(
+                          duration: motion,
+                          // Alone, in the middle of its entry.
+                          offset: Offset(
+                            0,
+                            reduced ? (labelHeight + 4) / 2 / 24 : 0,
+                          ),
+                          child: Icon(
+                            i == selected ? chosen : icon,
+                            color: i == selected
+                                ? Colors.white
+                                : BtfColors.blush,
+                          ),
                         ),
                         const SizedBox(height: 4),
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            label,
-                            maxLines: 1,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: i == selected
-                                  ? FontWeight.w600
-                                  : FontWeight.normal,
+                        SizedBox(
+                          height: labelHeight,
+                          child: AnimatedOpacity(
+                            duration: motion,
+                            opacity: reduced ? 0 : 1,
+                            alwaysIncludeSemantics: true,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                label,
+                                maxLines: 1,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: i == selected
+                                      ? FontWeight.w600
+                                      : FontWeight.normal,
+                                ),
+                              ),
                             ),
                           ),
                         ),

@@ -10,7 +10,12 @@ class ScreenMessage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: Padding(
-      padding: const EdgeInsets.all(24),
+      padding: EdgeInsets.fromLTRB(
+        24,
+        24,
+        24 + MediaQuery.paddingOf(context).right,
+        24,
+      ),
       child: Text(
         text,
         textAlign: TextAlign.center,

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:btf_ui/btf_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -35,6 +36,79 @@ class BrowseCategory {
   String? get categoryId => key.startsWith('\u0000') ? null : key;
 }
 
+/// Films and Séries: the posters are being looked through, the menus beside
+/// them are reduced.
+final browsingProvider = NotifierProvider<Browsing, bool>(Browsing.new);
+
+class Browsing extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void set(bool browsing) => state = browsing;
+}
+
+/// Sets [browsingProvider] to [browsing] when the remote, the keyboard or
+/// the mouse comes to [child], or a finger scrolls it.
+class BrowsingArea extends ConsumerWidget {
+  const BrowsingArea({super.key, required this.browsing, required this.child});
+
+  final bool browsing;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    void set() => ref.read(browsingProvider.notifier).set(browsing);
+    return NotificationListener<UserScrollNotification>(
+      onNotification: (_) {
+        set();
+        return false;
+      },
+      child: MouseRegion(
+        onEnter: (_) => set(),
+        child: Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
+          onFocusChange: (entered) {
+            if (entered) set();
+          },
+          // The mouse may have gone elsewhere since the focus came.
+          onKeyEvent: (_, event) {
+            if (event is KeyDownEvent) set();
+            return KeyEventResult.ignored;
+          },
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+/// Adds [width], out of the screen on the right while the menus are whole,
+/// to the padding of the screen: the filters and messages stay in sight.
+class CroppedRight extends StatelessWidget {
+  const CroppedRight(this.width, {super.key, required this.child});
+
+  final double width;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    return MediaQuery(
+      data: media.copyWith(
+        padding: media.padding + EdgeInsets.only(right: width),
+      ),
+      child: child,
+    );
+  }
+}
+
+/// Of the menus being reduced; none when the animations are off.
+Duration menuMotion(BuildContext context) =>
+    MediaQuery.disableAnimationsOf(context)
+    ? Duration.zero
+    : const Duration(milliseconds: 150);
+
 /// Category menu and its content: side by side on TV and Windows, one after
 /// the other on a phone.
 class CategoryBrowser extends ConsumerStatefulWidget {
@@ -42,7 +116,11 @@ class CategoryBrowser extends ConsumerStatefulWidget {
     super.key,
     required this.categories,
     required this.builder,
+    this.reduces = false,
   });
+
+  /// The menu is reduced while the content is looked through.
+  final bool reduces;
 
   final List<BrowseCategory> categories;
   final Widget Function(BuildContext context, BrowseCategory category) builder;
@@ -80,6 +158,19 @@ class _CategoryBrowserState extends ConsumerState<CategoryBrowser> {
     });
   }
 
+  static const _menuWidth = 300.0;
+  static const _reducedWidth = 48.0;
+
+  /// From the reduced menu: the whole one, on the category shown.
+  void _openMenu(String current) {
+    ref.read(browsingProvider.notifier).set(false);
+    final chosen = _nodeOf(current);
+    final node = chosen.context != null
+        ? chosen
+        : _nodes.values.where((n) => n.context != null).firstOrNull;
+    node?.requestFocus();
+  }
+
   @override
   Widget build(BuildContext context) {
     final categories = widget.categories;
@@ -107,52 +198,148 @@ class _CategoryBrowserState extends ConsumerState<CategoryBrowser> {
         orElse: () => categories.first,
       ),
     );
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SizedBox(
-          width: 300,
-          child: FocusTraversalGroup(
-            child: Focus(
-              canRequestFocus: false,
-              skipTraversal: true,
-              onFocusChange: (entered) {
-                final keys =
-                    FocusManager.instance.highlightMode ==
-                    FocusHighlightMode.traditional;
-                final chosen = _nodeOf(current.key);
-                if (entered &&
-                    keys &&
-                    !chosen.hasFocus &&
-                    chosen.context != null) {
-                  chosen.requestFocus();
-                }
-              },
-              child: CategoryList(
-                categories: categories,
-                selected: current.key,
-                nodeOf: _nodeOf,
-                onSelect: (c) {
-                  _follow?.cancel();
-                  setState(() => _selected = c.key);
-                },
-                onFocused: _focused,
+    final reduced = widget.reduces && ref.watch(browsingProvider);
+    final menuWidth = reduced ? _reducedWidth : _menuWidth;
+    final motion = menuMotion(context);
+    final menu = BrowsingArea(
+      browsing: false,
+      child: FocusTraversalGroup(
+        child: Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
+          onFocusChange: (entered) {
+            final keys =
+                FocusManager.instance.highlightMode ==
+                FocusHighlightMode.traditional;
+            final chosen = _nodeOf(current.key);
+            if (entered && keys && !chosen.hasFocus && chosen.context != null) {
+              chosen.requestFocus();
+            }
+          },
+          child: CategoryList(
+            categories: categories,
+            selected: current.key,
+            nodeOf: _nodeOf,
+            onSelect: (c) {
+              _follow?.cancel();
+              setState(() => _selected = c.key);
+            },
+            onFocused: _focused,
+          ),
+        ),
+      ),
+    );
+    final content = BrowsingArea(
+      browsing: true,
+      child: FocusTraversalGroup(
+        child: KeyedSubtree(
+          key: ValueKey(current.key),
+          child: widget.builder(context, current),
+        ),
+      ),
+    );
+    return LayoutBuilder(
+      builder: (context, box) => Stack(
+        children: [
+          AnimatedPositioned(
+            duration: motion,
+            left: menuWidth - _menuWidth,
+            top: 0,
+            bottom: 0,
+            width: _menuWidth,
+            child: menu,
+          ),
+          if (reduced)
+            Positioned(
+              left: 0,
+              top: 0,
+              bottom: 0,
+              width: _reducedWidth,
+              child: _ReducedMenu(
+                current: current,
+                onOpen: () => _openMenu(current.key),
+              ),
+            ),
+          // As wide as with the reduced menu, and only moved: the posters
+          // keep their size and their place in the list.
+          AnimatedPositioned(
+            duration: motion,
+            left: menuWidth,
+            top: 0,
+            bottom: 0,
+            width: box.maxWidth - (widget.reduces ? _reducedWidth : _menuWidth),
+            child: Row(
+              children: [
+                const VerticalDivider(width: 1),
+                Expanded(
+                  child: CroppedRight(
+                    widget.reduces && !reduced ? _menuWidth - _reducedWidth : 0,
+                    child: content,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The category shown, written upwards; the focus, the mouse or a tap opens
+/// the whole menu.
+class _ReducedMenu extends StatelessWidget {
+  const _ReducedMenu({required this.current, required this.onOpen});
+
+  final BrowseCategory current;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+    onEnter: (_) => onOpen(),
+    child: Focus(
+      onFocusChange: (focused) {
+        if (focused) onOpen();
+      },
+      child: Semantics(
+        button: true,
+        label: 'Catégories, ${current.name}',
+        excludeSemantics: true,
+        onTap: onOpen,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onOpen,
+          child: ColoredBox(
+            color: BtfColors.night,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: Column(
+                children: [
+                  Icon(
+                    current.icon ?? Icons.menu,
+                    size: 20,
+                    color: BtfColors.rose,
+                  ),
+                  const SizedBox(height: 12),
+                  Expanded(
+                    child: RotatedBox(
+                      quarterTurns: 3,
+                      child: Text(
+                        current.name,
+                        textAlign: TextAlign.end,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
         ),
-        const VerticalDivider(width: 1),
-        Expanded(
-          child: FocusTraversalGroup(
-            child: KeyedSubtree(
-              key: ValueKey(current.key),
-              child: widget.builder(context, current),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
+      ),
+    ),
+  );
 }
 
 class CategoryList extends StatelessWidget {

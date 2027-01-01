@@ -53,6 +53,7 @@ class WorksScreen extends ConsumerWidget {
         .length;
     final favorites = store.favoriteWorkIds(source.id, kind).length;
     return CategoryBrowser(
+      reduces: true,
       categories: [
         if (started > 0)
           BrowseCategory(
@@ -130,7 +131,12 @@ class _WorkList extends ConsumerWidget {
     return HeaderAbove(
       header: Container(
         alignment: AlignmentDirectional.centerStart,
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+        padding: EdgeInsets.fromLTRB(
+          12,
+          8,
+          12 + MediaQuery.paddingOf(context).right,
+          0,
+        ),
         child: Wrap(
           spacing: 8,
           crossAxisAlignment: WrapCrossAlignment.center,

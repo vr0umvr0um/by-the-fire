@@ -95,6 +95,7 @@ Pas de forme en pilule par défaut. Pas d'ombre portée : les surfaces sont pos�
 - L'action principale d'un écran ou d'une boîte de dialogue a le focus à l'ouverture (`autofocus`).
 - Rien ne dépend du survol ou de l'appui long seul : un appui long ouvre un menu qui reste joignable autrement.
 - Pas de téléchargement sur la TV (stockage limité).
+- Dans Films et Séries, la barre latérale et les catégories se réduisent quand on parcourt les affiches (150 ms) et se rouvrent dès qu'on y revient. Les affiches glissent sans changer de taille ni de place dans la liste. Sous Windows, la souris fait de même.
 
 ### Téléphone (tactile)
 
