@@ -80,8 +80,7 @@ class WorksScreen extends ConsumerWidget {
             icon: Icons.fiber_new_outlined,
           ),
         BrowseCategory(allKey, series ? 'Toutes les séries' : 'Tous les films'),
-        for (final c in ref.watch(categoriesProvider((source.id, kind))))
-          BrowseCategory(c.externalId, c.name, count: c.itemCount),
+        ...providerCategories(ref.watch(categoriesProvider((source.id, kind)))),
       ],
       builder: (context, c) {
         final list = _WorkList(sourceId: source.id, kind: kind, category: c);

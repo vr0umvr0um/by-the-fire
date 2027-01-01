@@ -43,6 +43,7 @@ class LiveScreen extends ConsumerWidget {
     final favorites = store.favoriteChannels(source.id).length;
     final recent = store.recentChannels(source.id).length;
     return CategoryBrowser(
+      reduces: true,
       categories: [
         BrowseCategory(
           favoritesKey,
@@ -66,11 +67,15 @@ class LiveScreen extends ConsumerWidget {
               icon: Icons.folder_special,
             ),
         BrowseCategory(allKey, 'Toutes les chaînes', count: total),
-        for (final c in categories)
-          BrowseCategory(c.externalId, c.name, count: c.itemCount),
+        ...providerCategories(categories),
       ],
-      builder: (context, c) =>
-          ChannelList(sourceId: source.id, categoryKey: c.key),
+      // Whole beside the menus too, its times and stars in sight.
+      builder: (context, c) => SafeArea(
+        left: false,
+        top: false,
+        bottom: false,
+        child: ChannelList(sourceId: source.id, categoryKey: c.key),
+      ),
     );
   }
 }
@@ -206,7 +211,7 @@ class _ChannelListState extends ConsumerState<ChannelList> {
     return HeaderAbove(
       header: LayoutBuilder(
         builder: (context, constraints) =>
-            _header(view, wide: constraints.maxWidth >= 680),
+            _header(view, wide: constraints.maxWidth >= 720),
       ),
       body: switch (view) {
         LiveView.list => _list(context, playlist, group, movable),

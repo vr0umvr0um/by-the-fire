@@ -154,7 +154,7 @@ void main() {
     await tester.pump();
     await _openLive(tester);
     expect(find.text('Toutes les chaînes'), findsOneWidget);
-    expect(find.text('FR| INFO'), findsOneWidget);
+    expect(find.text('Info'), findsOneWidget);
     expect(find.text('Chaîne 1'), findsOneWidget);
     expect(find.text('FR'), findsWidgets);
     expect(find.text('HD'), findsWidgets);
@@ -771,7 +771,7 @@ void main() {
     await tester.pump();
     await _openLive(tester);
     expect(find.text('Chaîne 1'), findsOneWidget);
-    Focus.of(tester.element(find.text('FR| SPORT'))).requestFocus();
+    Focus.of(tester.element(find.text('Sport'))).requestFocus();
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('Chaîne 1'), findsOneWidget); // Only passing by.
     await tester.pump(const Duration(milliseconds: 400));
@@ -783,7 +783,7 @@ void main() {
     await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
     await tester.pump(const Duration(milliseconds: 500));
-    expect(Focus.of(tester.element(find.text('FR| SPORT'))).hasFocus, isTrue);
+    expect(Focus.of(tester.element(find.text('Sport'))).hasFocus, isTrue);
     expect(find.text('Sport 1'), findsOneWidget);
   });
 
@@ -864,10 +864,11 @@ void main() {
       findsOneWidget,
     );
 
-    // Up from the first channel still reaches the day arrows.
+    // Up from the first channel still reaches the day and its arrows (the
+    // guide is wide enough to write the day between them).
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
     await tester.pumpAndSettle();
-    expect(focusedIn(IconButton), findsOneWidget);
+    expect(focusedIn(TextButton), findsOneWidget);
   });
 
   testWidgets('personal layer: groups, renamed and hidden channels', (

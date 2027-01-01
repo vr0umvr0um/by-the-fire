@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:btf_catalog/btf_catalog.dart';
 import 'package:btf_ui/btf_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -26,18 +27,72 @@ int? groupIdOf(String key) => key.startsWith('\u0000group:')
 
 /// A line of the category menu.
 class BrowseCategory {
-  const BrowseCategory(this.key, this.name, {this.count, this.icon});
+  const BrowseCategory(this.key, this.name, {this.count, this.icon, this.tag});
 
   final String key;
   final String name;
   final int? count;
   final IconData? icon;
 
+  /// The language the provider writes before the name.
+  final String? tag;
+
   /// The provider category id, or null for a pseudo-category.
   String? get categoryId => key.startsWith('\u0000') ? null : key;
 }
 
-/// Films and Séries: the posters are being looked through, the menus beside
+/// The name of a provider's category without its language, and not in
+/// capitals: « FR| FILMS D'ACTION HD » is (FR, Films d'Action HD).
+(String?, String) tidyCategory(String name) {
+  final m = RegExp(r'^\s*(?:\[([A-Z]{2,5})\]|([A-Z]{2,5})\s*\|)\s*(\S.*)$')
+      .firstMatch(name);
+  final bare = (m?[3] ?? name).trim();
+  final tidy = bare != bare.toUpperCase()
+      ? bare
+      : bare.replaceAllMapped(RegExp(r"[^\s'’\-/&.|]+"), (w) {
+          final word = w[0]!;
+          if (w.start > 0 && _smallWords.contains(word)) {
+            return word.toLowerCase();
+          }
+          // HD, 4K, TF1, NBA.
+          if (word.length <= 3 && !_smallWords.contains(word) ||
+              word.contains(RegExp('[0-9+]'))) {
+            return word;
+          }
+          return word[0] + word.substring(1).toLowerCase();
+        });
+  return (m?[1] ?? m?[2], tidy);
+}
+
+const _smallWords = {
+  ...{'D', 'L', 'DE', 'DU', 'DES', 'LA', 'LE', 'LES', 'ET', 'EN', 'À', 'AU'},
+  ...{'AUX', 'UN', 'UNE', 'OF', 'THE', 'AND', 'FOR', 'POUR', 'SUR', 'PAR'},
+};
+
+/// The provider's categories for the menu: the name alone, and its language
+/// beside it when there are several. A name given by the user stays as is.
+List<BrowseCategory> providerCategories(List<CategoryEntry> categories) {
+  final names = [
+    for (final c in categories)
+      c.originalName == null ? tidyCategory(c.name) : (null, c.name),
+  ];
+  final several = {for (final (tag, _) in names) ?tag}.length > 1;
+  return [
+    for (final (i, c) in categories.indexed)
+      BrowseCategory(
+        c.externalId,
+        names[i].$2,
+        count: c.itemCount,
+        tag: several ? names[i].$1 : null,
+      ),
+  ];
+}
+
+/// 'true': among the posters or the channels, the categories leave the
+/// screen rather than keep a band.
+const hideCategoriesKey = 'tv.hideCategories';
+
+/// Direct, Films and Séries: the channels or the posters are being looked through, the menus beside
 /// them are reduced.
 final browsingProvider = NotifierProvider<Browsing, bool>(Browsing.new);
 
@@ -160,7 +215,12 @@ class _CategoryBrowserState extends ConsumerState<CategoryBrowser> {
   }
 
   static const _menuWidth = 300.0;
-  static const _reducedWidth = 48.0;
+
+  /// Hidden, it keeps one pixel for « Left » to reach.
+  double get _reducedWidth =>
+      ref.read(catalogStoreProvider).setting(hideCategoriesKey) == 'true'
+      ? 1
+      : 48;
 
   /// From the reduced menu: the whole one, on the category shown.
   void _openMenu(String current) {
@@ -258,6 +318,7 @@ class _CategoryBrowserState extends ConsumerState<CategoryBrowser> {
               bottom: 0,
               width: _reducedWidth,
               child: _ReducedMenu(
+                hidden: _reducedWidth == 1,
                 current: current,
                 onOpen: () => _openMenu(current.key),
               ),
@@ -291,9 +352,14 @@ class _CategoryBrowserState extends ConsumerState<CategoryBrowser> {
 /// The category shown, written upwards; the focus, the mouse or a tap opens
 /// the whole menu.
 class _ReducedMenu extends StatelessWidget {
-  const _ReducedMenu({required this.current, required this.onOpen});
+  const _ReducedMenu({
+    required this.current,
+    required this.hidden,
+    required this.onOpen,
+  });
 
   final BrowseCategory current;
+  final bool hidden;
   final VoidCallback onOpen;
 
   @override
@@ -313,30 +379,32 @@ class _ReducedMenu extends StatelessWidget {
           onTap: onOpen,
           child: ColoredBox(
             color: BtfColors.night,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              child: Column(
-                children: [
-                  Icon(
-                    current.icon ?? Icons.menu,
-                    size: 20,
-                    color: BtfColors.rose,
-                  ),
-                  const SizedBox(height: 12),
-                  Expanded(
-                    child: RotatedBox(
-                      quarterTurns: 3,
-                      child: Text(
-                        current.name,
-                        textAlign: TextAlign.end,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+            child: hidden
+                ? const SizedBox.expand()
+                : Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    child: Column(
+                      children: [
+                        Icon(
+                          current.icon ?? Icons.menu,
+                          size: 20,
+                          color: BtfColors.rose,
+                        ),
+                        const SizedBox(height: 12),
+                        Expanded(
+                          child: RotatedBox(
+                            quarterTurns: 3,
+                            child: Text(
+                              current.name,
+                              textAlign: TextAlign.end,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
-              ),
-            ),
           ),
         ),
       ),
@@ -367,7 +435,7 @@ class CategoryList extends StatelessWidget {
       itemCount: categories.length,
       itemBuilder: (context, i) {
         final c = categories[i];
-        return FocusTile(
+        final tile = FocusTile(
           autofocus: c.key == selected || (selected == null && i == 0),
           selected: c.key == selected,
           focusNode: nodeOf?.call(c.key),
@@ -386,6 +454,7 @@ class CategoryList extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
+              if (c.tag case final tag?) InfoTag(tag),
               if (c.count != null)
                 Text(
                   '${c.count}',
@@ -393,6 +462,19 @@ class CategoryList extends StatelessWidget {
                 ),
             ],
           ),
+        );
+        // The lists of the app, then the categories of the provider.
+        if (i == 0 ||
+            c.categoryId == null ||
+            categories[i - 1].categoryId != null) {
+          return tile;
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Divider(height: 17, indent: 12, endIndent: 12),
+            tile,
+          ],
         );
       },
     );

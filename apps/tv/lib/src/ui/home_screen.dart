@@ -23,6 +23,9 @@ import 'source_transfer_screens.dart';
 import 'works_screen.dart';
 
 /// Main screen: side rail on TV and Windows, bottom bar on phones.
+/// 'true': the menu on the left keeps its icons alone.
+const reducedRailKey = 'tv.reducedRail';
+
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
@@ -157,8 +160,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ),
       );
     }
-    final reduces = body is WorksScreen;
-    final reduced = reduces && ref.watch(browsingProvider);
+    ref.watch(userDataRevisionProvider);
+    final always =
+        ref.watch(catalogStoreProvider).setting(reducedRailKey) == 'true';
+    final reduces = always || body is WorksScreen || body is LiveScreen;
+    final reduced = always || reduces && ref.watch(browsingProvider);
     final motion = menuMotion(context);
     return Scaffold(
       body: LayoutBuilder(
@@ -240,94 +246,98 @@ class _Rail extends StatelessWidget {
   Widget build(BuildContext context) {
     final motion = menuMotion(context);
     final labelHeight = MediaQuery.textScalerOf(context).scale(18);
-    // The whole height of the window, entries at the top.
+    Widget entry(int i) {
+      final (icon, chosen, label) = _HomeScreenState._destinations[i];
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        child: FocusTile(
+          focusNode: nodes[i],
+          selected: i == selected,
+          onTap: () => onSelect(i),
+          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+          // Every entry the width of the menu: same squares, the
+          // longest label (« Réglages ») inside its border too.
+          child: SizedBox(
+            width: double.infinity,
+            height: 28 + labelHeight,
+            child: Column(
+              children: [
+                AnimatedSlide(
+                  duration: motion,
+                  // Alone, in the middle of its entry.
+                  offset: Offset(0, reduced ? (labelHeight + 4) / 2 / 24 : 0),
+                  child: Icon(
+                    i == selected ? chosen : icon,
+                    color: i == selected ? Colors.white : BtfColors.blush,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                SizedBox(
+                  height: labelHeight,
+                  child: AnimatedOpacity(
+                    duration: motion,
+                    opacity: reduced ? 0 : 1,
+                    alwaysIncludeSemantics: true,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: i == selected
+                              ? FontWeight.w600
+                              : FontWeight.normal,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    // The whole height of the window: the entries at the top, « Réglages »
+    // apart at the bottom.
     return Container(
       height: double.infinity,
       alignment: Alignment.topCenter,
       color: BtfColors.dusk,
       // Scrolls in a window too short for the whole menu.
-      child: SingleChildScrollView(
-        child: Column(
-          children: [
-            // The logo leads back to « Accueil » (mouse and touch; the remote
-            // skips it).
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              child: Tooltip(
-                message: 'By The Fire TV · retour à l’accueil',
-                child: GestureDetector(
-                  onTap: () => onSelect(0),
-                  child: const MouseRegion(
-                    cursor: SystemMouseCursors.click,
-                    child: TvLogo(),
-                  ),
-                ),
-              ),
-            ),
-            // How the synchronisation is doing (mouse and touch).
-            const ExcludeFocus(child: SyncIndicator()),
-            for (final (i, (icon, chosen, label))
-                in _HomeScreenState._destinations.indexed)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                child: FocusTile(
-                  focusNode: nodes[i],
-                  selected: i == selected,
-                  onTap: () => onSelect(i),
-                  padding: const EdgeInsets.symmetric(
-                    vertical: 8,
-                    horizontal: 4,
-                  ),
-                  // Every entry the width of the menu: same squares, the
-                  // longest label (« Réglages ») inside its border too.
-                  child: SizedBox(
-                    width: double.infinity,
-                    height: 28 + labelHeight,
-                    child: Column(
-                      children: [
-                        AnimatedSlide(
-                          duration: motion,
-                          // Alone, in the middle of its entry.
-                          offset: Offset(
-                            0,
-                            reduced ? (labelHeight + 4) / 2 / 24 : 0,
-                          ),
-                          child: Icon(
-                            i == selected ? chosen : icon,
-                            color: i == selected
-                                ? Colors.white
-                                : BtfColors.blush,
-                          ),
+      child: Column(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              child: Column(
+                children: [
+                  // The logo leads back to « Accueil » (mouse and touch; the remote
+                  // skips it).
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    child: Tooltip(
+                      message: 'By The Fire TV · retour à l’accueil',
+                      child: GestureDetector(
+                        onTap: () => onSelect(0),
+                        child: const MouseRegion(
+                          cursor: SystemMouseCursors.click,
+                          child: TvLogo(),
                         ),
-                        const SizedBox(height: 4),
-                        SizedBox(
-                          height: labelHeight,
-                          child: AnimatedOpacity(
-                            duration: motion,
-                            opacity: reduced ? 0 : 1,
-                            alwaysIncludeSemantics: true,
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                label,
-                                maxLines: 1,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: i == selected
-                                      ? FontWeight.w600
-                                      : FontWeight.normal,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
-                ),
+                  // How the synchronisation is doing (mouse and touch).
+                  const ExcludeFocus(child: SyncIndicator()),
+                  for (var i = 0; i < nodes.length - 1; i++) entry(i),
+                ],
               ),
-          ],
-        ),
+            ),
+          ),
+          entry(nodes.length - 1),
+          const SizedBox(height: 4),
+        ],
       ),
     );
   }

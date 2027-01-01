@@ -19,6 +19,8 @@ import 'focus_tile.dart';
 import 'home_rows.dart';
 import 'keyboard_help.dart';
 import '../platform/display_rate.dart';
+import 'category_browser.dart' show hideCategoriesKey;
+import 'home_screen.dart' show reducedRailKey;
 import 'fullscreen.dart' show fullscreenScreenKey, screenCount;
 import 'player_extras.dart'
     show
@@ -286,6 +288,20 @@ class _PlaybackSettings extends ConsumerWidget {
         'Dans les listes de films et de séries.',
         byDefault: true,
       ),
+      if (!formFactor.isMobile) ...[
+        _switch(
+          ref,
+          reducedRailKey,
+          'Menu de gauche toujours réduit',
+          'Les icônes seules, sur tous les onglets.',
+        ),
+        _switch(
+          ref,
+          hideCategoriesKey,
+          'Masquer les catégories en parcourant une liste',
+          'Dans Direct, Films et Séries. Gauche les fait revenir.',
+        ),
+      ],
       _switch(
         ref,
         reduceMotionKey,

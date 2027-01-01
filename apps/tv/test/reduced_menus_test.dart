@@ -2,6 +2,9 @@ import 'package:btf_catalog/btf_catalog.dart';
 import 'package:btf_tv/main.dart';
 import 'package:btf_tv/src/data/providers.dart';
 import 'package:btf_tv/src/platform/form_factor.dart';
+import 'package:btf_tv/src/ui/category_browser.dart';
+import 'package:btf_tv/src/ui/home_screen.dart';
+import 'package:btf_tv/src/ui/settings_screen.dart';
 import 'package:btf_tv/src/ui/works_screen.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -13,7 +16,11 @@ import 'support/playlist.dart';
 
 void main() {
   /// The app on « Films », 60 films in 12 categories, the focus in the menu.
-  Future<void> openFilms(WidgetTester tester, FormFactor formFactor) async {
+  Future<void> openFilms(
+    WidgetTester tester,
+    FormFactor formFactor, {
+    Map<String, String> settings = const {},
+  }) async {
     tester.view.physicalSize = const Size(960, 540);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -24,12 +31,15 @@ void main() {
       () async => importPlaylist(store, id, [
         for (var i = 10; i < 70; i++)
           Entry.movie('FR| GENRE ${i % 12}', 'FR| Film $i'),
+        for (var i = 1; i < 30; i++)
+          Entry.live('FR| GROUPE ${i % 3}', 'FR| Chaine $i', id: '$i'),
       ]),
     );
     store.setSetting(
       ImportController.rulesSettingKey(id),
       '${TitleParser.rulesVersion}',
     );
+    settings.forEach(store.setSetting);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -157,13 +167,54 @@ void main() {
     expect(gridLeft(tester), left);
   });
 
-  testWidgets('the menus of « Direct » stay as they are', (tester) async {
+  testWidgets('in « Direct » too, and the channels end inside the screen', (
+    tester,
+  ) async {
     await openFilms(tester, FormFactor.tv);
-    await press(tester, LogicalKeyboardKey.arrowRight);
-    await press(tester, LogicalKeyboardKey.arrowRight);
-    expect(labelsShown(tester), isFalse);
     await tester.tap(find.text('Direct'));
     await tester.pumpAndSettle();
     expect(labelsShown(tester), isTrue);
+    double right() =>
+        tester.getTopRight(find.byType(IconButton).hitTestable().first).dx;
+    expect(right(), lessThanOrEqualTo(960));
+    await press(tester, LogicalKeyboardKey.arrowRight);
+    await press(tester, LogicalKeyboardKey.arrowRight);
+    expect(labelsShown(tester), isFalse);
+    expect(right(), lessThanOrEqualTo(960));
+  });
+
+  testWidgets('the categories hidden when asked, and back with « Left »', (
+    tester,
+  ) async {
+    await openFilms(
+      tester,
+      FormFactor.tv,
+      settings: {hideCategoriesKey: 'true'},
+    );
+    await press(tester, LogicalKeyboardKey.arrowRight);
+    final whole = gridLeft(tester);
+    await press(tester, LogicalKeyboardKey.arrowRight);
+    expect(gridLeft(tester), whole - 32 - 299);
+    await press(tester, LogicalKeyboardKey.arrowLeft);
+    expect(gridLeft(tester), whole);
+    expect(focusIn<CategoryList>(), isTrue);
+  });
+
+  testWidgets('the menu reduced on every tab when asked', (tester) async {
+    await openFilms(tester, FormFactor.tv, settings: {reducedRailKey: 'true'});
+    expect(labelsShown(tester), isFalse);
+    await tester.tap(find.byIcon(Icons.settings_outlined));
+    await tester.pumpAndSettle();
+    expect(find.byType(SettingsScreen), findsOneWidget);
+    expect(labelsShown(tester), isFalse);
+  });
+
+  test('the names of the categories', () {
+    expect(tidyCategory('FR| ACTION'), ('FR', 'Action'));
+    expect(tidyCategory('[EN] NETFLIX 4K'), ('EN', 'Netflix 4K'));
+    expect(tidyCategory("FR | FILMS D'ACTION HD"), ('FR', "Films d'Action HD"));
+    expect(tidyCategory('FR| TF1 ET CANAL+'), ('FR', 'TF1 et CANAL+'));
+    expect(tidyCategory('Ciné: Aventure'), (null, 'Ciné: Aventure'));
+    expect(tidyCategory('FR|'), (null, 'FR|'));
   });
 }

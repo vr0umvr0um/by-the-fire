@@ -673,6 +673,8 @@ class CardRow extends StatelessWidget {
         SectionTitle(title, padding: const EdgeInsets.fromLTRB(16, 16, 16, 6)),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
+          // Room for the card focused, larger than the others.
+          clipBehavior: Clip.none,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
