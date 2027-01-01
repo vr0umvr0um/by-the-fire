@@ -935,7 +935,7 @@ class _Gallery extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-    child: Wrap(spacing: 12, runSpacing: 12, children: cards),
+    child: Wrap(spacing: posterCardGap, runSpacing: 12, children: cards),
   );
 }
 
@@ -956,7 +956,7 @@ class _GalleryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    width: 100,
+    width: posterCardWidth,
     child: MoreActions(
       onActions: onLongPress,
       child: InkWell(
@@ -966,16 +966,8 @@ class _GalleryCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Poster(poster, width: 100),
-            const SizedBox(height: 4),
-            Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
-            if (line.isNotEmpty)
-              Text(
-                line,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 12, color: BtfColors.blush),
-              ),
+            Poster(poster, width: posterCardWidth),
+            PosterCaption(title, line),
           ],
         ),
       ),

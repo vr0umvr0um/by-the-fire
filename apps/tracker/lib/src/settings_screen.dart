@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'data.dart';
+import 'library_screen.dart' show posterSizeKey;
 import 'notifications.dart';
 import 'stats_screen.dart';
 import 'transfer_tile.dart';
@@ -28,6 +29,7 @@ class SettingsScreen extends StatelessWidget {
       Divider(height: 40),
       _NotifyTile(),
       _SpecialsTile(),
+      _PosterSizeTile(),
       Divider(height: 40),
       TransferTile(),
       Divider(height: 40),
@@ -88,6 +90,42 @@ class _SpecialsTile extends ConsumerWidget {
         ref.invalidate(upNextProvider);
         ref.read(userDataRevisionProvider.notifier).bump();
       },
+    );
+  }
+}
+
+/// The posters of « Bibliothèque » (this device only).
+class _PosterSizeTile extends ConsumerWidget {
+  const _PosterSizeTile();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(userDataRevisionProvider);
+    final store = ref.watch(catalogStoreProvider);
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      title: const Text('Affiches de la bibliothèque'),
+      subtitle: Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Wrap(
+          spacing: 8,
+          children: [
+            for (final (size, label) in const [
+              ('small', 'Petites'),
+              (null, 'Normales'),
+              ('large', 'Grandes'),
+            ])
+              ChoiceChip(
+                label: Text(label),
+                selected: store.setting(posterSizeKey) == size,
+                onSelected: (_) {
+                  store.setSetting(posterSizeKey, size);
+                  ref.read(userDataRevisionProvider.notifier).bump();
+                },
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

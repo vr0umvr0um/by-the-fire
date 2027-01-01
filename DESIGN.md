@@ -23,7 +23,7 @@ Cinq couleurs, définies dans `packages/ui/lib/src/colors.dart`. Pas de dégrad�
 | Nom | Valeur | Rôle |
 |---|---|---|
 | `night` | `#011638` | Fond de page. |
-| `dusk` | `#2E294E` | Cartes, barre latérale, feuilles, affiche manquante, fond des barres de progression. |
+| `dusk` | `#2E294E` | Cartes, barre latérale, feuilles, affiche manquante, fond des barres de progression du Tracker (sur TV : blanc à 24 %, lisible aussi sur une carte). |
 | `violet` | `#9055A2` | Surfaces pleines : élément sélectionné, bouton plein, étiquette forte. Texte blanc dessus. |
 | `rose` | `#D499B9` | Accent sur fond sombre : focus, progression, icônes qui signalent, titres de section. |
 | `blush` | `#E8C1C5` | Texte secondaire. |
@@ -95,12 +95,17 @@ Pas de forme en pilule par défaut. Pas d'ombre portée : les surfaces sont pos�
 - Il y a toujours un élément focalisé, entièrement visible. Haut et Bas restent dans la zone (`Pane`) ; Gauche et Droite passent à la zone voisine, là où on l'avait laissée. Gauche mène toujours à l'onglet ouvert.
 - L'action principale d'un écran ou d'une boîte de dialogue a le focus à l'ouverture (`autofocus`).
 - Rien ne dépend du survol ou de l'appui long seul : un appui long ouvre un menu qui reste joignable autrement.
+- Les boutons pleins sont `violet` : la bordure `rose` du focus doit rester visible dessus.
+- Les logos de chaînes sont posés sur une carte `dusk` de rayon 6, tous de la même taille dans une liste.
+- Deux réglages propres à l'appareil : la taille du texte, et des marges élargies pour les télés qui rognent les bords. Les lecteurs vidéo gardent tout l'écran.
 - Pas de téléchargement sur la TV (stockage limité).
 - Dans Films et Séries, la barre latérale et les catégories se réduisent quand on parcourt les affiches (150 ms) et se rouvrent dès qu'on y revient. Les affiches glissent sans changer de taille ni de place dans la liste. Sous Windows, la souris fait de même.
 
 ### Téléphone (tactile)
 
 - Cibles de 48 dp au moins. Barre de navigation en bas.
+- Sur une fiche, les actions courantes (statut, vu, note) sont dans une barre en bas ; les actions rares restent dans la page.
+- Les cartes d'affiche font 104 dp de large, avec le titre puis une ligne d'information dessous (`PosterCaption`). Seule la Bibliothèque change de taille, par un réglage.
 - Les gestes (glisser une série, appui long) ont un équivalent visible : un bouton ou un menu.
 - En portrait, les commandes du lecteur passent sur deux lignes plutôt que de se chevaucher.
 

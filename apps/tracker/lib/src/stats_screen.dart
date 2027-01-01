@@ -294,21 +294,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                       ],
                     ),
                   ),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    _Tile(
-                      formatDuration(s.minutes),
-                      s.knownShare < 0.95 ? 'regardées (environ)' : 'regardées',
-                    ),
-                    _Tile(_thousands(s.episodes), 'épisodes'),
-                    _Tile(_thousands(s.movies), 'films'),
-                    _Tile('${s.seriesFinished}', 'séries terminées'),
-                    if (s.longestStreak > 1)
-                      _Tile('${s.longestStreak}', 'jours d’affilée au plus'),
-                  ],
-                ),
+                _Totals(s),
                 const SizedBox(height: 28),
                 Text('Heures par mois', style: text.titleMedium),
                 const SizedBox(height: 4),
@@ -364,6 +350,50 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
   }
 }
 
+/// The totals, two by two on a phone, every tile as wide and as high as its neighbour.
+class _Totals extends StatelessWidget {
+  const _Totals(this.stats);
+
+  final TrackerStats stats;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = stats;
+    final tiles = [
+      _Tile(
+        formatDuration(s.minutes),
+        s.knownShare < 0.95 ? 'regardées (environ)' : 'regardées',
+      ),
+      _Tile(_thousands(s.episodes), 'épisodes'),
+      _Tile(_thousands(s.movies), 'films'),
+      _Tile('${s.seriesFinished}', 'séries terminées'),
+      if (s.longestStreak > 1)
+        _Tile('${s.longestStreak}', 'jours d’affilée au plus'),
+    ];
+    return LayoutBuilder(
+      builder: (context, box) {
+        final columns = max(2, box.maxWidth ~/ 168);
+        return Column(
+          spacing: 8,
+          children: [
+            for (var i = 0; i < tiles.length; i += columns)
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 8,
+                  children: [
+                    for (final t in tiles.skip(i).take(columns))
+                      Expanded(child: t),
+                  ],
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
 class _Tile extends StatelessWidget {
   const _Tile(this.value, this.label);
 
@@ -372,7 +402,6 @@ class _Tile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    width: 160,
     padding: const EdgeInsets.all(14),
     decoration: BoxDecoration(
       color: BtfColors.dusk,
@@ -383,10 +412,10 @@ class _Tile extends StatelessWidget {
       children: [
         Text(
           value,
-          style: Theme.of(context).textTheme.headlineSmall
+          style: Theme.of(context).textTheme.headlineMedium
               ?.copyWith(fontWeight: FontWeight.w600),
         ),
-        Text(label),
+        Text(label, style: const TextStyle(color: BtfColors.blush)),
       ],
     ),
   );
@@ -403,8 +432,33 @@ class _MonthChart extends StatelessWidget {
   Widget build(BuildContext context) {
     final most = months.map((m) => m.minutes).fold(0, max);
     const height = 140.0;
+    final top = months.indexWhere((m) => m.minutes == most);
     return Column(
       children: [
+        // The highest bar gives the scale.
+        if (most > 0)
+          Row(
+            children: [
+              Expanded(
+                child: Align(
+                  alignment: months.length < 2
+                      ? Alignment.center
+                      : Alignment(2 * top / (months.length - 1) - 1, 0),
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text(
+                      '${formatDuration(most)} en '
+                      '${_monthsShort[months[top].month.month - 1]}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         SizedBox(
           height: height,
           child: Row(
@@ -462,7 +516,7 @@ class _MonthChart extends StatelessWidget {
   }
 }
 
-/// Magnitude by genre: horizontal bars, the value written beside.
+/// Magnitude by genre: horizontal bars, the name before, the value after.
 class _GenreBars extends StatelessWidget {
   const _GenreBars(this.genres, {this.value = formatDuration});
 
@@ -474,6 +528,7 @@ class _GenreBars extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final most = genres.map((g) => g.$2).fold(1, max);
+    final scaler = MediaQuery.textScalerOf(context);
     return Column(
       children: [
         for (final (name, minutes) in genres)
@@ -481,32 +536,30 @@ class _GenreBars extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 5),
             child: Row(
               children: [
-                SizedBox(
-                  width: 110,
+                Expanded(
+                  flex: 3,
                   child: Text(name, overflow: TextOverflow.ellipsis),
                 ),
+                const SizedBox(width: 8),
                 Expanded(
-                  child: LayoutBuilder(
-                    builder: (context, c) => Align(
-                      alignment: Alignment.centerLeft,
-                      child: Container(
-                        height: 12,
-                        width: minutes == 0
-                            ? 0
-                            : max(c.maxWidth * minutes / most, 2),
-                        decoration: const BoxDecoration(
-                          color: BtfColors.violet,
-                          borderRadius: BorderRadius.horizontal(
-                            right: Radius.circular(4),
-                          ),
-                        ),
-                      ),
+                  flex: 4,
+                  child: ExcludeSemantics(
+                    child: LinearProgressIndicator(
+                      value: minutes / most,
+                      minHeight: 12,
+                      color: BtfColors.violet,
+                      backgroundColor: BtfColors.dusk,
+                      borderRadius: BorderRadius.circular(4),
                     ),
                   ),
                 ),
                 SizedBox(
-                  width: 64,
-                  child: Text(value(minutes), textAlign: TextAlign.right),
+                  width: scaler.scale(64),
+                  child: Text(
+                    value(minutes),
+                    textAlign: TextAlign.right,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
                 ),
               ],
             ),

@@ -11,6 +11,9 @@ import 'poster.dart';
 import 'up_next_screen.dart' show isNewEpisode;
 import 'work_screen.dart';
 
+/// Width asked for the posters of the library: 'small', 'large', or null.
+const posterSizeKey = 'tracker.posterSize';
+
 /// How the library is ordered.
 enum LibrarySort {
   added('Ajout récent'),
@@ -233,7 +236,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     Widget tab(EmptyState empty, List<(String, List<Widget>)> sections) =>
         RefreshIndicator(
           onRefresh: ref.read(trackerProvider).refresh,
-          child: _Sections(empty: empty, sections: sections),
+          child: _Sections(
+            empty: empty,
+            sections: sections,
+            posterWidth: switch (store.setting(posterSizeKey)) {
+              'small' => 84,
+              'large' => 164,
+              _ => 112,
+            },
+          ),
         );
 
     return DefaultTabController(
@@ -600,7 +611,14 @@ Future<void> _chooseFilter(
 }
 
 class _Sections extends StatefulWidget {
-  const _Sections({required this.sections, required this.empty});
+  const _Sections({
+    required this.sections,
+    required this.empty,
+    required this.posterWidth,
+  });
+
+  /// At most: the columns share the width.
+  final double posterWidth;
 
   /// Titles and their posters.
   final List<(String, List<Widget>)> sections;
@@ -617,7 +635,6 @@ class _SectionsState extends State<_Sections> {
   @override
   Widget build(BuildContext context) {
     if (widget.sections.every((s) => s.$2.isEmpty)) return widget.empty;
-    final scale = MediaQuery.textScalerOf(context).scale(1);
     return CustomScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
       slivers: [
@@ -653,16 +670,25 @@ class _SectionsState extends State<_Sections> {
             ),
             if (!_folded.contains(title))
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-                sliver: SliverGrid.builder(
-                  gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                    maxCrossAxisExtent: 120,
-                    mainAxisExtent: 120 * 1.5 + 52 * scale,
-                    crossAxisSpacing: 10,
-                    mainAxisSpacing: 12,
-                  ),
-                  itemCount: cards.length,
-                  itemBuilder: (context, i) => cards[i],
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                sliver: SliverLayoutBuilder(
+                  builder: (context, box) {
+                    final space = box.crossAxisExtent + posterCardGap;
+                    final columns =
+                        (space / (widget.posterWidth + posterCardGap)).ceil();
+                    final width = space / columns - posterCardGap;
+                    return SliverGrid.builder(
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: columns,
+                        mainAxisExtent:
+                            width * 1.5 + posterCaptionHeight(context),
+                        crossAxisSpacing: posterCardGap,
+                        mainAxisSpacing: 12,
+                      ),
+                      itemCount: cards.length,
+                      itemBuilder: (context, i) => cards[i],
+                    );
+                  },
                 ),
               ),
           ],
@@ -780,20 +806,7 @@ class _PosterCard extends ConsumerWidget {
                 ),
             ],
           ),
-          const SizedBox(height: 4),
-          Text(
-            title,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 12, height: 1.2),
-          ),
-          if (line.isNotEmpty)
-            Text(
-              line,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 11, color: BtfColors.blush),
-            ),
+          PosterCaption(title, line),
         ],
       ),
     ),

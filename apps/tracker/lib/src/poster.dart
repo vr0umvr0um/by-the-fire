@@ -33,6 +33,43 @@ class Poster extends StatelessWidget {
   }
 }
 
+/// Three posters side by side on a 360 dp phone, on every screen.
+const posterCardWidth = 104.0;
+const posterCardGap = 8.0;
+
+/// Two lines of title and one under it, with the user's text size.
+double posterCaptionHeight(BuildContext context) =>
+    6 + MediaQuery.textScalerOf(context).scale(52);
+
+/// The title and the line under every poster, the same on every screen.
+class PosterCaption extends StatelessWidget {
+  const PosterCaption(this.title, this.line, {super.key});
+
+  final String title;
+  final String? line;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const SizedBox(height: 4),
+      Text(
+        title,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontSize: 13, height: 1.2),
+      ),
+      if (line case final line? when line.isNotEmpty)
+        Text(
+          line,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 12, color: BtfColors.blush),
+        ),
+    ],
+  );
+}
+
 /// A network image asked for again every minute while it fails: the tabs
 /// stay alive, one missed offline would stay missing until the next launch.
 class RetriedImage extends StatefulWidget {

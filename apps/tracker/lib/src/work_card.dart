@@ -17,7 +17,7 @@ class WorkCard extends ConsumerWidget {
     required this.kind,
     required this.work,
     this.subtitle,
-    this.width = 110,
+    this.width = posterCardWidth,
   });
 
   final TmdbKind kind;
@@ -68,20 +68,7 @@ class WorkCard extends ConsumerWidget {
                     ),
                 ],
               ),
-              const SizedBox(height: 4),
-              Text(
-                work.title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 12, height: 1.2),
-              ),
-              if (line != null)
-                Text(
-                  line,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 11, color: BtfColors.blush),
-                ),
+              PosterCaption(work.title, line),
             ],
           ),
         ),
@@ -153,18 +140,17 @@ class WorkRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (works.isEmpty) return const SizedBox.shrink();
-    final scale = MediaQuery.textScalerOf(context).scale(1);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SectionTitle(title, padding: const EdgeInsets.fromLTRB(16, 16, 16, 8)),
         SizedBox(
-          height: 110 * 1.5 + 44 * scale,
+          height: posterCardWidth * 1.5 + posterCaptionHeight(context),
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 16),
             itemCount: works.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 10),
+            separatorBuilder: (_, _) => const SizedBox(width: posterCardGap),
             itemBuilder: (context, i) => WorkCard(kind: kind, work: works[i]),
           ),
         ),

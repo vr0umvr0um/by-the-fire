@@ -53,26 +53,24 @@ class WorkScreen extends ConsumerWidget {
     final tmdbTitle = kind == TmdbKind.tv
         ? ref.watch(showProvider(id)).value?.title
         : ref.watch(movieProvider(id)).value?.title;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(tmdbTitle ?? title),
-        actions: [
-          IconButton(
-            tooltip: favorite ? 'Retirer des favoris' : 'Ajouter aux favoris',
-            icon: Icon(
-              favorite ? Icons.favorite : Icons.favorite_border,
-              color: favorite ? BtfColors.rose : null,
-            ),
-            onPressed: () => ref
-                .read(trackerProvider)
-                .setFavorite(kind, id, entry?.title ?? title, !favorite),
+    final bar = AppBar(
+      title: Text(tmdbTitle ?? title),
+      actions: [
+        IconButton(
+          tooltip: favorite ? 'Retirer des favoris' : 'Ajouter aux favoris',
+          icon: Icon(
+            favorite ? Icons.favorite : Icons.favorite_border,
+            color: favorite ? BtfColors.rose : null,
           ),
-        ],
-      ),
-      body: kind == TmdbKind.tv
-          ? _Series(id: id, entry: entry, candidate: candidate)
-          : _Movie(id: id, entry: entry, candidate: candidate),
+          onPressed: () => ref
+              .read(trackerProvider)
+              .setFavorite(kind, id, entry?.title ?? title, !favorite),
+        ),
+      ],
     );
+    return kind == TmdbKind.tv
+        ? _Series(bar: bar, id: id, entry: entry, candidate: candidate)
+        : _Movie(bar: bar, id: id, entry: entry, candidate: candidate);
   }
 }
 
@@ -125,19 +123,15 @@ class _Header extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _titleRow(text),
-              if (facts.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Text(facts, style: blush),
-              ],
-              if (sheet?.voteAverage case final avg?) ...[
-                const SizedBox(height: 4),
-                Text(
-                  'TMDB ★ ${avg.toStringAsFixed(1).replaceAll('.', ',')}'
-                  ' · ${_thousands(sheet!.voteCount!)} votes',
-                  style: blush,
-                ),
-              ],
+              _titleRow(text, [
+                if (facts.isNotEmpty) Text(facts, style: blush),
+                if (sheet?.voteAverage case final avg?)
+                  Text(
+                    'TMDB ★ ${avg.toStringAsFixed(1).replaceAll('.', ',')}'
+                    ' · ${_thousands(sheet!.voteCount!)} votes',
+                    style: blush,
+                  ),
+              ]),
               if (sheet != null && sheet.makers.isNotEmpty)
                 Wrap(
                   crossAxisAlignment: WrapCrossAlignment.center,
@@ -166,17 +160,16 @@ class _Header extends ConsumerWidget {
                 ),
               if (overview != null) ...[
                 const SizedBox(height: 12),
-                Text(overview!),
+                _Overview(overview!),
               ],
-              if (sheet?.trailerUrl case final url?) ...[
-                const SizedBox(height: 8),
-                OutlinedButton.icon(
+              if (sheet?.trailerUrl case final url?)
+                TextButton.icon(
+                  style: TextButton.styleFrom(padding: EdgeInsets.zero),
                   icon: const Icon(Icons.play_circle_outline),
                   label: const Text('Bande-annonce'),
                   onPressed: () =>
                       launchUrl(url, mode: LaunchMode.externalApplication),
                 ),
-              ],
             ],
           ),
         ),
@@ -185,10 +178,10 @@ class _Header extends ConsumerWidget {
     );
   }
 
-  Widget _titleRow(TextTheme text) => Row(
+  Widget _titleRow(TextTheme text, List<Widget> facts) => Row(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Poster(poster, width: 100),
+      Poster(poster, width: 110),
       const SizedBox(width: 16),
       Expanded(
         child: Column(
@@ -202,6 +195,7 @@ class _Header extends ConsumerWidget {
               [?year?.toString(), ?extra].join(' · '),
               style: const TextStyle(color: BtfColors.blush),
             ),
+            for (final fact in facts) ...[const SizedBox(height: 4), fact],
           ],
         ),
       ),
@@ -282,9 +276,133 @@ class _Cast extends StatelessWidget {
   );
 }
 
+/// The summary on four lines, whole once touched.
+class _Overview extends StatefulWidget {
+  const _Overview(this.text);
+
+  final String text;
+
+  @override
+  State<_Overview> createState() => _OverviewState();
+}
+
+class _OverviewState extends State<_Overview> {
+  static const _lines = 4;
+  bool _whole = false;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: widget.text,
+          style: DefaultTextStyle.of(context).style,
+        ),
+        maxLines: _lines,
+        textDirection: TextDirection.ltr,
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout(maxWidth: box.maxWidth);
+      final long = painter.didExceedMaxLines;
+      painter.dispose();
+      if (!long) return Text(widget.text);
+      void toggle() => setState(() => _whole = !_whole);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          GestureDetector(
+            onTap: toggle,
+            child: Text(
+              widget.text,
+              maxLines: _whole ? null : _lines,
+              overflow: _whole ? null : TextOverflow.ellipsis,
+            ),
+          ),
+          TextButton(
+            style: TextButton.styleFrom(padding: EdgeInsets.zero),
+            onPressed: toggle,
+            child: Text(_whole ? 'Réduire' : 'Lire la suite'),
+          ),
+        ],
+      );
+    },
+  );
+}
+
+/// The actions of a sheet, at the bottom: under the thumb.
+class _ActionBar extends StatelessWidget {
+  const _ActionBar(this.actions);
+
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: BtfColors.dusk,
+    child: SafeArea(
+      top: false,
+      child: MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.3,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [for (final a in actions) Expanded(child: a)],
+        ),
+      ),
+    ),
+  );
+}
+
+/// An icon and its name, like the tabs of the first screen.
+class _BarAction extends StatelessWidget {
+  const _BarAction(this.icon, this.label, this.onTap, {this.selected = false});
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    selected: selected,
+    child: InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              decoration: BoxDecoration(
+                color: selected ? BtfColors.violet : null,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(
+                icon,
+                color: selected ? Colors.white : BtfColors.blush,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              label,
+              maxLines: 2,
+              textAlign: TextAlign.center,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                height: 1.2,
+                color: selected ? Colors.white : BtfColors.blush,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 /// The user's rating out of 10.
-class _RatingTile extends ConsumerWidget {
-  const _RatingTile({required this.kind, required this.id});
+class _RatingAction extends ConsumerWidget {
+  const _RatingAction({required this.kind, required this.id});
 
   final TmdbKind kind;
   final int id;
@@ -293,13 +411,11 @@ class _RatingTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     ref.watch(userDataRevisionProvider);
     final rating = ref.watch(catalogStoreProvider).rating(kind, id);
-    return ListTile(
-      leading: Icon(
-        rating == null ? Icons.star_border : Icons.star,
-        color: rating == null ? null : BtfColors.rose,
-      ),
-      title: Text(rating == null ? 'Noter' : 'Ma note : $rating/10'),
-      onTap: () => rateWork(context, ref, kind, id),
+    return _BarAction(
+      rating == null ? Icons.star_border : Icons.star,
+      rating == null ? 'Noter' : 'Ma note : $rating/10',
+      () => rateWork(context, ref, kind, id),
+      selected: rating != null,
     );
   }
 }
@@ -474,8 +590,14 @@ Future<void> _remove(
 }
 
 class _Series extends ConsumerWidget {
-  const _Series({required this.id, this.entry, this.candidate});
+  const _Series({
+    required this.bar,
+    required this.id,
+    this.entry,
+    this.candidate,
+  });
 
+  final PreferredSizeWidget bar;
   final int id;
   final LibraryEntry? entry;
   final TmdbCandidate? candidate;
@@ -511,78 +633,80 @@ class _Series extends ConsumerWidget {
       ...?show?.seasons.where((s) => !s.isSpecials),
       ...?show?.seasons.where((s) => s.isSpecials),
     ];
-    return ListView(
-      padding: const EdgeInsets.only(bottom: 32),
-      children: [
-        _Header(
-          kind: TmdbKind.tv,
-          id: id,
-          title: show?.title ?? candidate?.title ?? entry?.title ?? '',
-          original: show?.originalTitle ?? candidate?.originalTitle,
-          year: show?.year ?? candidate?.year,
-          poster: show?.poster ?? candidate?.poster ?? entry?.poster,
-          overview: show?.overview ?? candidate?.overview,
-          extra: progress == null
-              ? null
-              : round != null
-              ? 'Revue pour la ${round}e fois'
-              : progress.finished
-              ? 'Terminée'
-              : '${progress.watched}/${progress.total} épisodes vus'
-                    '${show!.ended ? ' · série finie' : ''}',
-          more: [
-            if (show != null) ...[
-              switch (show.seasons.where((s) => !s.isSpecials).length) {
-                1 => '1 saison',
-                final n => '$n saisons',
+    final finished = progress?.finished ?? false;
+    final page = CustomScrollView(
+      slivers: [
+        SliverList.list(
+          children: [
+            _Header(
+              kind: TmdbKind.tv,
+              id: id,
+              title: show?.title ?? candidate?.title ?? entry?.title ?? '',
+              original: show?.originalTitle ?? candidate?.originalTitle,
+              year: show?.year ?? candidate?.year,
+              poster: show?.poster ?? candidate?.poster ?? entry?.poster,
+              overview: show?.overview ?? candidate?.overview,
+              extra: progress == null
+                  ? null
+                  : round != null
+                  ? 'Revue pour la ${round}e fois'
+                  : progress.finished
+                  ? 'Terminée'
+                  : '${progress.watched}/${progress.total} épisodes vus'
+                        '${show!.ended ? ' · série finie' : ''}',
+              more: [
+                if (show != null) ...[
+                  switch (show.seasons.where((s) => !s.isSpecials).length) {
+                    1 => '1 saison',
+                    final n => '$n saisons',
+                  },
+                  '${show.episodes.length} épisodes',
+                ],
+                if (progress != null &&
+                    progress.minutesToWatch > 0 &&
+                    round == null)
+                  'reste ${formatMinutes(progress.minutesToWatch)}',
+              ],
+            ),
+            PlaylistBar(
+              kind: TmdbKind.tv,
+              id: id,
+              episode: switch (progress?.next) {
+                final next? when next.airedBy(now) => next,
+                _ => null,
               },
-              '${show.episodes.length} épisodes',
-            ],
-            if (progress != null &&
-                progress.minutesToWatch > 0 &&
-                round == null)
-              'reste ${formatMinutes(progress.minutesToWatch)}',
+            ),
+            _moreActions(
+              context,
+              ref,
+              show: show,
+              finished: finished,
+              round: round,
+              rewatched: rewatchNext == null,
+              seen: watched.isNotEmpty,
+            ),
+            if (show == null)
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: async.isLoading
+                    ? const SkeletonList(count: 4, leading: 0)
+                    : const Text(
+                        'Les saisons n’ont pas pu être lues : vérifie ta '
+                        'connexion et ta clé TMDB (Réglages).',
+                      ),
+              ),
+            if (show != null && rewatchNext != null)
+              _NextEpisode(
+                show: show,
+                episode: rewatchNext,
+                label: 'À revoir ensuite',
+              )
+            else if (show != null && progress != null && round == null)
+              if (progress.next case final next?
+                  when next.airedBy(now) && !progress.finished)
+                _NextEpisode(show: show, episode: next),
           ],
         ),
-        PlaylistBar(
-          kind: TmdbKind.tv,
-          id: id,
-          episode: switch (progress?.next) {
-            final next? when next.airedBy(now) => next,
-            _ => null,
-          },
-        ),
-        _statusChips(
-          context,
-          ref,
-          show: show,
-          finished: progress?.finished ?? false,
-          round: round,
-          rewatched: rewatchNext == null,
-          seen: watched.isNotEmpty,
-          put: put,
-        ),
-        _RatingTile(kind: TmdbKind.tv, id: id),
-        if (show == null)
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: async.isLoading
-                ? const SkeletonList(count: 4, leading: 0)
-                : const Text(
-                    'Les saisons n’ont pas pu être lues : vérifie ta '
-                    'connexion et ta clé TMDB (Réglages).',
-                  ),
-          ),
-        if (show != null && rewatchNext != null)
-          _NextEpisode(
-            show: show,
-            episode: rewatchNext,
-            label: 'À revoir ensuite',
-          )
-        else if (show != null && progress != null && round == null)
-          if (progress.next case final next?
-              when next.airedBy(now) && !progress.finished)
-            _NextEpisode(show: show, episode: next),
         if (show != null && seasons.isNotEmpty)
           _SeasonBrowser(
             show: show,
@@ -594,12 +718,42 @@ class _Series extends ConsumerWidget {
                 progress?.next?.season ??
                 seasons.first.number,
           ),
-        _Related(kind: TmdbKind.tv, id: id),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: _Related(kind: TmdbKind.tv, id: id),
+          ),
+        ),
       ],
+    );
+    return Scaffold(
+      appBar: bar,
+      body: page,
+      bottomNavigationBar: _ActionBar([
+        for (final (status, icon, label) in [
+          (
+            LibraryStatus.following,
+            round == null && finished
+                ? Icons.check_circle_outline
+                : Icons.play_circle_outline,
+            round == null && finished ? 'Terminée' : 'Je regarde',
+          ),
+          (LibraryStatus.watchlist, Icons.bookmark_border, 'À voir'),
+          (LibraryStatus.stopped, Icons.stop_circle_outlined, 'Arrêtée'),
+        ])
+          _BarAction(
+            icon,
+            label,
+            () => put(status),
+            selected: entry?.status == status,
+          ),
+        _RatingAction(kind: TmdbKind.tv, id: id),
+      ]),
     );
   }
 
-  Widget _statusChips(
+  /// What is done once in a while: removed, watched again.
+  Widget _moreActions(
     BuildContext context,
     WidgetRef ref, {
     required TmdbShow? show,
@@ -607,7 +761,6 @@ class _Series extends ConsumerWidget {
     required int? round,
     required bool rewatched,
     required bool seen,
-    required void Function(LibraryStatus) put,
   }) {
     final store = ref.read(catalogStoreProvider);
     final tracker = ref.read(trackerProvider);
@@ -618,19 +771,6 @@ class _Series extends ConsumerWidget {
         runSpacing: 8,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          for (final (status, label) in [
-            (
-              LibraryStatus.following,
-              round == null && finished ? 'Terminée' : 'Je regarde',
-            ),
-            (LibraryStatus.watchlist, 'À voir'),
-            (LibraryStatus.stopped, 'Arrêtée'),
-          ])
-            ChoiceChip(
-              label: Text(label),
-              selected: entry?.status == status,
-              onSelected: (_) => put(status),
-            ),
           if (entry != null)
             TextButton.icon(
               icon: const Icon(Icons.bookmark_remove_outlined),
@@ -721,7 +861,7 @@ class _NextEpisode extends ConsumerWidget {
   );
 }
 
-/// The seasons as tabs, the chosen one's episodes as cards.
+/// The seasons as tabs, in sight while the chosen one's episodes scroll.
 class _SeasonBrowser extends ConsumerStatefulWidget {
   const _SeasonBrowser({
     required this.show,
@@ -763,78 +903,87 @@ class _SeasonBrowserState extends ConsumerState<_SeasonBrowser> {
       for (final e in show.episodes)
         if (e.airedBy(now) && !seen(e)) e,
     ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SizedBox(height: 12),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
-            children: [
-              for (final s in widget.seasons)
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ChoiceChip(
-                    avatar: s.episodes.isNotEmpty && s.episodes.every(seen)
-                        ? const Icon(Icons.check, size: 16)
-                        : null,
-                    label: Text(s.name),
-                    selected: s.number == season.number,
-                    onSelected: (_) => setState(() => _number = s.number),
-                  ),
-                ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 8, 4),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '$watched/${season.episodes.length} vus'
-                  '${season.airDate != null && season.airDate!.isAfter(now) ? ' · dès le ${formatDay(season.airDate!)}' : ''}',
-                  style: const TextStyle(color: BtfColors.blush),
-                ),
-              ),
-              if (aired.isNotEmpty)
-                TextButton.icon(
-                  icon: Icon(all ? Icons.remove_done : Icons.done_all),
-                  label: Text(all ? 'Saison non vue' : 'Toute la saison vue'),
-                  onPressed: () => all
-                      ? tracker.markEpisodes(
-                          show,
-                          season.episodes.where(seen),
-                          watched: false,
-                        )
-                      : markEpisodesAsked(context, ref, show, [
-                          ...aired.where((e) => !seen(e)),
-                        ]),
-                ),
-            ],
-          ),
-        ),
-        if (unseen.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 8, 8),
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: OutlinedButton.icon(
-                icon: const Icon(Icons.done_all),
-                label: const Text('Série entièrement vue'),
-                onPressed: () => _markSeveral(context, ref, show, unseen),
+    return SliverMainAxisGroup(
+      slivers: [
+        PinnedHeaderSliver(
+          child: ColoredBox(
+            color: Theme.of(context).scaffoldBackgroundColor,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+              child: Row(
+                children: [
+                  for (final s in widget.seasons)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        avatar: s.episodes.isNotEmpty && s.episodes.every(seen)
+                            ? const Icon(Icons.check, size: 16)
+                            : null,
+                        label: Text(s.name),
+                        selected: s.number == season.number,
+                        onSelected: (_) => setState(() => _number = s.number),
+                      ),
+                    ),
+                ],
               ),
             ),
           ),
-        for (final e in season.episodes)
-          _EpisodeCard(
-            show: show,
-            episode: e,
-            seen: seen(e),
-            now: now,
-            special: season.isSpecials,
-          ),
+        ),
+        SliverList.list(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 8, 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '$watched/${season.episodes.length} vus'
+                      '${season.airDate != null && season.airDate!.isAfter(now) ? ' · dès le ${formatDay(season.airDate!)}' : ''}',
+                      style: const TextStyle(color: BtfColors.blush),
+                    ),
+                  ),
+                  if (aired.isNotEmpty)
+                    TextButton.icon(
+                      icon: Icon(all ? Icons.remove_done : Icons.done_all),
+                      label: Text(
+                        all ? 'Saison non vue' : 'Toute la saison vue',
+                      ),
+                      onPressed: () => all
+                          ? tracker.markEpisodes(
+                              show,
+                              season.episodes.where(seen),
+                              watched: false,
+                            )
+                          : markEpisodesAsked(context, ref, show, [
+                              ...aired.where((e) => !seen(e)),
+                            ]),
+                    ),
+                ],
+              ),
+            ),
+            if (unseen.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 8, 8),
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: OutlinedButton.icon(
+                    icon: const Icon(Icons.done_all),
+                    label: const Text('Série entièrement vue'),
+                    onPressed: () => _markSeveral(context, ref, show, unseen),
+                  ),
+                ),
+              ),
+            for (final e in season.episodes)
+              _EpisodeCard(
+                show: show,
+                episode: e,
+                seen: seen(e),
+                now: now,
+                special: season.isSpecials,
+              ),
+          ],
+        ),
       ],
     );
   }
@@ -984,8 +1133,14 @@ class _Still extends StatelessWidget {
 }
 
 class _Movie extends ConsumerWidget {
-  const _Movie({required this.id, this.entry, this.candidate});
+  const _Movie({
+    required this.bar,
+    required this.id,
+    this.entry,
+    this.candidate,
+  });
 
+  final PreferredSizeWidget bar;
   final int id;
   final LibraryEntry? entry;
   final TmdbCandidate? candidate;
@@ -999,8 +1154,8 @@ class _Movie extends ConsumerWidget {
     final watched = store.watchState(target(id)) ?? false;
     final days = store.watchedDays(target(id));
     final title = movie?.title ?? entry?.title ?? '';
-    return ListView(
-      padding: const EdgeInsets.only(bottom: 32),
+    final page = ListView(
+      padding: const EdgeInsets.only(bottom: 16),
       children: [
         _Header(
           kind: TmdbKind.movie,
@@ -1020,49 +1175,6 @@ class _Movie extends ConsumerWidget {
             runSpacing: 8,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              // The list first: most films are saved before being seen.
-              if (entry == null)
-                FilledButton.icon(
-                  icon: const Icon(Icons.bookmark_add_outlined),
-                  label: const Text('Ajouter à ma liste'),
-                  onPressed: () => tracker.put(
-                    TmdbKind.movie,
-                    id,
-                    status: LibraryStatus.watchlist,
-                    title: title,
-                    originalTitle: movie?.originalTitle,
-                    year: movie?.year,
-                    poster: movie?.poster,
-                  ),
-                )
-              else
-                OutlinedButton.icon(
-                  icon: const Icon(Icons.bookmark_added),
-                  label: const Text('Dans ma liste'),
-                  onPressed: () => _remove(
-                    context,
-                    tracker,
-                    TmdbKind.movie,
-                    id,
-                    seen: days.isNotEmpty,
-                  ),
-                ),
-              FilledButton.tonalIcon(
-                icon: const Icon(Icons.check),
-                label: Text(watched ? 'Vu encore une fois' : 'Marquer vu'),
-                onPressed: () async {
-                  final r = movie?.released;
-                  final day = await askWatchDay(context, released: r);
-                  if (day == null) return;
-                  tracker.markMovie(
-                    id,
-                    title,
-                    at: day.onRelease && r != null
-                        ? DateTime(r.year, r.month, r.day, 12)
-                        : day.at,
-                  );
-                },
-              ),
               if (watched)
                 TextButton(
                   onPressed: () => tracker.markMovie(id, title, watched: false),
@@ -1100,10 +1212,61 @@ class _Movie extends ConsumerWidget {
             ],
           ),
         ),
-        _RatingTile(kind: TmdbKind.movie, id: id),
         _Saga(id),
         _Related(kind: TmdbKind.movie, id: id),
       ],
+    );
+    return Scaffold(
+      appBar: bar,
+      body: page,
+      bottomNavigationBar: _ActionBar([
+        // The list first: most films are saved before being seen.
+        if (entry == null)
+          _BarAction(
+            Icons.bookmark_add_outlined,
+            'Ajouter à ma liste',
+            () => tracker.put(
+              TmdbKind.movie,
+              id,
+              status: LibraryStatus.watchlist,
+              title: title,
+              originalTitle: movie?.originalTitle,
+              year: movie?.year,
+              poster: movie?.poster,
+            ),
+          )
+        else
+          _BarAction(
+            Icons.bookmark_added,
+            'Dans ma liste',
+            () => _remove(
+              context,
+              tracker,
+              TmdbKind.movie,
+              id,
+              seen: days.isNotEmpty,
+            ),
+            selected: true,
+          ),
+        _BarAction(
+          Icons.check,
+          watched ? 'Vu encore une fois' : 'Marquer vu',
+          () async {
+            final r = movie?.released;
+            final day = await askWatchDay(context, released: r);
+            if (day == null) return;
+            tracker.markMovie(
+              id,
+              title,
+              at: day.onRelease && r != null
+                  ? DateTime(r.year, r.month, r.day, 12)
+                  : day.at,
+            );
+          },
+          selected: watched,
+        ),
+        _RatingAction(kind: TmdbKind.movie, id: id),
+      ]),
     );
   }
 }
