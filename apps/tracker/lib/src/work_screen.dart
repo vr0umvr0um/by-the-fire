@@ -239,12 +239,7 @@ class _Cast extends StatelessWidget {
                 width: 80,
                 child: Column(
                   children: [
-                    PersonAvatar(
-                      c.photo == null
-                          ? null
-                          : 'https://image.tmdb.org/t/p/w185${c.photo}',
-                      radius: 34,
-                    ),
+                    PersonAvatar(c.photoUrl, radius: 34),
                     const SizedBox(height: 6),
                     Text(
                       c.name,

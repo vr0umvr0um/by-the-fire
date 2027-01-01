@@ -30,7 +30,7 @@ Future<void> showTmdbCorrection(
     context: context,
     builder: (context) => _TmdbSearchDialog(
       apiKey: key,
-      kind: lead.kind == ContentKind.movie ? TmdbKind.movie : TmdbKind.tv,
+      kind: lead.tmdbKind,
       language: ref.read(preferredLanguagesProvider).first,
       initial: lead.originalName ?? lead.title,
       year: lead.year,

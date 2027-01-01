@@ -172,10 +172,17 @@ class CatalogItem {
   /// provider's.
   String? get poster => tmdb?.posterUrl ?? logo;
 
+  /// Title of the page: the personal one if renamed, else TMDB's in the
+  /// user's language, else the provider's.
+  String get shownTitle => renamed ? title : tmdb?.title ?? title;
+
+  /// What TMDB and the tracker know a movie or a series as.
+  TmdbKind get tmdbKind =>
+      kind == ContentKind.movie ? TmdbKind.movie : TmdbKind.tv;
+
   /// Title under the poster: the original title when TMDB knows it,
   /// unless the entry was renamed by hand.
-  String get originalTitle =>
-      originalName != null ? title : tmdb?.originalTitle ?? title;
+  String get originalTitle => renamed ? title : tmdb?.originalTitle ?? title;
 
   /// Cleaned provider title, when the entry was renamed by hand.
   final String? originalName;

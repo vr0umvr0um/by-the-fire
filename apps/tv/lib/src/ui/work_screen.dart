@@ -87,7 +87,7 @@ class _WorkScreenState extends ConsumerState<WorkScreen> {
     final tmdb = item.tmdb;
     if (tmdb == null) return;
     final store = ref.read(catalogStoreProvider);
-    final kind = _listKind(item);
+    final kind = item.tmdbKind;
     final inList = store.libraryEntry(kind, tmdb.id) != null;
     if (inList) {
       store.removeFromLibrary(kind, tmdb.id);
@@ -198,7 +198,7 @@ class _WorkScreenState extends ConsumerState<WorkScreen> {
 
     final mobile = ref.watch(formFactorProvider).isMobile;
     final sheet = switch (lead.tmdb) {
-      final t? => ref.watch(tmdbSheetProvider((_listKind(lead), t.id))).value,
+      final t? => ref.watch(tmdbSheetProvider((lead.tmdbKind, t.id))).value,
       null => null,
     };
     final header = _Header(
@@ -223,12 +223,12 @@ class _WorkScreenState extends ConsumerState<WorkScreen> {
       onEdit: () => _edit(lead, versions),
       compact: mobile,
       inList: switch (lead.tmdb) {
-        final t? => store.libraryEntry(_listKind(lead), t.id) != null,
+        final t? => store.libraryEntry(lead.tmdbKind, t.id) != null,
         null => null,
       },
       onList: () => _toggleList(lead),
       myRating: switch (lead.tmdb) {
-        final t? => store.rating(_listKind(lead), t.id),
+        final t? => store.rating(lead.tmdbKind, t.id),
         null => null,
       },
       onRate: () => _rate(lead),
@@ -243,7 +243,7 @@ class _WorkScreenState extends ConsumerState<WorkScreen> {
         if (sheet != null && lead.tmdb != null)
           _Related(
             sourceId: source.id,
-            kind: _listKind(lead),
+            kind: lead.tmdbKind,
             tmdbId: lead.tmdb!.id,
             saga: sheet.collection,
           ),
@@ -254,7 +254,7 @@ class _WorkScreenState extends ConsumerState<WorkScreen> {
       // The same title as the header: TMDB's, in the user's language.
       appBar: AppBar(
         backgroundColor: tv ? Colors.transparent : null,
-        title: Text(lead.renamed ? lead.title : lead.tmdb?.title ?? lead.title),
+        title: Text(lead.shownTitle),
       ),
       body: page,
     );
@@ -296,7 +296,7 @@ class _WorkScreenState extends ConsumerState<WorkScreen> {
   Future<void> _rate(CatalogItem lead) async {
     final id = lead.tmdb?.id;
     if (id == null) return;
-    final kind = _listKind(lead);
+    final kind = lead.tmdbKind;
     final store = ref.read(catalogStoreProvider);
     final chosen = await askRating(context, store.rating(kind, id));
     if (chosen == null || !mounted) return;
@@ -320,7 +320,7 @@ class _WorkScreenState extends ConsumerState<WorkScreen> {
           saved.values.where((p) => p.finished).firstOrNull,
         );
     // The title of the page, not the provider's.
-    final title = lead.renamed ? lead.title : lead.tmdb?.title ?? lead.title;
+    final title = lead.shownTitle;
     return showActions(context, title, [
       if (lead.kind == ContentKind.movie)
         EditAction(
@@ -386,9 +386,6 @@ class _WorkScreenState extends ConsumerState<WorkScreen> {
   }
 }
 
-TmdbKind _listKind(CatalogItem item) =>
-    item.kind == ContentKind.movie ? TmdbKind.movie : TmdbKind.tv;
-
 /// « Distribution »: each actor opens what the playlist has of them.
 class _Cast extends StatelessWidget {
   const _Cast(this.cast);
@@ -412,10 +409,10 @@ class _Cast extends StatelessWidget {
         for (final c in people)
           CardTile(
             width: 110,
-            image: c.photo == null
+            image: c.photoUrl == null
                 ? icon
                 : Image.network(
-                    'https://image.tmdb.org/t/p/w185${c.photo}',
+                    c.photoUrl!,
                     fit: BoxFit.cover,
                     errorBuilder: (_, _, _) => icon,
                   ),
@@ -466,7 +463,7 @@ class _Related extends ConsumerWidget {
             CardTile(
               width: width,
               image: Poster.of(item),
-              title: item.renamed ? item.title : item.tmdb?.title ?? item.title,
+              title: item.shownTitle,
               line: (item.tmdb?.year ?? item.year)?.toString(),
               onTap: () => openWork(context, item),
             ),
@@ -559,15 +556,9 @@ class _Header extends StatelessWidget {
     final text = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          item.renamed ? item.title : item.tmdb?.title ?? item.title,
-          style: Theme.of(context).textTheme.headlineSmall,
-        ),
+        Text(item.shownTitle, style: Theme.of(context).textTheme.headlineSmall),
         if (original != null &&
-            normalizeTitle(original!) !=
-                normalizeTitle(
-                  item.renamed ? item.title : item.tmdb?.title ?? item.title,
-                ))
+            normalizeTitle(original!) != normalizeTitle(item.shownTitle))
           Text(
             original!,
             style: const TextStyle(
@@ -839,7 +830,7 @@ VodEntry movieEntry(CatalogItem v) => VodEntry(
   kind: ContentKind.movie,
   externalId: v.externalId,
   groupKey: v.groupKey,
-  title: v.renamed ? v.title : v.tmdb?.title ?? v.title,
+  title: v.shownTitle,
   subtitle: versionLabel(v),
   container: v.container,
   watch: movieTarget(v),

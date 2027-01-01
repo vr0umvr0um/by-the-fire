@@ -134,6 +134,8 @@ class TmdbCastMember {
 
   /// TMDB profile path (`/abc.jpg`).
   final String? photo;
+
+  String? get photoUrl => photo == null ? null : '$_imageBase/w185$photo';
 }
 
 /// What the sheet of a work shows besides its summary.
@@ -285,7 +287,7 @@ class TmdbSheet {
   final String? certification;
 
   String? get backdropUrl =>
-      backdrop == null ? null : 'https://image.tmdb.org/t/p/w780$backdrop';
+      backdrop == null ? null : '$_imageBase/w780$backdrop';
 
   Uri? get trailerUrl => trailer == null
       ? null
@@ -814,8 +816,7 @@ class TmdbPerson {
   final List<String> knownFor;
   final double popularity;
 
-  String? get photoUrl =>
-      photo == null ? null : 'https://image.tmdb.org/t/p/w185$photo';
+  String? get photoUrl => photo == null ? null : '$_imageBase/w185$photo';
 }
 
 /// One work of a person: the role played, or the job (« Réalisation »).

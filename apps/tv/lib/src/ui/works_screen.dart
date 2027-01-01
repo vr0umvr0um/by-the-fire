@@ -578,12 +578,7 @@ class PosterGrid extends ConsumerWidget {
         final tmdb = item.tmdb?.id;
         return PosterTile(
           item: item,
-          rating: tmdb == null
-              ? null
-              : store.rating(
-                  item.kind == ContentKind.movie ? TmdbKind.movie : TmdbKind.tv,
-                  tmdb,
-                ),
+          rating: tmdb == null ? null : store.rating(item.tmdbKind, tmdb),
           progress: progressAt?.call(i) ?? begunAt(item),
           showTitle: titles,
           onFocused: () => WorkFocused(item, i, count).dispatch(context),

@@ -534,10 +534,10 @@ class _PersonTile extends StatelessWidget {
             ClipOval(
               child: SizedBox.square(
                 dimension: 48,
-                child: person.photo == null
+                child: person.photoUrl == null
                     ? const ColoredBox(color: BtfColors.dusk, child: icon)
                     : Image.network(
-                        'https://image.tmdb.org/t/p/w185${person.photo}',
+                        person.photoUrl!,
                         fit: BoxFit.cover,
                         errorBuilder: (_, _, _) => icon,
                       ),
