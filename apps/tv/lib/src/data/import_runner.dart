@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:isolate';
 
 import 'package:btf_catalog/btf_catalog.dart';
+import 'package:btf_common/btf_common.dart';
 
 /// What the UI learns about a running import.
 sealed class ImportEvent {
@@ -167,7 +168,8 @@ class _Args {
 }
 
 /// Hides what must never be shown or logged: the Xtream password (raw and
-/// URL-encoded) and the address of the guide, which often holds one.
+/// URL-encoded), the address of the guide, which often holds one, and the
+/// account in any URL.
 String redactSecrets(
   String text, {
   XtreamCredentials? xtream,
@@ -185,9 +187,5 @@ String redactSecrets(
   for (final secret in secrets) {
     text = text.replaceAll(secret, '***');
   }
-  // Any other URL carrying credentials in its query.
-  return text.replaceAllMapped(
-    RegExp(r'(password=)[^&\s]*', caseSensitive: false),
-    (m) => '${m[1]}***',
-  );
+  return redactCredentials(text);
 }

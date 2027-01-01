@@ -36,6 +36,15 @@ void main() {
     },
   );
 
+  test('the Xtream account is hidden too, in a request or a stream', () {
+    for (final text in [
+      '${HttpException('Connection closed', uri: Uri.parse('http://host.tv/player_api.php?username=vanessa42&password=x&action=get_vod_streams'))}',
+      'http://host.tv:8080/live/vanessa42/x/42.ts',
+    ]) {
+      expect(redactSecrets(text), isNot(contains('vanessa42')), reason: text);
+    }
+  });
+
   test('text without secrets is unchanged', () {
     expect(
       redactSecrets('live: 1200 (new 3)', xtream: xtream),
