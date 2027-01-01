@@ -608,7 +608,7 @@ Future<void> _actions(BuildContext context, WidgetRef ref, CatalogItem item) {
     messenger?.showSnackBar(SnackBar(content: Text(message)));
   }
 
-  return showActions(context, item.tmdb?.title ?? item.title, [
+  return showActions(context, item.shownTitle, [
     EditAction(
       favorite ? Icons.star : Icons.star_border,
       favorite ? 'Retirer des favoris' : 'Ajouter aux favoris',

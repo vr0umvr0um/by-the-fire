@@ -367,7 +367,7 @@ class HomeRows extends ConsumerWidget {
       key: ValueKey(item.id),
       width: width,
       image: Poster.of(item),
-      title: item.tmdb?.title ?? item.title,
+      title: item.shownTitle,
       line: line,
       progress: progress,
       onFocused: () => onFocus(item),
@@ -512,7 +512,7 @@ class HomeRows extends ConsumerWidget {
     FollowedWork w,
     CatalogItem item,
     ShowEpisode next,
-  ) => showActions(context, item.tmdb?.title ?? item.title, [
+  ) => showActions(context, item.shownTitle, [
     EditAction(Icons.playlist_remove, 'Retirer de « Épisodes suivants »', () {
       ref
           .read(catalogStoreProvider)
@@ -528,7 +528,7 @@ class HomeRows extends ConsumerWidget {
     CatalogItem item,
   ) {
     final store = ref.read(catalogStoreProvider);
-    showActions(context, item.tmdb?.title ?? item.title, [
+    showActions(context, item.shownTitle, [
       EditAction(Icons.playlist_remove, 'Retirer de « Continuer »', () {
         // Its versions may have been started under several names.
         for (final p in store.lastPlayed(source.id)) {
@@ -821,7 +821,7 @@ class _ResumeCard extends StatelessWidget {
                     style: TextStyle(color: BtfColors.rose, fontSize: 12),
                   ),
                   Text(
-                    item.tmdb?.title ?? item.title,
+                    item.shownTitle,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.titleLarge,

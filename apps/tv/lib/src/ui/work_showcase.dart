@@ -213,7 +213,7 @@ class WorkSummary extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  tmdb?.title ?? item.title,
+                  item.shownTitle,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.headlineSmall,

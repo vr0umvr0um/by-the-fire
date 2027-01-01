@@ -154,6 +154,67 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  group('works renamed by hand keep their name', () {
+    /// Two films known to TMDB, begun and renamed.
+    void rename(CatalogStore store, int source) {
+      final films = store.items(source, ContentKind.movie).take(2).toList();
+      for (final (i, film) in films.indexed) {
+        store
+          ..setManualMatch(
+            [film.groupKey],
+            TmdbCandidate(
+              id: 100 + i,
+              title: 'Titre TMDB $i',
+              originalTitle: 'Original $i',
+              year: 2010,
+            ),
+          )
+          ..renameItems([film], 'Mon film $i')
+          ..saveProgress(
+            PlaybackProgress(
+              sourceId: source,
+              kind: ContentKind.movie,
+              externalId: film.externalId,
+              groupKey: film.groupKey,
+              position: const Duration(minutes: 30),
+              duration: const Duration(hours: 2),
+              updatedAt: DateTime(2026, 1, 1 + i),
+            ),
+          );
+      }
+    }
+
+    testWidgets('above a list and in its menu', (tester) async {
+      await openFilms(tester, prepare: rename);
+      await press(tester, LogicalKeyboardKey.arrowRight);
+      final summary = find.descendant(
+        of: find.byType(WorkSummary),
+        matching: find.text('Mon film 0'),
+      );
+      expect(summary, findsOneWidget);
+
+      await tester.longPress(find.byType(PosterTile).first);
+      await tester.pumpAndSettle();
+      expect(find.text('Retirer de « En cours »'), findsOneWidget);
+      expect(find.textContaining('Titre TMDB'), findsNothing);
+    });
+
+    testWidgets('on « Accueil » and in its menu', (tester) async {
+      await openFilms(tester, prepare: rename);
+      await tester.tap(find.byIcon(Icons.home_outlined));
+      await tester.pumpAndSettle();
+      expect(find.text('Reprendre'), findsOneWidget);
+      expect(find.text('Mon film 0'), findsWidgets);
+      expect(find.text('Mon film 1'), findsWidgets);
+      expect(find.textContaining('Titre TMDB'), findsNothing);
+
+      await tester.longPress(find.text('Reprendre'));
+      await tester.pumpAndSettle();
+      expect(find.text('Retirer de « Continuer »'), findsOneWidget);
+      expect(find.textContaining('Titre TMDB'), findsNothing);
+    });
+  });
+
   test('3400 reads « 3 400 »', () {
     expect(groupDigits(120), '120');
     expect(groupDigits(3400), '3\u202f400');
