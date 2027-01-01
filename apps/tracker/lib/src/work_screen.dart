@@ -111,7 +111,7 @@ class _Header extends ConsumerWidget {
         if (sheet?.released case final d?) 'Sortie le ${formatDay(d)}',
       ...?sheet?.genres.take(3),
       if (sheet?.runtime case final m?)
-        kind == TmdbKind.tv ? '$m min par épisode' : _runtime(m),
+        kind == TmdbKind.tv ? '$m min par épisode' : formatMinutes(m),
       ...?sheet?.networks.take(2),
       ...more,
       if (sheet?.certification case final c? when c.isNotEmpty) _age(c),
@@ -541,7 +541,7 @@ class _Series extends ConsumerWidget {
             if (progress != null &&
                 progress.minutesToWatch > 0 &&
                 round == null)
-              'reste ${_runtime(progress.minutesToWatch)}',
+              'reste ${formatMinutes(progress.minutesToWatch)}',
           ],
         ),
         PlaylistBar(
@@ -1178,11 +1178,6 @@ String _age(String rating) => switch (rating) {
   _ when int.tryParse(rating) != null => '$rating+',
   _ => rating,
 };
-
-/// « 2 h 28 » or « 95 min ».
-String _runtime(int minutes) => minutes < 60
-    ? '$minutes min'
-    : '${minutes ~/ 60} h ${(minutes % 60).toString().padLeft(2, '0')}';
 
 /// The other films of the movie's saga, in order; a check on those seen.
 class _Saga extends ConsumerWidget {

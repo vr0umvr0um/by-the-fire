@@ -1,6 +1,7 @@
 import 'package:btf_catalog/btf_catalog.dart';
 import 'package:btf_tracker/src/data.dart';
 import 'package:btf_tracker/src/up_next_screen.dart';
+import 'package:btf_ui/btf_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 final now = DateTime(2026, 12, 8, 20);

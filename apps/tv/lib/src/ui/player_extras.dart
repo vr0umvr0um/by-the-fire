@@ -235,11 +235,7 @@ const deinterlaceKey = 'tv.deinterlace';
 const passthroughKey = 'tv.passthrough';
 
 /// "30 min" or "1 h 30".
-String sleepLabel(Duration d) {
-  final h = d.inHours, m = d.inMinutes % 60;
-  if (h == 0) return '$m min';
-  return m == 0 ? '$h h' : '$h h ${m.toString().padLeft(2, '0')}';
-}
+String sleepLabel(Duration d) => formatMinutes(d.inMinutes);
 
 /// A message over the picture with its choices (next episode, sleep
 /// warning). Buttons for touch and mouse; the remote uses OK and Back.

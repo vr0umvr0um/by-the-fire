@@ -42,8 +42,7 @@ final fileTransferProvider = Provider<FileTransfer>(
 );
 
 String _stamp(DateTime d) =>
-    '${d.year}-${d.month.toString().padLeft(2, '0')}-'
-    '${d.day.toString().padLeft(2, '0')}';
+    '${d.year}-${twoDigits(d.month)}-${twoDigits(d.day)}';
 
 /// What an import added, in words.
 String importSummary(TrackerImportReport r) {

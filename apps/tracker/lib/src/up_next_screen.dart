@@ -276,13 +276,6 @@ String upNextLine(UpNext item, DateTime now) {
   return '${next.code} : date à venir';
 }
 
-/// `9 h`, `1 h 20`, `45 min`.
-String formatMinutes(int minutes) {
-  if (minutes < 60) return '$minutes min';
-  final h = minutes ~/ 60, m = minutes % 60;
-  return m == 0 ? '$h h' : '$h h ${m.toString().padLeft(2, '0')}';
-}
-
 /// The first episode of a later season, out or announced.
 bool _newSeason(ShowEpisode? next) =>
     next != null && next.number == 1 && next.season > 1;

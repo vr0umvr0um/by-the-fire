@@ -331,8 +331,7 @@ class HomeHeader extends ConsumerWidget {
               const SyncIndicator(),
               const SizedBox(width: 12),
               Text(
-                '${now.hour.toString().padLeft(2, '0')}:'
-                '${now.minute.toString().padLeft(2, '0')}',
+                formatClock(now),
                 style: Theme.of(context).textTheme.titleMedium,
               ),
             ],

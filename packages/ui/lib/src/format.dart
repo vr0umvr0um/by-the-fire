@@ -33,6 +33,13 @@ String formatPlayTime(Duration d) {
   return h > 0 ? '$h:${twoDigits(m)}:${twoDigits(s)}' : '$m:${twoDigits(s)}';
 }
 
+/// `9 h`, `1 h 20`, `45 min`.
+String formatMinutes(int minutes) {
+  if (minutes < 60) return '$minutes min';
+  final h = minutes ~/ 60, m = minutes % 60;
+  return m == 0 ? '$h h' : '$h h ${twoDigits(m)}';
+}
+
 const monthNames = [
   'janvier',
   'février',
