@@ -214,7 +214,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               for (final (i, (v, item)) in copies.indexed)
                 ListTile(
                   autofocus: i == 0,
-                  leading: ChannelLogo(url: item.logo, size: 36),
+                  leading: ChannelLogo(url: item.logo),
                   title: Text(v.rawName),
                   subtitle: Text(
                     [
@@ -609,7 +609,7 @@ class _ResultTile extends StatelessWidget {
               width: 48,
               height: live ? 48 : 72,
               child: live
-                  ? ChannelLogo(url: r.logo, size: 48)
+                  ? ChannelLogo(url: r.logo)
                   : ClipRRect(
                       borderRadius: BorderRadius.circular(4),
                       child: Poster(url: r.logo, title: r.title),

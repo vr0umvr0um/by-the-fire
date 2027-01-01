@@ -200,6 +200,7 @@ class _GuideGridState extends ConsumerState<GuideGrid> {
     double channelWidth,
     double perMinute,
   ) {
+    final present = now.difference(_start).inSeconds / 60 * perMinute;
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
       child: Row(
@@ -252,13 +253,40 @@ class _GuideGridState extends ConsumerState<GuideGrid> {
                     m < _span.inMinutes;
                     m += guideTickMinutes(perMinute: perMinute)
                   )
+                    // Not under the label of the present time.
+                    if ((m * perMinute + 16 - present).abs() > 44)
+                      Positioned(
+                        left: m * perMinute,
+                        child: Text(
+                          formatClock(_start.add(Duration(minutes: m))),
+                          style: const TextStyle(
+                            color: BtfColors.blush,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                  if (now.isAfter(_start) && now.isBefore(_start.add(_span)))
                     Positioned(
-                      left: m * perMinute,
-                      child: Text(
-                        formatClock(_start.add(Duration(minutes: m))),
-                        style: const TextStyle(
-                          color: BtfColors.blush,
-                          fontSize: 12,
+                      left: present,
+                      child: FractionalTranslation(
+                        translation: const Offset(-0.5, 0),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: BtfColors.rose,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(
+                            formatClock(now),
+                            style: const TextStyle(
+                              color: BtfColors.night,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -311,19 +339,6 @@ class _GuideGridState extends ConsumerState<GuideGrid> {
     final reminders = ref.read(remindersProvider.notifier);
     return Stack(
       children: [
-        // The line of the present time.
-        if (now.isAfter(_start) && now.isBefore(end))
-          Positioned(
-            left: 8 + channelWidth + x(now),
-            top: 0,
-            bottom: 0,
-            child: IgnorePointer(
-              child: Container(
-                width: 2,
-                color: BtfColors.rose.withValues(alpha: 0.6),
-              ),
-            ),
-          ),
         ListView.builder(
           padding: const EdgeInsets.all(8),
           itemExtent: rowExtent(context, 64),
@@ -366,6 +381,16 @@ class _GuideGridState extends ConsumerState<GuideGrid> {
             );
           },
         ),
+        // The line of the present time.
+        if (now.isAfter(_start) && now.isBefore(end))
+          Positioned(
+            left: 8 + channelWidth + x(now) - 1,
+            top: 0,
+            bottom: 0,
+            child: IgnorePointer(
+              child: Container(width: 3, color: BtfColors.rose),
+            ),
+          ),
       ],
     );
   }
@@ -446,7 +471,12 @@ class _GuideRow extends StatelessWidget {
               opacity: programmes.isEmpty ? 0.55 : 1,
               child: Row(
                 children: [
-                  ChannelLogo(url: item.logo, size: 36),
+                  ChannelLogo(
+                    url: item.logo,
+                    size: channelWidth < 200
+                        ? ChannelLogo.narrowSize
+                        : ChannelLogo.listSize,
+                  ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Column(

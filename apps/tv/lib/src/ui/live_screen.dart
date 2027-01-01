@@ -97,7 +97,7 @@ class ChannelList extends ConsumerStatefulWidget {
 }
 
 class _ChannelListState extends ConsumerState<ChannelList> {
-  double get _rowHeight => rowExtent(context, 68);
+  double get _rowHeight => rowExtent(context, 72);
 
   String _query = '';
 
@@ -210,8 +210,10 @@ class _ChannelListState extends ConsumerState<ChannelList> {
     );
     return HeaderAbove(
       header: LayoutBuilder(
-        builder: (context, constraints) =>
-            _header(view, wide: constraints.maxWidth >= 720),
+        builder: (context, constraints) => _header(
+          view,
+          wide: constraints.maxWidth >= rowExtent(context, 720),
+        ),
       ),
       body: switch (view) {
         LiveView.list => _list(context, playlist, group, movable),
@@ -385,7 +387,7 @@ class ChannelRow extends ConsumerWidget {
             style: const TextStyle(color: BtfColors.blush, fontSize: 12),
           ),
         ),
-        ChannelLogo(url: item.logo, size: 48),
+        ChannelLogo(url: item.logo),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
@@ -411,9 +413,9 @@ class ChannelRow extends ConsumerWidget {
                   '${formatClock(current.start)} · ${current.title}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: small,
+                  style: const TextStyle(fontSize: 13),
                 ),
-                const SizedBox(height: 3),
+                const SizedBox(height: 4),
                 Row(
                   children: [
                     SizedBox(
@@ -421,8 +423,8 @@ class ChannelRow extends ConsumerWidget {
                       width: MediaQuery.sizeOf(context).width < 600 ? 48 : 160,
                       child: LinearProgressIndicator(
                         value: current.progress(now),
-                        minHeight: 2,
-                        backgroundColor: BtfColors.dusk,
+                        minHeight: 4,
+                        color: BtfColors.rose,
                       ),
                     ),
                     if (next != null) ...[
@@ -497,7 +499,12 @@ class NowNextList extends ConsumerWidget {
                       width: channelWidth,
                       child: Row(
                         children: [
-                          ChannelLogo(url: item.logo, size: 36),
+                          ChannelLogo(
+                            url: item.logo,
+                            size: channelWidth < 200
+                                ? ChannelLogo.narrowSize
+                                : ChannelLogo.listSize,
+                          ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
@@ -535,14 +542,18 @@ class NowNextList extends ConsumerWidget {
             '${formatClock(p.start)} · ${p.title}',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 13),
+            // What comes next stays behind what is on.
+            style: TextStyle(
+              fontSize: 13,
+              color: p.isOnAir(now) ? null : BtfColors.blush,
+            ),
           ),
           if (p.isOnAir(now)) ...[
             const SizedBox(height: 4),
             LinearProgressIndicator(
               value: p.progress(now),
-              minHeight: 2,
-              backgroundColor: BtfColors.dusk,
+              minHeight: 4,
+              color: BtfColors.rose,
             ),
           ],
         ],
@@ -566,8 +577,13 @@ Iterable<Widget> itemTags(CatalogItem item, {bool resolution = true}) sync* {
   }
 }
 
+/// Every logo on the same card, whatever its shape and its colours.
 class ChannelLogo extends StatelessWidget {
-  const ChannelLogo({super.key, required this.url, required this.size});
+  const ChannelLogo({super.key, required this.url, this.size = listSize});
+
+  /// In the lists; smaller where a phone has no room.
+  static const listSize = 48.0;
+  static const narrowSize = 36.0;
 
   final String? url;
   final double size;
@@ -576,12 +592,18 @@ class ChannelLogo extends StatelessWidget {
   Widget build(BuildContext context) {
     final fallback = Icon(
       Icons.live_tv,
-      size: size * 0.6,
+      size: size * 0.5,
       color: BtfColors.blush,
     );
     final dpr = MediaQuery.devicePixelRatioOf(context);
-    return SizedBox.square(
-      dimension: size,
+    return Container(
+      width: size,
+      height: size,
+      padding: EdgeInsets.all(size * 0.08),
+      decoration: BoxDecoration(
+        color: BtfColors.dusk,
+        borderRadius: BorderRadius.circular(6),
+      ),
       child: url == null || url!.isEmpty
           ? fallback
           : Image.network(

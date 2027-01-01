@@ -16,6 +16,7 @@ import 'player_extras.dart';
 import 'player_gestures.dart';
 import 'live_screen.dart';
 import 'tracks_dialog.dart';
+import 'tv_screen.dart';
 
 /// Bumped when a channel is watched: « Récentes » follows, without a
 /// synchronisation (the list stays on the device).
@@ -542,101 +543,103 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // Touch and mouse need buttons; the remote has its own keys.
     final mobile = !ref.watch(formFactorProvider).isTv;
     final desktop = ref.watch(formFactorProvider) == FormFactor.desktop;
-    return Scaffold(
-      // The Android player's picture lies behind: see-through.
-      backgroundColor: _player.behind ? Colors.transparent : Colors.black,
-      body: Focus(
-        focusNode: _rootFocus,
-        autofocus: true,
-        // Never reached with the arrows: it covers the whole screen and
-        // would win over the next button of the bar.
-        skipTraversal: true,
-        onKeyEvent: _onKey,
-        child: MouseRegion(
-          onHover: (_) => _showOverlay(),
-          child: MouseDoubleClick(
-            onDoubleClick: desktop ? toggleFullscreen : null,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: _toggleOverlay,
-              // A quick slide up or down changes channel; on a phone, only
-              // in the middle (PlayerGestures: brightness on the left,
-              // volume on the right).
-              onVerticalDragEnd: mobile && !desktop
-                  ? null
-                  : (d) {
-                      final v = d.primaryVelocity ?? 0;
-                      if (v.abs() > 300) _zap(v < 0 ? 1 : -1);
-                    },
-              child: _touchGestures(
-                touch: mobile && !desktop,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    _player.view(look: ref.watch(subtitleLookProvider)),
-                    if (_audioOnly && _item != null) _RadioScreen(_item!),
-                    if (_digits.isNotEmpty)
-                      Positioned(
-                        top: 32,
-                        right: 40,
-                        child: Text(
-                          _digits,
-                          style: const TextStyle(
-                            fontSize: 56,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white,
-                            shadows: [Shadow(blurRadius: 8)],
+    return FullBleed(
+      child: Scaffold(
+        // The Android player's picture lies behind: see-through.
+        backgroundColor: _player.behind ? Colors.transparent : Colors.black,
+        body: Focus(
+          focusNode: _rootFocus,
+          autofocus: true,
+          // Never reached with the arrows: it covers the whole screen and
+          // would win over the next button of the bar.
+          skipTraversal: true,
+          onKeyEvent: _onKey,
+          child: MouseRegion(
+            onHover: (_) => _showOverlay(),
+            child: MouseDoubleClick(
+              onDoubleClick: desktop ? toggleFullscreen : null,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _toggleOverlay,
+                // A quick slide up or down changes channel; on a phone, only
+                // in the middle (PlayerGestures: brightness on the left,
+                // volume on the right).
+                onVerticalDragEnd: mobile && !desktop
+                    ? null
+                    : (d) {
+                        final v = d.primaryVelocity ?? 0;
+                        if (v.abs() > 300) _zap(v < 0 ? 1 : -1);
+                      },
+                child: _touchGestures(
+                  touch: mobile && !desktop,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      _player.view(look: ref.watch(subtitleLookProvider)),
+                      if (_audioOnly && _item != null) _RadioScreen(_item!),
+                      if (_digits.isNotEmpty)
+                        Positioned(
+                          top: 32,
+                          right: 40,
+                          child: Text(
+                            _digits,
+                            style: const TextStyle(
+                              fontSize: 56,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                              shadows: [Shadow(blurRadius: 8)],
+                            ),
                           ),
                         ),
+                      if (_status != null) PlayerStatus(_status!),
+                      PlayerControls(
+                        visible: _overlay && !inPip && !isSmall,
+                        child: InfoOverlay(
+                          barFocus: _barFocus,
+                          remoteHint: !mobile,
+                          item: _item,
+                          details: _details,
+                          full: _full,
+                          number: _index + 1,
+                          total: widget.playlist.length,
+                          showButtons: mobile,
+                          onPrevious: () => _zap(-1),
+                          onNext: () => _zap(1),
+                          onTracks: _showTracks,
+                          onChannels: _showChannels,
+                          favorite:
+                              _item != null &&
+                              ref
+                                  .read(catalogStoreProvider)
+                                  .isFavorite(
+                                    _item!.sourceId,
+                                    ContentKind.live,
+                                    _item!.externalId,
+                                  ),
+                          onFavorite: _toggleFavorite,
+                          onBack: _previousIndex == null ? null : _back,
+                          onClose: () => Navigator.of(context).maybePop(),
+                          fullscreen: isFullscreen,
+                          onFullscreen: desktop ? toggleFullscreen : null,
+                          onSmall: desktop ? toggleSmall : null,
+                          orientationLock: mobile && !desktop
+                              ? _orientationLock
+                              : null,
+                        ),
                       ),
-                    if (_status != null) PlayerStatus(_status!),
-                    PlayerControls(
-                      visible: _overlay && !inPip && !isSmall,
-                      child: InfoOverlay(
-                        barFocus: _barFocus,
-                        remoteHint: !mobile,
-                        item: _item,
-                        details: _details,
-                        full: _full,
-                        number: _index + 1,
-                        total: widget.playlist.length,
-                        showButtons: mobile,
-                        onPrevious: () => _zap(-1),
-                        onNext: () => _zap(1),
-                        onTracks: _showTracks,
-                        onChannels: _showChannels,
-                        favorite:
-                            _item != null &&
-                            ref
-                                .read(catalogStoreProvider)
-                                .isFavorite(
-                                  _item!.sourceId,
-                                  ContentKind.live,
-                                  _item!.externalId,
-                                ),
-                        onFavorite: _toggleFavorite,
-                        onBack: _previousIndex == null ? null : _back,
-                        onClose: () => Navigator.of(context).maybePop(),
-                        fullscreen: isFullscreen,
-                        onFullscreen: desktop ? toggleFullscreen : null,
-                        onSmall: desktop ? toggleSmall : null,
-                        orientationLock: mobile && !desktop
-                            ? _orientationLock
-                            : null,
-                      ),
-                    ),
-                    if (isSmall)
-                      SmallWindowControls(
-                        visible: _overlay,
-                        onExpand: toggleSmall,
-                      ),
-                    if (sleepWarning && !isSmall)
-                      PlayerBanner(
-                        text: 'Mise en veille dans 1 min',
-                        hint: mobile ? null : 'OK : continuer à regarder',
-                        actions: [('Continuer', () => setSleep(null))],
-                      ),
-                  ],
+                      if (isSmall)
+                        SmallWindowControls(
+                          visible: _overlay,
+                          onExpand: toggleSmall,
+                        ),
+                      if (sleepWarning && !isSmall)
+                        PlayerBanner(
+                          text: 'Mise en veille dans 1 min',
+                          hint: mobile ? null : 'OK : continuer à regarder',
+                          actions: [('Continuer', () => setSleep(null))],
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -864,13 +867,6 @@ class InfoOverlay extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              '$number / $total',
-              style: const TextStyle(
-                color: BtfColors.rose,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            Text(
               item?.title ?? '',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -881,7 +877,18 @@ class InfoOverlay extends StatelessWidget {
               FutureBuilder<StreamDetails>(
                 future: details,
                 builder: (context, snapshot) => Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
+                    Padding(
+                      padding: const EdgeInsets.only(right: 12),
+                      child: Text(
+                        '$number / $total',
+                        style: const TextStyle(
+                          color: BtfColors.rose,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
                     ...itemTags(
                       item,
                       resolution: snapshot.data?.quality == null,
@@ -891,13 +898,12 @@ class InfoOverlay extends StatelessWidget {
                   ],
                 ),
               ),
-              _NowNext(item: item, full: full),
+              _NowNext(item: item, full: full, large: remoteHint),
             ],
             if (remoteHint)
               Text(
-                '${full ? '' : 'OK : plus d’infos · '}'
-                '← → : boutons · Retour : quitter les boutons',
-                style: const TextStyle(color: BtfColors.blush, fontSize: 12),
+                full ? '← → : boutons' : 'OK : plus d’infos · ← → : boutons',
+                style: const TextStyle(color: BtfColors.blush, fontSize: 14),
               ),
           ],
         ),
@@ -970,17 +976,20 @@ class _Clock extends ConsumerWidget {
     padding: const EdgeInsets.fromLTRB(16, 12, 24, 0),
     child: Text(
       formatClock(ref.watch(clockProvider)),
-      style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+      style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600),
     ),
   );
 }
 
 /// What is on the channel now (with its progress) and next.
 class _NowNext extends ConsumerWidget {
-  const _NowNext({required this.item, required this.full});
+  const _NowNext({required this.item, required this.full, required this.large});
 
   final CatalogItem item;
   final bool full;
+
+  /// On a TV, read from a couch.
+  final bool large;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1000,15 +1009,14 @@ class _NowNext extends ConsumerWidget {
               '${current.title}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 16),
+              style: TextStyle(fontSize: large ? 20 : 16),
             ),
             const SizedBox(height: 4),
             SizedBox(
               width: 320,
               child: LinearProgressIndicator(
                 value: current.progress(now),
-                minHeight: 3,
-                backgroundColor: Colors.white24,
+                minHeight: 4,
               ),
             ),
             if (current.description case final d? when full) ...[
@@ -1017,7 +1025,10 @@ class _NowNext extends ConsumerWidget {
                 d,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: BtfColors.blush, fontSize: 13),
+                style: TextStyle(
+                  color: BtfColors.blush,
+                  fontSize: large ? 16 : 13,
+                ),
               ),
             ],
           ],
@@ -1027,7 +1038,10 @@ class _NowNext extends ConsumerWidget {
               'À suivre · ${formatClock(next.start)}  ${next.title}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: BtfColors.blush),
+              style: TextStyle(
+                color: BtfColors.blush,
+                fontSize: large ? 16 : 14,
+              ),
             ),
           ],
         ],

@@ -17,6 +17,7 @@ import 'src/ui/keyboard_help.dart';
 import 'src/ui/reminder_watcher.dart';
 import 'src/ui/remote_focus.dart';
 import 'src/ui/settings_screen.dart' show reduceMotionKey;
+import 'src/ui/tv_screen.dart';
 import 'src/ui/watch_link.dart';
 
 Future<void> main() async {
@@ -72,10 +73,16 @@ class ByTheFireTvApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     ref.watch(userDataRevisionProvider);
-    final reduceMotion =
-        ref.watch(catalogStoreProvider).setting(reduceMotionKey) == 'true';
-    var theme = BtfTheme.dark();
-    if (ref.watch(formFactorProvider).isTv) {
+    final store = ref.watch(catalogStoreProvider);
+    final tv = ref.watch(formFactorProvider).isTv;
+    final reduceMotion = store.setting(reduceMotionKey) == 'true';
+    // The part not seen yet stays quiet, the same everywhere.
+    var theme = BtfTheme.dark().copyWith(
+      progressIndicatorTheme: const ProgressIndicatorThemeData(
+        linearTrackColor: Colors.white24,
+      ),
+    );
+    if (tv) {
       theme = theme.copyWith(
         textButtonTheme: TextButtonThemeData(style: focusRing),
         // Violet: on the rose of a full button, the border would not show.
@@ -108,16 +115,17 @@ class ByTheFireTvApp extends ConsumerWidget {
     return MaterialApp(
       title: 'By The Fire TV',
       debugShowCheckedModeBanner: false,
-      theme: reduceMotion
-          ? theme.copyWith(
-              pageTransitionsTheme: PageTransitionsTheme(
-                builders: {
-                  for (final p in TargetPlatform.values)
-                    p: const NoPageTransition(),
-                },
-              ),
-            )
-          : theme,
+      theme: theme.copyWith(
+        pageTransitionsTheme: PageTransitionsTheme(
+          builders: {
+            for (final MapEntry(:key, :value)
+                in const PageTransitionsTheme().builders.entries)
+              key: switch (reduceMotion ? const NoPageTransition() : value) {
+                final t => tv ? InsetTransitions(t) : t,
+              },
+          },
+        ),
+      ),
       navigatorKey: _navigator,
       // The app speaks French: so do the texts Flutter writes itself
       // (tooltips, copy and paste menu, dialogs).
@@ -177,15 +185,22 @@ class ByTheFireTvApp extends ConsumerWidget {
             skipTraversal: true,
             onKeyEvent: (_, event) => _onBackKey(event),
             child: MediaQuery(
-              data: MediaQuery.of(context).copyWith(
-                disableAnimations:
-                    reduceMotion || MediaQuery.disableAnimationsOf(context),
-              ),
+              data:
+                  (tv
+                          ? tvMedia(
+                              MediaQuery.of(context),
+                              textSize: store.setting(textSizeKey),
+                              margins: store.setting(marginsKey) == 'true',
+                            )
+                          : MediaQuery.of(context))
+                      .copyWith(
+                        disableAnimations:
+                            reduceMotion ||
+                            MediaQuery.disableAnimationsOf(context),
+                      ),
               child: ReminderWatcher(
                 navigator: _navigator,
-                child: ref.watch(formFactorProvider).isTv
-                    ? RevealFocus(child: child!)
-                    : child!,
+                child: tv ? RevealFocus(child: child!) : child!,
               ),
             ),
           ),

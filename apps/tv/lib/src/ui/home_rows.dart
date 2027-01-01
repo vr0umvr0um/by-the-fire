@@ -569,7 +569,7 @@ class HomeRows extends ConsumerWidget {
           child: ChannelLogo(url: c.logo, size: width * 0.6),
         ),
       ),
-      imageRatio: 1,
+      imageRatio: _wideRatio(width),
       title: c.title,
       line: current?.title,
       progress: current == null
@@ -594,7 +594,7 @@ class HomeRows extends ConsumerWidget {
       color: BtfColors.dusk,
       child: Center(child: Icon(Icons.alarm, size: 40)),
     ),
-    imageRatio: 1,
+    imageRatio: _wideRatio(width),
     title: r.title,
     line: '${r.channel} · ${_when(r.start, now)}',
     onFocused: () => onFocus(null),
@@ -623,7 +623,7 @@ class HomeRows extends ConsumerWidget {
         ),
       ),
     ),
-    imageRatio: 1,
+    imageRatio: _wideRatio(width),
     title: e.title,
     line: e.subtitle,
     onFocused: () => onFocus(null),
@@ -685,6 +685,9 @@ class CardRow extends StatelessWidget {
     ),
   );
 }
+
+/// Of the cards wider than a poster (1.4 times [width]): their image is as high.
+double _wideRatio(double width) => (width - 8) * 1.5 / (width * 1.4 - 8);
 
 /// A poster (or a logo) with two lines under it.
 class CardTile extends StatelessWidget {

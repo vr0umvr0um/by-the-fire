@@ -17,6 +17,7 @@ import 'intro_skip.dart';
 import 'player_extras.dart';
 import 'player_gestures.dart';
 import 'tracks_dialog.dart';
+import 'tv_screen.dart';
 
 /// A movie or an episode to play.
 /// « Film suivant » or « Épisode suivant », after the current video.
@@ -656,109 +657,114 @@ class _VodPlayerScreenState extends ConsumerState<VodPlayerScreen>
     final mobile = !ref.watch(formFactorProvider).isTv;
     final desktop = ref.watch(formFactorProvider) == FormFactor.desktop;
     final hasNext = _index + 1 < widget.queue.length;
-    return Scaffold(
-      // The Android player's picture lies behind: see-through.
-      backgroundColor: _player.behind ? Colors.transparent : Colors.black,
-      body: Focus(
-        focusNode: _rootFocus,
-        autofocus: true,
-        // Never reached with the arrows: it covers the whole screen and
-        // would win over the next button of the bar.
-        skipTraversal: true,
-        onKeyEvent: _onKey,
-        child: TouchLock(
-          child: MouseRegion(
-            onHover: (_) => _showOverlay(),
-            // A double click fills the screen on a computer; a double tap
-            // pauses on a phone.
-            child: MouseDoubleClick(
-              onDoubleClick: desktop ? toggleFullscreen : null,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => _overlay
-                    ? setState(() => _overlay = false)
-                    : _showOverlay(),
-                // Phone and tablet: brightness, volume, time (PlayerGestures).
-                child: _touchGestures(
-                  touch: mobile && !desktop,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      _player.view(look: ref.watch(subtitleLookProvider)),
-                      if (_status != null) PlayerStatus(_status!),
-                      PlayerControls(
-                        visible: _overlay && !inPip && !isSmall,
-                        child: _VodOverlay(
-                          player: _player,
-                          entry: _entry,
-                          playFocus: _playFocus,
-                          remoteHint: !mobile,
-                          next: hasNext
-                              ? nextLabel(widget.queue[_index + 1])
-                              : null,
-                          onClose: () => Navigator.of(context).maybePop(),
-                          onPlayPause: _togglePlay,
-                          onSeekBy: _seekBy,
-                          step: _step,
-                          onTracks: _showTracks,
-                          onNext: () => _open(_index + 1, resume: false),
-                          fullscreen: isFullscreen,
-                          onFullscreen: desktop ? toggleFullscreen : null,
-                          onSmall: desktop ? toggleSmall : null,
-                          orientationLock: mobile && !desktop,
-                          onMarkIntro: _intro == IntroOffer.mark
-                              ? _markIntroEnd
-                              : null,
+    return FullBleed(
+      child: Scaffold(
+        // The Android player's picture lies behind: see-through.
+        backgroundColor: _player.behind ? Colors.transparent : Colors.black,
+        body: Focus(
+          focusNode: _rootFocus,
+          autofocus: true,
+          // Never reached with the arrows: it covers the whole screen and
+          // would win over the next button of the bar.
+          skipTraversal: true,
+          onKeyEvent: _onKey,
+          child: TouchLock(
+            child: MouseRegion(
+              onHover: (_) => _showOverlay(),
+              // A double click fills the screen on a computer; a double tap
+              // pauses on a phone.
+              child: MouseDoubleClick(
+                onDoubleClick: desktop ? toggleFullscreen : null,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => _overlay
+                      ? setState(() => _overlay = false)
+                      : _showOverlay(),
+                  // Phone and tablet: brightness, volume, time (PlayerGestures).
+                  child: _touchGestures(
+                    touch: mobile && !desktop,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        _player.view(look: ref.watch(subtitleLookProvider)),
+                        if (_status != null) PlayerStatus(_status!),
+                        PlayerControls(
+                          visible: _overlay && !inPip && !isSmall,
+                          child: _VodOverlay(
+                            player: _player,
+                            entry: _entry,
+                            playFocus: _playFocus,
+                            remoteHint: !mobile,
+                            next: hasNext
+                                ? nextLabel(widget.queue[_index + 1])
+                                : null,
+                            onClose: () => Navigator.of(context).maybePop(),
+                            onPlayPause: _togglePlay,
+                            onSeekBy: _seekBy,
+                            step: _step,
+                            onTracks: _showTracks,
+                            onNext: () => _open(_index + 1, resume: false),
+                            fullscreen: isFullscreen,
+                            onFullscreen: desktop ? toggleFullscreen : null,
+                            onSmall: desktop ? toggleSmall : null,
+                            orientationLock: mobile && !desktop,
+                            onMarkIntro: _intro == IntroOffer.mark
+                                ? _markIntroEnd
+                                : null,
+                          ),
                         ),
-                      ),
-                      if (isSmall)
-                        SmallWindowControls(
-                          visible: _overlay,
-                          onExpand: toggleSmall,
-                          playing: _player.stream.playing,
-                          playingNow: _player.state.playing,
-                          onPlayPause: _togglePlay,
-                        ),
-                      if (_nextIn != null && !isSmall)
-                        PlayerBanner(
-                          text:
-                              '${nextLabel(widget.queue[_index + 1])} '
-                              'dans $_nextIn s',
-                          hint: mobile ? null : 'OK : lire · Retour : annuler',
-                          actions: [
-                            ('Lire maintenant', () => _open(_index + 1)),
-                            ('Annuler', _cancelCountdown),
-                          ],
-                        )
-                      else if (_credits && !isSmall)
-                        SkipBanner(
-                          key: const ValueKey('credits'),
-                          text: 'Générique de fin',
-                          hint: mobile
-                              ? null
-                              : 'OK : épisode suivant · Retour : rester',
-                          onSkip: () => _open(_index + 1, resume: false),
-                          onStay: _skipCreditsLater,
-                        )
-                      else if (_intro == IntroOffer.skip &&
-                          !_introDismissed &&
-                          !isSmall)
-                        SkipBanner(
-                          key: const ValueKey('intro'),
-                          text: 'Générique de début',
-                          hint: mobile
-                              ? null
-                              : 'OK : passer le générique · Retour : rester',
-                          onSkip: _skipIntro,
-                          onStay: () => setState(() => _introDismissed = true),
-                        )
-                      else if (sleepWarning)
-                        PlayerBanner(
-                          text: 'Mise en veille dans 1 min',
-                          hint: mobile ? null : 'OK : continuer à regarder',
-                          actions: [('Continuer', () => setSleep(null))],
-                        ),
-                    ],
+                        if (isSmall)
+                          SmallWindowControls(
+                            visible: _overlay,
+                            onExpand: toggleSmall,
+                            playing: _player.stream.playing,
+                            playingNow: _player.state.playing,
+                            onPlayPause: _togglePlay,
+                          ),
+                        if (_nextIn != null && !isSmall)
+                          PlayerBanner(
+                            text:
+                                '${nextLabel(widget.queue[_index + 1])} '
+                                'dans $_nextIn s',
+                            hint: mobile
+                                ? null
+                                : 'OK : lire · Retour : annuler',
+                            actions: [
+                              ('Lire maintenant', () => _open(_index + 1)),
+                              ('Annuler', _cancelCountdown),
+                            ],
+                          )
+                        else if (_credits && !isSmall)
+                          SkipBanner(
+                            key: const ValueKey('credits'),
+                            text: 'Générique de fin',
+                            hint: mobile
+                                ? null
+                                : 'OK : épisode suivant · Retour : rester',
+                            onSkip: () => _open(_index + 1, resume: false),
+                            onStay: _skipCreditsLater,
+                          )
+                        else if (_intro == IntroOffer.skip &&
+                            !_introDismissed &&
+                            !isSmall)
+                          SkipBanner(
+                            key: const ValueKey('intro'),
+                            text: 'Générique de début',
+                            hint: mobile
+                                ? null
+                                : 'OK : passer le générique · Retour : rester',
+                            onSkip: _skipIntro,
+                            onStay: () =>
+                                setState(() => _introDismissed = true),
+                          )
+                        else if (sleepWarning)
+                          PlayerBanner(
+                            text: 'Mise en veille dans 1 min',
+                            hint: mobile ? null : 'OK : continuer à regarder',
+                            actions: [('Continuer', () => setSleep(null))],
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -842,11 +848,13 @@ class _VodOverlay extends StatelessWidget {
   Widget _title(BuildContext context) {
     return Row(
       children: [
-        IconButton(
-          tooltip: 'Retour',
-          icon: const Icon(Icons.arrow_back),
-          onPressed: onClose,
-        ),
+        // The remote has its own.
+        if (!remoteHint)
+          IconButton(
+            tooltip: 'Retour',
+            icon: const Icon(Icons.arrow_back),
+            onPressed: onClose,
+          ),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -855,12 +863,17 @@ class _VodOverlay extends StatelessWidget {
                 entry.title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.titleLarge,
+                style: remoteHint
+                    ? Theme.of(context).textTheme.headlineSmall
+                    : Theme.of(context).textTheme.titleLarge,
               ),
               if (entry.subtitle != null)
                 Text(
                   entry.subtitle!,
-                  style: const TextStyle(color: BtfColors.blush),
+                  style: TextStyle(
+                    color: BtfColors.blush,
+                    fontSize: remoteHint ? 18 : 14,
+                  ),
                 ),
             ],
           ),
@@ -881,6 +894,7 @@ class _VodOverlay extends StatelessWidget {
           width: player.state.width,
           height: player.state.height,
         ).quality;
+        final size = remoteHint ? 18.0 : 14.0;
         return Column(
           children: [
             ExcludeFocus(
@@ -897,7 +911,10 @@ class _VodOverlay extends StatelessWidget {
             ),
             Row(
               children: [
-                Text(formatPlayTime(position)),
+                Text(
+                  formatPlayTime(position),
+                  style: TextStyle(fontSize: size),
+                ),
                 if (quality != null) ...[
                   const SizedBox(width: 12),
                   InfoTag(quality, strong: true),
@@ -908,7 +925,7 @@ class _VodOverlay extends StatelessWidget {
                       ? ''
                       : '-${formatPlayTime(duration - position)} · fin à '
                             '${formatClock(DateTime.now().add(duration - position))}',
-                  style: const TextStyle(color: BtfColors.blush),
+                  style: TextStyle(color: BtfColors.blush, fontSize: size),
                 ),
               ],
             ),
@@ -1032,8 +1049,8 @@ class _VodOverlay extends StatelessWidget {
               if (remoteHint)
                 const Center(
                   child: Text(
-                    '↓ : boutons · Retour : quitter les boutons',
-                    style: TextStyle(color: BtfColors.blush, fontSize: 12),
+                    '↓ : boutons',
+                    style: TextStyle(color: BtfColors.blush, fontSize: 14),
                   ),
                 ),
             ],

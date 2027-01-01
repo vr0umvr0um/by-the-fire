@@ -33,6 +33,7 @@ import 'player_extras.dart'
         seekStepOf,
         seekSteps;
 import 'player_screen.dart' show invertZapKey, resumeChannelKey;
+import 'tv_screen.dart' show marginsKey, textSizeKey;
 import 'works_screen.dart' show posterSizeKey, posterTitlesKey;
 import 'playlist_editor_screen.dart';
 import 'source_transfer_screens.dart';
@@ -288,6 +289,41 @@ class _PlaybackSettings extends ConsumerWidget {
         'Dans les listes de films et de séries.',
         byDefault: true,
       ),
+      if (formFactor.isTv) ...[
+        ListTile(
+          title: const Text('Taille du texte'),
+          subtitle: Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Wrap(
+              children: [
+                SegmentedButton<String>(
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(value: '', label: Text('Normale')),
+                    ButtonSegment(value: 'large', label: Text('Grande')),
+                    ButtonSegment(value: 'xlarge', label: Text('Très grande')),
+                  ],
+                  selected: {store.setting(textSizeKey) ?? ''},
+                  onSelectionChanged: (v) {
+                    store.setSetting(
+                      textSizeKey,
+                      v.first.isEmpty ? null : v.first,
+                    );
+                    ref.read(userDataRevisionProvider.notifier).bump();
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+        _switch(
+          ref,
+          marginsKey,
+          'Marges élargies',
+          'Si ta télé coupe les bords de l’image. Les vidéos restent en '
+              'plein écran.',
+        ),
+      ],
       if (!formFactor.isMobile) ...[
         _switch(
           ref,
