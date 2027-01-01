@@ -40,6 +40,41 @@ class _Host extends DownloadHost {
   }
 }
 
+/// Holds the reading of [folder] until [gate] completes.
+final class _HeldFolder extends IOOverrides {
+  _HeldFolder(this.folder);
+
+  final Directory folder;
+  final reached = Completer<void>();
+  final gate = Completer<void>();
+
+  @override
+  Directory createDirectory(String path) =>
+      path == folder.path ? _Held(this) : super.createDirectory(path);
+}
+
+class _Held extends Fake implements Directory {
+  _Held(this.held);
+
+  final _HeldFolder held;
+
+  @override
+  String get path => held.folder.path;
+
+  @override
+  Future<bool> exists() async {
+    held.reached.complete();
+    await held.gate.future;
+    return held.folder.exists();
+  }
+
+  @override
+  Stream<FileSystemEntity> list({
+    bool recursive = false,
+    bool followLinks = true,
+  }) => held.folder.list(recursive: recursive, followLinks: followLinks);
+}
+
 void main() {
   late Directory dir;
   late HttpServer server;
@@ -548,24 +583,21 @@ void main() {
     Future<void> describe(Directory folder, String id) => File(
       '${folder.path}/3-episode-$id.json',
     ).writeAsString(jsonEncode({'source': 3, 'kind': 'episode', 'id': id}));
-    // Read first, then a folder long to read.
+    // Read first, then a folder held until the removal.
     store.setSetting(downloadDirsKey, other.path);
     await describe(other, entry.externalId);
-    for (var i = 0; i < 100; i++) {
-      await describe(dir, 'x$i');
-    }
+    await describe(dir, after.externalId);
     wifi = false;
-    final c = container();
+    final held = _HeldFolder(dir);
+    final c = IOOverrides.runWithIOOverrides(container, held);
     final downloads = c.read(downloadsProvider.notifier);
+    await held.reached.future;
     await downloads.add([entry]);
-    await Future<void>.delayed(const Duration(milliseconds: 20));
     expect(c.read(downloadsProvider), hasLength(1));
     await downloads.remove(entry);
-    for (var i = 0; i < 500 && c.read(downloadsProvider).isEmpty; i++) {
-      await Future<void>.delayed(const Duration(milliseconds: 10));
-    }
-    expect(c.read(downloadsProvider), hasLength(100));
-    expect(c.read(downloadsProvider), isNot(contains(downloadKey(entry))));
+    held.gate.complete();
+    await settled(c, after);
+    expect(c.read(downloadsProvider).keys, [downloadKey(after)]);
   });
 
   test('removed while others are added, it does not come back', () async {
