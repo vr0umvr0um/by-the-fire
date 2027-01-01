@@ -11,16 +11,20 @@ import 'focus_tile.dart';
 import 'screen_message.dart';
 import 'vod_player_screen.dart';
 import 'work_screen.dart';
+import 'work_showcase.dart';
 
 /// The films of [ids] one after the other, in this order.
 List<VodEntry> movieQueue(CatalogStore store, List<int> ids) => [
   for (final v in store.itemsByIds(ids)) movieEntry(v),
 ];
 
-/// Films or Séries tab: categories, then a grid of posters, one per work.
-/// Poster size: 'small', 'large', or unset for the usual one.
+/// Poster size: 'small', 'large', 'xlarge', or unset for the usual one.
 const posterSizeKey = 'tv.posterSize';
 
+/// 'false': no title under the posters of the lists.
+const posterTitlesKey = 'tv.posterTitles';
+
+/// Films or Séries tab: categories, then a grid of posters, one per work.
 class WorksScreen extends ConsumerWidget {
   const WorksScreen({super.key, required this.series});
 
@@ -79,8 +83,17 @@ class WorksScreen extends ConsumerWidget {
         for (final c in ref.watch(categoriesProvider((source.id, kind))))
           BrowseCategory(c.externalId, c.name, count: c.itemCount),
       ],
-      builder: (context, c) =>
-          _WorkList(sourceId: source.id, kind: kind, category: c),
+      builder: (context, c) {
+        final list = _WorkList(sourceId: source.id, kind: kind, category: c);
+        return ref.watch(formFactorProvider).isTv
+            ? WorkShowcase(
+                title: c.name,
+                rowHeight: (width) =>
+                    PosterGrid.delegate(context).rows(width - 24).height + 12,
+                child: list,
+              )
+            : list;
+      },
     );
   }
 }
@@ -128,117 +141,127 @@ class _WorkList extends ConsumerWidget {
     );
     final order = ref.watch(workOrderProvider);
     final setOrder = ref.read(workOrderProvider.notifier);
-    return HeaderAbove(
-      header: Container(
-        alignment: AlignmentDirectional.centerStart,
-        padding: EdgeInsets.fromLTRB(
-          12,
-          8,
-          12 + MediaQuery.paddingOf(context).right,
-          0,
+    final unseen = ref.watch(unseenOnlyProvider);
+    return _FilteredList(
+      filters: [
+        FocusTile(
+          onTap: setOrder.nextSort,
+          child: Text('Tri : ${order.sort.label}'),
         ),
-        child: Wrap(
-          spacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            FocusTile(
-              onTap: setOrder.nextSort,
-              child: Text('Tri : ${order.sort.label}'),
+        FocusTile(
+          selected: unseen,
+          onTap: ref.read(unseenOnlyProvider.notifier).toggle,
+          child: Text(switch ((unseen, kind == ContentKind.movie)) {
+            (false, true) => 'Vus et non vus',
+            (false, false) => 'Vues et non vues',
+            (true, true) => 'Non vus',
+            (true, false) => 'Jamais commencées',
+          }),
+        ),
+        FocusTile(
+          selected: order.minRating != null,
+          onTap: setOrder.nextRating,
+          child: Text(switch (order.minRating) {
+            null => 'Toutes les notes',
+            final r => 'Note TMDB ${r.round()} et plus',
+          }),
+        ),
+        FocusTile(
+          selected: order.decade != null,
+          onTap: setOrder.nextDecade,
+          child: Text(switch (order.decade) {
+            null => 'Toutes les années',
+            final d => 'Années ${d >= 2000 ? d : d % 100}',
+          }),
+        ),
+        FocusTile(
+          selected: order.language != null,
+          onTap: setOrder.nextLanguage,
+          child: Text(switch (order.language) {
+            null => 'Toutes les langues',
+            final l => languageLabel(l),
+          }),
+        ),
+        FocusTile(
+          selected: order.genre != null,
+          onTap: () async {
+            final picked = await _pickGenre(
+              context,
+              kind == ContentKind.movie ? movieGenres : seriesGenres,
+            );
+            if (picked != null) setOrder.setGenre(picked.$1);
+          },
+          child: Text(
+            [
+                  ...movieGenres,
+                  ...seriesGenres,
+                ].where((g) => g.$1 == order.genre).firstOrNull?.$2 ??
+                'Tous les genres',
+          ),
+        ),
+        if (unseen ||
+            order.minRating != null ||
+            order.decade != null ||
+            order.language != null ||
+            order.genre != null)
+          FocusTile(
+            key: const ValueKey('clear'),
+            onTap: () {
+              setOrder.clearFilters();
+              ref.read(unseenOnlyProvider.notifier).clear();
+            },
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.filter_alt_off_outlined, size: 18),
+                SizedBox(width: 8),
+                Text('Tout effacer'),
+              ],
             ),
+          ),
+        // A category of films, not « Tous les films »: thousands at once.
+        if (kind == ContentKind.movie && category.categoryId != null)
+          if (ids case AsyncData(:final value) when value.isNotEmpty)
             FocusTile(
-              onTap: ref.read(unseenOnlyProvider.notifier).toggle,
-              child: Text(switch ((
-                ref.watch(unseenOnlyProvider),
-                kind == ContentKind.movie,
-              )) {
-                (false, true) => 'Vus et non vus',
-                (false, false) => 'Vues et non vues',
-                (true, true) => 'Non vus',
-                (true, false) => 'Jamais commencées',
-              }),
-            ),
-            FocusTile(
-              onTap: setOrder.nextRating,
-              child: Text(switch (order.minRating) {
-                null => 'Toutes les notes',
-                final r => 'Note TMDB ${r.round()} et plus',
-              }),
-            ),
-            FocusTile(
-              onTap: setOrder.nextDecade,
-              child: Text(switch (order.decade) {
-                null => 'Toutes les années',
-                final d => 'Années ${d >= 2000 ? d : d % 100}',
-              }),
-            ),
-            FocusTile(
-              onTap: setOrder.nextLanguage,
-              child: Text(switch (order.language) {
-                null => 'Toutes les langues',
-                final l => languageLabel(l),
-              }),
-            ),
-            FocusTile(
-              onTap: () async {
-                final picked = await _pickGenre(
-                  context,
-                  kind == ContentKind.movie ? movieGenres : seriesGenres,
-                );
-                if (picked != null) setOrder.setGenre(picked.$1);
-              },
-              child: Text(
-                [
-                      ...movieGenres,
-                      ...seriesGenres,
-                    ].where((g) => g.$1 == order.genre).firstOrNull?.$2 ??
-                    'Tous les genres',
-              ),
-            ),
-            // A category of films, not « Tous les films »: thousands at once.
-            if (kind == ContentKind.movie && category.categoryId != null)
-              if (ids case AsyncData(:final value) when value.isNotEmpty)
-                FocusTile(
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => VodPlayerScreen(
-                        queue: movieQueue(store, value),
-                        index: 0,
-                        resume: false,
-                      ),
-                    ),
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.playlist_play, size: 18),
-                      SizedBox(width: 8),
-                      Text('Tout lire'),
-                    ],
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => VodPlayerScreen(
+                    queue: movieQueue(store, value),
+                    index: 0,
+                    resume: false,
                   ),
                 ),
-            if (order.sort == WorkSort.title)
-              FocusTile(
-                onTap: () async {
-                  final letter = await _pickLetter(context);
-                  if (letter != null) _gridKey.currentState?.jumpTo(letter);
-                },
-                child: const Text('Aller à la lettre'),
               ),
-            if (ids case AsyncData(:final value))
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                child: Text(switch ((value.length, kind == ContentKind.movie)) {
-                  (0, _) => 'Aucune œuvre',
-                  (1, true) => '1 film',
-                  (1, false) => '1 série',
-                  (final n, true) => '$n films',
-                  (final n, false) => '$n séries',
-                }, style: const TextStyle(color: BtfColors.blush)),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.playlist_play, size: 18),
+                  SizedBox(width: 8),
+                  Text('Tout lire'),
+                ],
               ),
-          ],
-        ),
-      ),
-      body: _grid(ref, ids, key: _gridKey),
+            ),
+        if (order.sort == WorkSort.title)
+          FocusTile(
+            onTap: () async {
+              final letter = await _pickLetter(context);
+              if (letter != null) _gridKey.currentState?.jumpTo(letter);
+            },
+            child: const Text('Aller à la lettre'),
+          ),
+        if (ids case AsyncData(:final value))
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Text(switch ((value.length, kind == ContentKind.movie)) {
+              (0, _) => 'Aucune œuvre',
+              (1, true) => '1 film',
+              (1, false) => '1 série',
+              (final n, true) => '${groupDigits(n)} films',
+              (final n, false) => '${groupDigits(n)} séries',
+            }, style: const TextStyle(color: BtfColors.blush)),
+          ),
+      ],
+      list: _grid(ref, ids, key: _gridKey),
     );
   }
 
@@ -257,6 +280,61 @@ class _WorkList extends ConsumerWidget {
           width: ref.watch(formFactorProvider).isMobile ? 120.0 : 170.0,
         ),
       };
+}
+
+/// The filters above the list. On a TV, on one line, and out of the way from
+/// the second row of posters on.
+class _FilteredList extends ConsumerStatefulWidget {
+  const _FilteredList({required this.filters, required this.list});
+
+  final List<Widget> filters;
+  final Widget list;
+
+  @override
+  ConsumerState<_FilteredList> createState() => _FilteredListState();
+}
+
+class _FilteredListState extends ConsumerState<_FilteredList> {
+  bool _hidden = false;
+
+  /// Before the list scrolls to the poster: measured once the room is made.
+  bool _workFocused(WorkFocused focused) {
+    final columns = PosterGrid.delegate(context)
+        .rows(context.size!.width - 24)
+        .columns;
+    final hidden = focused.index >= columns;
+    if (hidden != _hidden) setState(() => _hidden = hidden);
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tv = ref.watch(formFactorProvider).isTv;
+    final right = 12 + MediaQuery.paddingOf(context).right;
+    return HeaderAbove(
+      header: tv && _hidden
+          ? const SizedBox(width: double.infinity)
+          : tv
+          ? SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: EdgeInsets.fromLTRB(12, 4, right, 0),
+              child: Row(spacing: 8, children: widget.filters),
+            )
+          : Container(
+              alignment: AlignmentDirectional.centerStart,
+              padding: EdgeInsets.fromLTRB(12, 8, right, 0),
+              child: Wrap(
+                spacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: widget.filters,
+              ),
+            ),
+      body: NotificationListener<WorkFocused>(
+        onNotification: _workFocused,
+        child: widget.list,
+      ),
+    );
+  }
 }
 
 /// TMDB genres of films and of series (ids fixed by TMDB), and « all ».
@@ -405,9 +483,8 @@ class _PagedGridState extends State<_PagedGrid> {
     }
     final size = context.size;
     if (size == null || !_scroll.hasClients) return;
-    final (:columns, :height) = PosterGridDelegate(
-      maxCrossAxisExtent: PosterGrid.tileWidth(context),
-    ).rows(size.width - 24);
+    final (:columns, :height) = PosterGrid.delegate(context)
+        .rows(size.width - 24);
     _scroll.jumpTo(
       (lo ~/ columns * (height + 8)).clamp(0, _scroll.position.maxScrollExtent),
     );
@@ -449,10 +526,25 @@ class PosterGrid extends ConsumerWidget {
         .setting(posterSizeKey)) {
       'small' => 0.8,
       'large' => 1.25,
+      'xlarge' => 1.6,
       _ => 1.0,
     };
     return base * scale;
   }
+
+  static bool titles(BuildContext context) =>
+      ProviderScope.containerOf(context)
+          .read(catalogStoreProvider)
+          .setting(posterTitlesKey) !=
+      'false';
+
+  static PosterGridDelegate delegate(BuildContext context) =>
+      PosterGridDelegate(
+        maxCrossAxisExtent: tileWidth(context),
+        caption: titles(context)
+            ? MediaQuery.textScalerOf(context).scale(48)
+            : 0,
+      );
 
   final ScrollController? controller;
   final int count;
@@ -467,13 +559,19 @@ class PosterGrid extends ConsumerWidget {
     final mobile = ref.watch(formFactorProvider).isMobile;
     ref.watch(userDataRevisionProvider);
     final store = ref.watch(catalogStoreProvider);
-    final width = tileWidth(context);
+    final titles = PosterGrid.titles(context);
+    // How far the works begun are, by source.
+    final begun = <int, Map<String, double>>{};
+    double? begunAt(CatalogItem item) => (begun[item.sourceId] ??= {
+      for (final p in store.continueWatching(item.sourceId, limit: 200))
+        p.groupKey: p.fraction,
+    })[item.groupKey];
     return GridView.builder(
       controller: controller,
       shrinkWrap: inList,
       physics: inList ? const NeverScrollableScrollPhysics() : null,
       padding: const EdgeInsets.all(12),
-      gridDelegate: PosterGridDelegate(maxCrossAxisExtent: width),
+      gridDelegate: delegate(context),
       itemCount: count,
       itemBuilder: (context, i) {
         final item = itemAt(i);
@@ -487,7 +585,9 @@ class PosterGrid extends ConsumerWidget {
                   item.kind == ContentKind.movie ? TmdbKind.movie : TmdbKind.tv,
                   tmdb,
                 ),
-          progress: progressAt?.call(i),
+          progress: progressAt?.call(i) ?? begunAt(item),
+          showTitle: titles,
+          onFocused: () => WorkFocused(item, i, count).dispatch(context),
           watched: switch (movieTarget(item)) {
             final t? => store.watchState(t) ?? false,
             null => false,
@@ -544,11 +644,17 @@ class PosterTile extends StatelessWidget {
     this.rating,
     this.watched = false,
     this.autofocus = false,
+    this.showTitle = true,
     this.onLongPress,
+    this.onFocused,
   });
 
   final CatalogItem item;
   final VoidCallback onTap;
+  final VoidCallback? onFocused;
+
+  /// The title and the year under the poster.
+  final bool showTitle;
   final VoidCallback? onLongPress;
   final double? progress;
 
@@ -566,6 +672,7 @@ class PosterTile extends StatelessWidget {
       padding: const EdgeInsets.all(4),
       onTap: onTap,
       onLongPress: onLongPress,
+      onFocused: onFocused,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -577,8 +684,11 @@ class PosterTile extends StatelessWidget {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    Poster(url: item.poster, title: item.title),
-                    if (watched)
+                    Poster.of(item),
+                    if (watched) ...[
+                      ColoredBox(
+                        color: BtfColors.night.withValues(alpha: 0.45),
+                      ),
                       const Align(
                         alignment: Alignment.topRight,
                         child: Padding(
@@ -599,6 +709,7 @@ class PosterTile extends StatelessWidget {
                           ),
                         ),
                       ),
+                    ],
                     if (rating != null)
                       Align(
                         alignment: Alignment.topLeft,
@@ -637,59 +748,106 @@ class PosterTile extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            // The original title, as soon as TMDB knows it.
-            item.originalTitle,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 12, height: 1.2),
-          ),
-          if ((item.tmdb?.year ?? item.year) != null)
-            Text(
-              '${item.tmdb?.year ?? item.year}',
-              style: const TextStyle(fontSize: 11, color: BtfColors.blush),
-            ),
+          if (showTitle) ...[
+            const SizedBox(height: 4),
+            _PosterTitle(item.originalTitle),
+            if ((item.tmdb?.year ?? item.year) case final year?)
+              Text(
+                '$year',
+                style: const TextStyle(fontSize: 11, color: BtfColors.blush),
+              ),
+          ],
         ],
       ),
     );
   }
 }
 
-/// A poster, or the title on a plain card when there is none.
-class Poster extends StatelessWidget {
-  const Poster({super.key, required this.url, required this.title});
+/// The original title, as soon as TMDB knows it. On a TV, one line, and a
+/// second one when the poster has the focus.
+class _PosterTitle extends ConsumerWidget {
+  const _PosterTitle(this.title);
 
-  final String? url;
   final String title;
 
   @override
+  Widget build(BuildContext context, WidgetRef ref) => Text(
+    title,
+    maxLines:
+        ref.watch(formFactorProvider).isTv &&
+            !(Focus.maybeOf(context)?.hasFocus ?? false)
+        ? 1
+        : 2,
+    overflow: TextOverflow.ellipsis,
+    style: const TextStyle(fontSize: 12, height: 1.2),
+  );
+}
+
+/// A poster, or the title on a plain card when there is none.
+class Poster extends StatelessWidget {
+  const Poster({
+    super.key,
+    required this.url,
+    required this.title,
+    this.year,
+    this.series = false,
+  });
+
+  Poster.of(CatalogItem item, {super.key})
+    : url = item.poster,
+      title = item.title,
+      year = item.tmdb?.year ?? item.year,
+      series = item.kind == ContentKind.series;
+
+  final String? url;
+  final String title;
+  final int? year;
+  final bool series;
+
+  @override
   Widget build(BuildContext context) {
-    // The title in big posters; too small to read it, an icon.
+    final icon = series ? Icons.tv : Icons.movie_outlined;
+    // The title in big posters; too small to read it, the icon alone.
     final fallback = ColoredBox(
       color: BtfColors.dusk,
       child: LayoutBuilder(
         builder: (context, box) => Center(
           child: box.maxWidth < 80
-              ? Icon(
-                  Icons.movie_outlined,
-                  size: box.maxWidth * 0.5,
-                  color: BtfColors.blush,
-                )
+              ? Icon(icon, size: box.maxWidth * 0.5, color: BtfColors.blush)
               : Padding(
                   padding: const EdgeInsets.all(8),
-                  child: Text(
-                    title,
-                    textAlign: TextAlign.center,
-                    maxLines: 4,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: BtfColors.blush),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(icon, size: 28, color: BtfColors.blush),
+                      const SizedBox(height: 8),
+                      Flexible(
+                        child: Text(
+                          title,
+                          textAlign: TextAlign.center,
+                          maxLines: 4,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                      if (year != null)
+                        Text(
+                          '$year',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: BtfColors.blush,
+                          ),
+                        ),
+                    ],
                   ),
                 ),
         ),
       ),
     );
     if (url == null || url!.isEmpty) return fallback;
+    final fade = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 150);
     return LayoutBuilder(
       builder: (context, box) => Image.network(
         url!,
@@ -697,6 +855,13 @@ class Poster extends StatelessWidget {
         cacheWidth: (box.maxWidth * MediaQuery.devicePixelRatioOf(context))
             .round()
             .clamp(1, 600),
+        frameBuilder: (_, image, frame, atOnce) => atOnce
+            ? image
+            : AnimatedOpacity(
+                opacity: frame == null ? 0 : 1,
+                duration: fade,
+                child: image,
+              ),
         errorBuilder: (_, _, _) => fallback,
       ),
     );

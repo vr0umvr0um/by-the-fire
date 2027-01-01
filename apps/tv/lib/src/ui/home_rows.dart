@@ -20,6 +20,7 @@ import 'remote_focus.dart';
 import 'vod_player_screen.dart';
 import 'watch_link.dart';
 import 'work_screen.dart';
+import 'work_showcase.dart';
 import 'works_screen.dart' show Poster;
 
 /// The rows of « Accueil ». Their order, and those hidden,
@@ -127,7 +128,6 @@ class _HomeTabState extends ConsumerState<HomeTab> {
   Widget build(BuildContext context) {
     final mobile = ref.watch(formFactorProvider).isMobile;
     final focused = mobile ? null : _focused;
-    final backdrop = focused?.tmdb?.backdropUrl;
     final rows = ListView(
       key: _rows,
       children: [
@@ -149,77 +149,16 @@ class _HomeTabState extends ConsumerState<HomeTab> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SizedBox(
-                height: MediaQuery.sizeOf(context).height * 0.34,
-                child: _FocusedCard(item: focused),
+                height: WorkSummary.heightOf(context),
+                child: WorkSummary(item: focused),
               ),
               Expanded(child: rows),
             ],
           );
-    if (backdrop == null) return list;
+    if (mobile) return list;
     return Stack(
       fit: StackFit.expand,
-      children: [
-        Image.network(
-          backdrop,
-          fit: BoxFit.cover,
-          errorBuilder: (_, _, _) => const SizedBox.shrink(),
-        ),
-        // The image stays a hint: the text keeps its contrast.
-        ColoredBox(color: BtfColors.night.withValues(alpha: 0.88)),
-        list,
-      ],
-    );
-  }
-}
-
-/// The work focused in the rows, in large: title, year, rating, versions,
-/// summary.
-class _FocusedCard extends StatelessWidget {
-  const _FocusedCard({required this.item});
-
-  final CatalogItem item;
-
-  @override
-  Widget build(BuildContext context) {
-    final tmdb = item.tmdb;
-    final facts = [
-      if ((tmdb?.year ?? item.year) case final year?) '$year',
-      if ((tmdb?.rating ?? item.rating) case final r? when r > 0)
-        r.toStringAsFixed(1).replaceAll('.', ','),
-      if (item.audio.isNotEmpty) item.audio.map(languageLabel).join(', '),
-      if (item.quality.isNotEmpty) item.quality.join(' · '),
-    ];
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.end,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            tmdb?.title ?? item.title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.headlineSmall,
-          ),
-          if (facts.isNotEmpty)
-            Text(
-              facts.join(' · '),
-              style: const TextStyle(color: BtfColors.blush),
-            ),
-          if (tmdb?.overview case final overview? when overview.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 720),
-                child: Text(
-                  overview,
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ),
-        ],
-      ),
+      children: [WorkBackdrop(focused?.tmdb?.backdropUrl), list],
     );
   }
 }
@@ -427,7 +366,7 @@ class HomeRows extends ConsumerWidget {
     }) => CardTile(
       key: ValueKey(item.id),
       width: width,
-      image: Poster(url: item.poster, title: item.title),
+      image: Poster.of(item),
       title: item.tmdb?.title ?? item.title,
       line: line,
       progress: progress,
@@ -858,12 +797,11 @@ class _ResumeCard extends StatelessWidget {
                 child: AspectRatio(
                   aspectRatio: 16 / 9,
                   child: backdrop == null
-                      ? Poster(url: item.poster, title: item.title)
+                      ? Poster.of(item)
                       : Image.network(
                           backdrop,
                           fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) =>
-                              Poster(url: item.poster, title: item.title),
+                          errorBuilder: (_, _, _) => Poster.of(item),
                         ),
                 ),
               ),

@@ -31,7 +31,7 @@ import 'player_extras.dart'
         seekStepOf,
         seekSteps;
 import 'player_screen.dart' show invertZapKey, resumeChannelKey;
-import 'works_screen.dart' show posterSizeKey;
+import 'works_screen.dart' show posterSizeKey, posterTitlesKey;
 import 'playlist_editor_screen.dart';
 import 'source_transfer_screens.dart';
 import 'tmdb_settings.dart';
@@ -264,6 +264,7 @@ class _PlaybackSettings extends ConsumerWidget {
                   ButtonSegment(value: 'small', label: Text('Petites')),
                   ButtonSegment(value: '', label: Text('Normales')),
                   ButtonSegment(value: 'large', label: Text('Grandes')),
+                  ButtonSegment(value: 'xlarge', label: Text('Très grandes')),
                 ],
                 selected: {store.setting(posterSizeKey) ?? ''},
                 onSelectionChanged: (v) {
@@ -277,6 +278,13 @@ class _PlaybackSettings extends ConsumerWidget {
             ],
           ),
         ),
+      ),
+      _switch(
+        ref,
+        posterTitlesKey,
+        'Titres sous les affiches',
+        'Dans les listes de films et de séries.',
+        byDefault: true,
       ),
       _switch(
         ref,

@@ -421,7 +421,7 @@ class _Related extends ConsumerWidget {
           for (final item in items)
             CardTile(
               width: width,
-              image: Poster(url: item.poster, title: item.title),
+              image: Poster.of(item),
               title: item.renamed ? item.title : item.tmdb?.title ?? item.title,
               line: (item.tmdb?.year ?? item.year)?.toString(),
               onTap: () => openWork(context, item),
@@ -619,7 +619,7 @@ class _Header extends StatelessWidget {
         aspectRatio: 2 / 3,
         child: ClipRRect(
           borderRadius: BorderRadius.circular(6),
-          child: Poster(url: item.poster, title: item.title),
+          child: Poster.of(item),
         ),
       ),
     );

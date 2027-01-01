@@ -348,6 +348,15 @@ class WorkOrder extends Notifier<WorkOrderState> {
     genre: state.genre,
   );
 
+  /// Every filter off; the order stays.
+  void clearFilters() => state = (
+    sort: state.sort,
+    minRating: null,
+    decade: null,
+    language: null,
+    genre: null,
+  );
+
   /// A TMDB genre id, null for all.
   void setGenre(int? genre) => state = (
     sort: state.sort,
@@ -393,6 +402,8 @@ class UnseenOnly extends Notifier<bool> {
   bool build() => false;
 
   void toggle() => state = !state;
+
+  void clear() => state = false;
 }
 
 /// [workIdsProvider], less the works seen when « Non vus » is on: marking
