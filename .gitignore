@@ -20,3 +20,11 @@ dist/
 # Local benchmark: credentials, catalog and report of your playlist
 .bench/
 *.local.json
+
+# Working notes: never commit
+handoff.md
+POINT-JOURNEE-*.md
+RAPPORT-NUIT-*.md
+SPEC.md
+PLAN.md
+tasks/
