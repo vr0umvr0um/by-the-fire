@@ -91,17 +91,7 @@ class FactsFetch extends Notifier<(int, int)?> {
 /// « 1 234 h » or « 45 min ».
 String formatDuration(int minutes) {
   if (minutes < 60) return '$minutes min';
-  return '${_thousands(minutes ~/ 60)} h';
-}
-
-String _thousands(int n) {
-  final s = n.toString();
-  final out = StringBuffer();
-  for (var i = 0; i < s.length; i++) {
-    if (i > 0 && (s.length - i) % 3 == 0) out.write(' ');
-    out.write(s[i]);
-  }
-  return out.toString();
+  return '${groupDigits(minutes ~/ 60)} h';
 }
 
 const _monthsShort = [
@@ -144,7 +134,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
     const SizedBox(height: 28),
     Text('Par jour de la semaine', style: text.titleMedium),
     const SizedBox(height: 12),
-    _GenreBars([
+    _Bars([
       for (final (i, d) in const [
         'Lundi',
         'Mardi',
@@ -159,7 +149,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
     const SizedBox(height: 28),
     Text('Au fil de la journée', style: text.titleMedium),
     const SizedBox(height: 12),
-    _GenreBars([
+    _Bars([
       for (final (label, from, to) in const [
         ('Matin', 6, 12),
         ('Après-midi', 12, 18),
@@ -198,11 +188,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
           ),
           title: Text(a.name),
           trailing: Text('${a.works} titres'),
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => PersonScreen(id: a.id, name: a.name),
-            ),
-          ),
+          onTap: () => openPerson(context, a.id, a.name),
         ),
     ],
   ];
@@ -312,13 +298,13 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                   const SizedBox(height: 28),
                   Text('Par genre', style: text.titleMedium),
                   const SizedBox(height: 12),
-                  _GenreBars(s.genres.take(8).toList()),
+                  _Bars(s.genres.take(8).toList()),
                 ],
                 if (s.filmsByDecade.length > 1) ...[
                   const SizedBox(height: 28),
                   Text('Films par décennie', style: text.titleMedium),
                   const SizedBox(height: 12),
-                  _GenreBars([
+                  _Bars([
                     for (final (d, n) in s.filmsByDecade) ('Années $d', n),
                   ], value: (n) => '$n film${n > 1 ? 's' : ''}'),
                 ],
@@ -364,8 +350,8 @@ class _Totals extends StatelessWidget {
         formatDuration(s.minutes),
         s.knownShare < 0.95 ? 'regardées (environ)' : 'regardées',
       ),
-      _Tile(_thousands(s.episodes), 'épisodes'),
-      _Tile(_thousands(s.movies), 'films'),
+      _Tile(groupDigits(s.episodes), 'épisodes'),
+      _Tile(groupDigits(s.movies), 'films'),
       _Tile('${s.seriesFinished}', 'séries terminées'),
       if (s.longestStreak > 1)
         _Tile('${s.longestStreak}', 'jours d’affilée au plus'),
@@ -437,27 +423,21 @@ class _MonthChart extends StatelessWidget {
       children: [
         // The highest bar gives the scale.
         if (most > 0)
-          Row(
-            children: [
-              Expanded(
-                child: Align(
-                  alignment: months.length < 2
-                      ? Alignment.center
-                      : Alignment(2 * top / (months.length - 1) - 1, 0),
-                  child: Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Text(
-                      '${formatDuration(most)} en '
-                      '${_monthsShort[months[top].month.month - 1]}',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
+          Align(
+            alignment: months.length < 2
+                ? Alignment.center
+                : Alignment(2 * top / (months.length - 1) - 1, 0),
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(
+                '${formatDuration(most)} en '
+                '${_monthsShort[months[top].month.month - 1]}',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
-            ],
+            ),
           ),
         SizedBox(
           height: height,
@@ -516,22 +496,21 @@ class _MonthChart extends StatelessWidget {
   }
 }
 
-/// Magnitude by genre: horizontal bars, the name before, the value after.
-class _GenreBars extends StatelessWidget {
-  const _GenreBars(this.genres, {this.value = formatDuration});
+/// Horizontal bars, the name before, the value after.
+class _Bars extends StatelessWidget {
+  const _Bars(this.rows, {this.value = formatDuration});
 
-  final List<(String, int)> genres;
+  final List<(String, int)> rows;
 
   /// The number written beside a bar.
   final String Function(int) value;
 
   @override
   Widget build(BuildContext context) {
-    final most = genres.map((g) => g.$2).fold(1, max);
-    final scaler = MediaQuery.textScalerOf(context);
+    final most = rows.map((r) => r.$2).fold(1, max);
     return Column(
       children: [
-        for (final (name, minutes) in genres)
+        for (final (name, n) in rows)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 5),
             child: Row(
@@ -545,7 +524,7 @@ class _GenreBars extends StatelessWidget {
                   flex: 4,
                   child: ExcludeSemantics(
                     child: LinearProgressIndicator(
-                      value: minutes / most,
+                      value: n / most,
                       minHeight: 12,
                       color: BtfColors.violet,
                       backgroundColor: BtfColors.dusk,
@@ -554,9 +533,9 @@ class _GenreBars extends StatelessWidget {
                   ),
                 ),
                 SizedBox(
-                  width: scaler.scale(64),
+                  width: MediaQuery.textScalerOf(context).scale(64),
                   child: Text(
-                    value(minutes),
+                    value(n),
                     textAlign: TextAlign.right,
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
@@ -595,8 +574,8 @@ class _YearRecap extends StatelessWidget {
         ),
         (
           Icons.tv,
-          '${_thousands(s.episodes)} épisodes et '
-              '${_thousands(s.movies)} ${s.movies > 1 ? 'films' : 'film'}',
+          '${groupDigits(s.episodes)} épisodes et '
+              '${groupDigits(s.movies)} ${s.movies > 1 ? 'films' : 'film'}',
         ),
         if (previous case final p? when p.minutes > 0)
           (

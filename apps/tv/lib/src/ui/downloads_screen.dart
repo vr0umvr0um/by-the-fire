@@ -15,7 +15,7 @@ import 'vod_player_screen.dart';
 String formatBytes(int bytes) {
   const mb = 1024 * 1024;
   if (bytes < 1024 * mb) return '${(bytes / mb).round()} Mo';
-  return '${(bytes / (1024 * mb)).toStringAsFixed(1).replaceAll('.', ',')} Go';
+  return '${formatDecimal(bytes / (1024 * mb))} Go';
 }
 
 String downloadLine(Download d) => switch (d.status) {

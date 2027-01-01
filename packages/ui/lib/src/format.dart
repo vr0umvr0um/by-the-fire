@@ -40,6 +40,13 @@ String formatMinutes(int minutes) {
   return m == 0 ? '$h h' : '$h h ${twoDigits(m)}';
 }
 
+/// `3 400`.
+String groupDigits(int n) =>
+    '$n'.replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => '\u202f');
+
+/// `8,9`: one decimal.
+String formatDecimal(double n) => n.toStringAsFixed(1).replaceAll('.', ',');
+
 const monthNames = [
   'janvier',
   'février',

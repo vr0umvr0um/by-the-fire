@@ -103,10 +103,6 @@ class _WorkShowcaseState extends State<WorkShowcase> {
   );
 }
 
-/// 3400 as « 3 400 ».
-String groupDigits(int n) =>
-    '$n'.replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => '\u202f');
-
 /// The image of a work behind a page, very dark: the text keeps its
 /// contrast. It follows once the focus rests, and comes in when loaded.
 class WorkBackdrop extends StatefulWidget {
@@ -201,7 +197,7 @@ class WorkSummary extends StatelessWidget {
     final facts = [
       if ((tmdb?.year ?? item.year) case final year?) '$year',
       if ((tmdb?.rating ?? item.rating) case final r? when r > 0)
-        r.toStringAsFixed(1).replaceAll('.', ','),
+        formatDecimal(r),
       if (item.audio.isNotEmpty) item.audio.map(languageLabel).join(', '),
       if (item.quality.isNotEmpty) item.quality.join(' · '),
     ];

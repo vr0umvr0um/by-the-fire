@@ -439,10 +439,6 @@ class _PersonTile extends StatelessWidget {
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
     ),
-    onTap: () => Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => PersonScreen(id: person.id, name: person.name),
-      ),
-    ),
+    onTap: () => openPerson(context, person.id, person.name),
   );
 }

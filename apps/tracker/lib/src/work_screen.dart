@@ -127,8 +127,8 @@ class _Header extends ConsumerWidget {
                 if (facts.isNotEmpty) Text(facts, style: blush),
                 if (sheet?.voteAverage case final avg?)
                   Text(
-                    'TMDB ★ ${avg.toStringAsFixed(1).replaceAll('.', ',')}'
-                    ' · ${_thousands(sheet!.voteCount!)} votes',
+                    'TMDB ★ ${formatDecimal(avg)}'
+                    ' · ${groupDigits(sheet!.voteCount!)} votes',
                     style: blush,
                   ),
               ]),
@@ -148,12 +148,7 @@ class _Header extends ConsumerWidget {
                         ),
                         onPressed: m.id == null
                             ? null
-                            : () => Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) =>
-                                      PersonScreen(id: m.id!, name: m.name),
-                                ),
-                              ),
+                            : () => openPerson(context, m.id!, m.name),
                         child: Text(m.name),
                       ),
                   ],
@@ -230,11 +225,7 @@ class _Cast extends StatelessWidget {
               borderRadius: BorderRadius.circular(6),
               onTap: c.id == null
                   ? null
-                  : () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => PersonScreen(id: c.id!, name: c.name),
-                      ),
-                    ),
+                  : () => openPerson(context, c.id!, c.name),
               child: SizedBox(
                 width: 80,
                 child: Column(
@@ -1325,10 +1316,6 @@ class _WatchDates extends ConsumerWidget {
 String _seenOn(List<DateTime> days) =>
     'Vu ${days.take(3).map((d) => 'le ${formatDay(d)}').join(', ')}'
     '${days.length > 3 ? ' · ${days.length} fois' : ''}';
-
-/// « 15 000 », a narrow space between thousands.
-String _thousands(int n) =>
-    '$n'.replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => '\u202f');
 
 /// « 12+ » for a French rating, « Tous publics » for U, else as it is.
 String _age(String rating) => switch (rating) {

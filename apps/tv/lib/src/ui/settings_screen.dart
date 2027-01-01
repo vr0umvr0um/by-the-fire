@@ -250,38 +250,49 @@ class _PlaybackSettings extends ConsumerWidget {
     ),
   );
 
+  /// Sizes side by side; the usual one, '', is not stored.
+  Widget _sizes(
+    WidgetRef ref,
+    String key,
+    String title,
+    Map<String, String> sizes,
+  ) {
+    final store = ref.read(catalogStoreProvider);
+    return ListTile(
+      title: Text(title),
+      subtitle: Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Wrap(
+          children: [
+            SegmentedButton<String>(
+              showSelectedIcon: false,
+              segments: [
+                for (final MapEntry(key: value, value: label) in sizes.entries)
+                  ButtonSegment(value: value, label: Text(label)),
+              ],
+              selected: {store.setting(key) ?? ''},
+              onSelectionChanged: (v) {
+                store.setSetting(key, v.first.isEmpty ? null : v.first);
+                ref.read(userDataRevisionProvider.notifier).bump();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   List<Widget> _display(WidgetRef ref) {
     final store = ref.watch(catalogStoreProvider);
     final formFactor = ref.watch(formFactorProvider);
     return [
       const HomeRowsTile(),
-      ListTile(
-        title: const Text('Taille des affiches'),
-        subtitle: Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: Wrap(
-            children: [
-              SegmentedButton<String>(
-                showSelectedIcon: false,
-                segments: const [
-                  ButtonSegment(value: 'small', label: Text('Petites')),
-                  ButtonSegment(value: '', label: Text('Normales')),
-                  ButtonSegment(value: 'large', label: Text('Grandes')),
-                  ButtonSegment(value: 'xlarge', label: Text('Très grandes')),
-                ],
-                selected: {store.setting(posterSizeKey) ?? ''},
-                onSelectionChanged: (v) {
-                  store.setSetting(
-                    posterSizeKey,
-                    v.first.isEmpty ? null : v.first,
-                  );
-                  ref.read(userDataRevisionProvider.notifier).bump();
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
+      _sizes(ref, posterSizeKey, 'Taille des affiches', const {
+        'small': 'Petites',
+        '': 'Normales',
+        'large': 'Grandes',
+        'xlarge': 'Très grandes',
+      }),
       _switch(
         ref,
         posterTitlesKey,
@@ -290,32 +301,11 @@ class _PlaybackSettings extends ConsumerWidget {
         byDefault: true,
       ),
       if (formFactor.isTv) ...[
-        ListTile(
-          title: const Text('Taille du texte'),
-          subtitle: Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Wrap(
-              children: [
-                SegmentedButton<String>(
-                  showSelectedIcon: false,
-                  segments: const [
-                    ButtonSegment(value: '', label: Text('Normale')),
-                    ButtonSegment(value: 'large', label: Text('Grande')),
-                    ButtonSegment(value: 'xlarge', label: Text('Très grande')),
-                  ],
-                  selected: {store.setting(textSizeKey) ?? ''},
-                  onSelectionChanged: (v) {
-                    store.setSetting(
-                      textSizeKey,
-                      v.first.isEmpty ? null : v.first,
-                    );
-                    ref.read(userDataRevisionProvider.notifier).bump();
-                  },
-                ),
-              ],
-            ),
-          ),
-        ),
+        _sizes(ref, textSizeKey, 'Taille du texte', const {
+          '': 'Normale',
+          'large': 'Grande',
+          'xlarge': 'Très grande',
+        }),
         _switch(
           ref,
           marginsKey,

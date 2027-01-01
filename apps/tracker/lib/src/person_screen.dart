@@ -21,6 +21,13 @@ final personProvider = FutureProvider.family<TmdbPersonSheet?, int>((
   }
 });
 
+void openPerson(BuildContext context, int id, String name) =>
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => PersonScreen(id: id, name: name),
+      ),
+    );
+
 /// The films and series of a person, the newest first.
 class PersonScreen extends ConsumerStatefulWidget {
   const PersonScreen({super.key, required this.id, required this.name});

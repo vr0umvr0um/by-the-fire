@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:btf_ui/btf_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 
@@ -215,7 +216,7 @@ class StreamDetails {
     String? rate(int? bits) {
       if (bits == null || bits <= 0) return null;
       if (bits >= 1000000) {
-        return '${(bits / 1000000).toStringAsFixed(1).replaceAll('.', ',')} Mb/s';
+        return '${formatDecimal(bits / 1000000)} Mb/s';
       }
       return '${(bits / 1000).round()} kb/s';
     }
