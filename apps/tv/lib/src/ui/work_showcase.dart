@@ -24,7 +24,8 @@ class WorkShowcase extends StatefulWidget {
     required this.child,
   });
 
-  /// Of a poster: without room for a whole one under the summary, no summary.
+  /// Height of a row of posters in this width: without room for one under
+  /// the summary, no summary.
   final double Function(double width) rowHeight;
 
   /// The name of the list, until a work has the focus.

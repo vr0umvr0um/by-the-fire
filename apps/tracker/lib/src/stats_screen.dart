@@ -336,7 +336,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
   }
 }
 
-/// The totals, two by two on a phone, every tile as wide and as high as its neighbour.
+/// The totals, two by two on a phone, tiles of the same size side by side.
 class _Totals extends StatelessWidget {
   const _Totals(this.stats);
 

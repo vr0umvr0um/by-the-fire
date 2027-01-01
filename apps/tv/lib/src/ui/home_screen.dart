@@ -13,19 +13,19 @@ import 'category_browser.dart'
     show BrowsingArea, CroppedRight, browsingProvider, menuMotion;
 import 'focus_tile.dart';
 import 'followed_screen.dart';
-import 'remote_focus.dart';
 import 'home_rows.dart' show HomeTab;
 import 'live_screen.dart';
 import 'player_screen.dart';
+import 'remote_focus.dart';
 import 'search_screen.dart';
 import 'settings_screen.dart';
 import 'source_transfer_screens.dart';
 import 'works_screen.dart';
 
-/// Main screen: side rail on TV and Windows, bottom bar on phones.
 /// 'true': the menu on the left keeps its icons alone.
 const reducedRailKey = 'tv.reducedRail';
 
+/// Main screen: side rail on TV and Windows, bottom bar on phones.
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
@@ -313,8 +313,8 @@ class _Rail extends StatelessWidget {
             child: SingleChildScrollView(
               child: Column(
                 children: [
-                  // The logo leads back to « Accueil » (mouse and touch; the remote
-                  // skips it).
+                  // The logo leads back to « Accueil » (mouse and touch;
+                  // the remote skips it).
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     child: Tooltip(

@@ -617,7 +617,7 @@ class _Sections extends StatefulWidget {
     required this.posterWidth,
   });
 
-  /// At most: the columns share the width.
+  /// The largest a poster gets: the columns share the width.
   final double posterWidth;
 
   /// Titles and their posters.

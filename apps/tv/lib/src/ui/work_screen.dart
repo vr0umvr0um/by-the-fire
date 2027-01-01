@@ -4,12 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../data/providers.dart';
-import '../data/watch.dart';
-import '../platform/android_apps.dart';
 import '../data/downloads.dart';
 import '../data/following_episode.dart';
+import '../data/providers.dart';
 import '../data/source_setup.dart' show unreachableReason;
+import '../data/watch.dart';
+import '../platform/android_apps.dart';
 import 'downloads_screen.dart';
 import 'edit_actions.dart';
 import 'focus_tile.dart';

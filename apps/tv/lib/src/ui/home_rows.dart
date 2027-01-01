@@ -686,7 +686,7 @@ class CardRow extends StatelessWidget {
   );
 }
 
-/// Of the cards wider than a poster (1.4 times [width]): their image is as high.
+/// Image ratio of the cards 1.4 times as wide as a poster: as high as one.
 double _wideRatio(double width) => (width - 8) * 1.5 / (width * 1.4 - 8);
 
 /// A poster (or a logo) with two lines under it.

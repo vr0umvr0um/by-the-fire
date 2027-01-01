@@ -92,8 +92,8 @@ List<BrowseCategory> providerCategories(List<CategoryEntry> categories) {
 /// screen rather than keep a band.
 const hideCategoriesKey = 'tv.hideCategories';
 
-/// Direct, Films and Séries: the channels or the posters are being looked through, the menus beside
-/// them are reduced.
+/// Direct, Films and Séries: true while the channels or the posters are
+/// looked through, the menus beside them reduced.
 final browsingProvider = NotifierProvider<Browsing, bool>(Browsing.new);
 
 class Browsing extends Notifier<bool> {
@@ -159,7 +159,7 @@ class CroppedRight extends StatelessWidget {
   }
 }
 
-/// Of the menus being reduced; none when the animations are off.
+/// How long the menus take to reduce; no time when the animations are off.
 Duration menuMotion(BuildContext context) =>
     MediaQuery.disableAnimationsOf(context)
     ? Duration.zero

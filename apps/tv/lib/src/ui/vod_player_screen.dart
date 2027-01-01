@@ -19,11 +19,11 @@ import 'player_gestures.dart';
 import 'tracks_dialog.dart';
 import 'tv_screen.dart';
 
-/// A movie or an episode to play.
 /// « Film suivant » or « Épisode suivant », after the current video.
 String nextLabel(VodEntry next) =>
     next.kind == ContentKind.movie ? 'Film suivant' : 'Épisode suivant';
 
+/// A movie or an episode to play.
 class VodEntry {
   const VodEntry({
     required this.sourceId,
