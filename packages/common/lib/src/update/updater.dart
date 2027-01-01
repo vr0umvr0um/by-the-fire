@@ -10,8 +10,8 @@ import 'package:flutter/services.dart';
 /// update themselves.
 const currentVersion = String.fromEnvironment('BTF_VERSION');
 
-/// Public repository of the files to install (the code's one is private).
-const _repository = 'vr0umvr0um/by-the-fire-releases';
+/// Public repository whose releases hold the files to install.
+const _repository = 'vr0umvr0um/by-the-fire';
 
 /// Which releases an app installs, and how it talks to Android.
 class UpdateTarget {

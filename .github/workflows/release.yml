@@ -133,6 +133,7 @@ jobs:
         # Lets anyone check a download: sha256sum -c SHA256SUMS.txt
         run: (cd dist && sha256sum -- * > SHA256SUMS.txt && cat SHA256SUMS.txt)
       - name: Create GitHub release
+        # The apps look for their updates here.
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.meta.outputs.version }}
@@ -153,21 +154,5 @@ jobs:
             | cat -s > notes.md
           [ -s notes.md ] || echo "Corrections et améliorations." > notes.md
           args=(--title "$TITLE $VERSION" --notes-file notes.md --verify-tag)
-          [[ "$VERSION" == *-* ]] && args+=(--prerelease)
-          gh release create "$GITHUB_REF_NAME" "${args[@]}" dist/*
-
-      - name: Publish in the public releases repository
-        # The apps look for their updates there. RELEASES_TOKEN: a token
-        # allowed to write the contents of that repository only.
-        env:
-          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
-          VERSION: ${{ needs.meta.outputs.version }}
-        run: |
-          if [ -z "$GH_TOKEN" ]; then
-            echo "::error::Secret RELEASES_TOKEN missing"
-            exit 1
-          fi
-          args=(--repo vr0umvr0um/by-the-fire-releases --target main
-                --title "$TITLE $VERSION" --notes-file notes.md)
           [[ "$VERSION" == *-* ]] && args+=(--prerelease)
           gh release create "$GITHUB_REF_NAME" "${args[@]}" dist/*
