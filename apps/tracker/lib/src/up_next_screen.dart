@@ -248,7 +248,7 @@ String filmLine(WatchlistFilm f, DateTime now) {
     final days = day.difference(today).inDays;
     return days <= 1
         ? 'Sort demain'
-        : 'Sort le ${formatDay(day)} · dans $days jours';
+        : 'Sort le ${formatDay(day, now: now)} · dans $days jours';
   }
   final year = day?.year ?? f.entry.year;
   return year == null ? '' : 'Sorti en $year';
@@ -271,7 +271,7 @@ String upNextLine(UpNext item, DateTime now) {
   if (next.airDate case final day?) {
     final days = day.difference(today).inDays;
     return '${next.code} · ${days <= 1 ? 'demain' : 'dans $days jours'}'
-        ' (${formatDay(day)})';
+        ' (${formatDay(day, now: now)})';
   }
   return '${next.code} : date à venir';
 }
