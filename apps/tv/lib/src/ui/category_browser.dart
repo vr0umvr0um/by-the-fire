@@ -120,7 +120,8 @@ class BrowsingArea extends ConsumerWidget {
         return false;
       },
       child: MouseRegion(
-        onEnter: (_) => set(),
+        // Not onEnter: it also comes when a screen closes over a still mouse.
+        onHover: (_) => set(),
         child: Focus(
           canRequestFocus: false,
           skipTraversal: true,
@@ -364,7 +365,8 @@ class _ReducedMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MouseRegion(
-    onEnter: (_) => onOpen(),
+    // onHover, as in BrowsingArea.
+    onHover: (_) => onOpen(),
     child: Focus(
       onFocusChange: (focused) {
         if (focused) onOpen();

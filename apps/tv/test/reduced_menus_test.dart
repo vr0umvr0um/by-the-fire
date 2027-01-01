@@ -167,6 +167,28 @@ void main() {
     expect(gridLeft(tester), left);
   });
 
+  testWidgets('back from a work, the mouse left on the menu changes nothing', (
+    tester,
+  ) async {
+    await openFilms(tester, FormFactor.desktop);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(30, 300));
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(const Offset(35, 300));
+    await press(tester, LogicalKeyboardKey.arrowRight);
+    await press(tester, LogicalKeyboardKey.arrowRight);
+    expect(labelsShown(tester), isFalse);
+
+    final navigator = tester.state<NavigatorState>(
+      find.byType(Navigator).first,
+    );
+    navigator.push(MaterialPageRoute<void>(builder: (_) => const Scaffold()));
+    await tester.pumpAndSettle();
+    navigator.pop();
+    await tester.pumpAndSettle();
+    expect(labelsShown(tester), isFalse);
+  });
+
   testWidgets('in « Direct » too, and the channels end inside the screen', (
     tester,
   ) async {
