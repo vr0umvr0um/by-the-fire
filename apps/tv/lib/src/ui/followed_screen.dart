@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/providers.dart';
 import 'edit_actions.dart';
 import 'focus_tile.dart';
+import 'remote_focus.dart';
 import 'screen_message.dart';
 import 'watch_journal_screen.dart';
 import 'work_screen.dart';
@@ -373,21 +374,23 @@ class _FollowedScreenState extends ConsumerState<FollowedScreen> {
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
-            child: Row(
-              children: [
-                Expanded(
-                  child: SectionTitle('Ma liste', padding: EdgeInsets.zero),
-                ),
-                TextButton.icon(
-                  icon: const Icon(Icons.history),
-                  label: const Text('Historique'),
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const WatchJournalScreen(),
+            child: PaneHeader(
+              child: Row(
+                children: [
+                  Expanded(
+                    child: SectionTitle('Ma liste', padding: EdgeInsets.zero),
+                  ),
+                  TextButton.icon(
+                    icon: const Icon(Icons.history),
+                    label: const Text('Historique'),
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const WatchJournalScreen(),
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -402,9 +405,11 @@ class _FollowedScreenState extends ConsumerState<FollowedScreen> {
           )
         else ...[
           SliverToBoxAdapter(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [_searchBar(f), _filterChips(f)],
+            child: PaneHeader(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [_searchBar(f), _filterChips(f)],
+              ),
             ),
           ),
           if (works.isEmpty)

@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/providers.dart';
 import 'focus_tile.dart';
+import 'remote_focus.dart';
 
 /// Pseudo-categories shown above the provider's.
 const favoritesKey = '\u0000favorites';
@@ -203,7 +204,8 @@ class _CategoryBrowserState extends ConsumerState<CategoryBrowser> {
     final motion = menuMotion(context);
     final menu = BrowsingArea(
       browsing: false,
-      child: FocusTraversalGroup(
+      child: Pane(
+        entry: () => _nodeOf(current.key),
         child: Focus(
           canRequestFocus: false,
           skipTraversal: true,
@@ -231,7 +233,7 @@ class _CategoryBrowserState extends ConsumerState<CategoryBrowser> {
     );
     final content = BrowsingArea(
       browsing: true,
-      child: FocusTraversalGroup(
+      child: Pane(
         child: KeyedSubtree(
           key: ValueKey(current.key),
           child: widget.builder(context, current),

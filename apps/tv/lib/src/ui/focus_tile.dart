@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/providers.dart';
+import 'remote_focus.dart';
 
 /// OK on a remote, a keyboard or a gamepad.
 final okKeys = {
@@ -17,7 +18,7 @@ final okKeys = {
 };
 
 /// The border of what the remote is on.
-const focusSide = BorderSide(color: BtfColors.rose, width: 3);
+const focusSide = BorderSide(color: BtfColors.rose, width: 4);
 
 /// A button with that border when the remote is on it.
 final focusRing = ButtonStyle(
@@ -27,7 +28,7 @@ final focusRing = ButtonStyle(
 );
 
 /// A clickable row or card that shows clearly when it has the focus
-/// (remote control, keyboard): rose border and a light zoom.
+/// (remote control, keyboard): rose border, rose tint and a light zoom.
 ///
 /// [onLongPress] opens a menu: long press (touch), right click (mouse), or
 /// OK held down (remote, keyboard).
@@ -77,9 +78,9 @@ class _FocusTileState extends ConsumerState<FocusTile> {
     super.dispose();
   }
 
-  /// 2 % on a card, at most 8 px more on a row as wide as the screen (it
+  /// 4 % on a card, at most 8 px more on a row as wide as the screen (it
   /// would look shifted). Measured when the focus comes: laid out by then.
-  double _zoom = 0.02;
+  double _zoom = 0.04;
 
   /// OK is down; whether holding it already opened the menu.
   bool _pressed = false;
@@ -121,15 +122,15 @@ class _FocusTileState extends ConsumerState<FocusTile> {
     final touch = ref.watch(formFactorProvider).isMobile;
     final child = widget.child;
     return Material(
-      color: widget.selected
-          ? BtfColors.violet.withValues(alpha: 0.45)
-          : Colors.transparent,
+      color: Color.alphaBlend(
+        _focused ? BtfColors.rose.withValues(alpha: 0.18) : Colors.transparent,
+        widget.selected
+            ? BtfColors.violet.withValues(alpha: 0.45)
+            : Colors.transparent,
+      ),
       shape: RoundedRectangleBorder(
         borderRadius: radius,
-        side: BorderSide(
-          color: _focused ? BtfColors.rose : Colors.transparent,
-          width: 3,
-        ),
+        side: _focused ? focusSide : BorderSide.none,
       ),
       child: Focus(
         canRequestFocus: false,
@@ -152,7 +153,7 @@ class _FocusTileState extends ConsumerState<FocusTile> {
             onFocusChange: (f) {
               final box = context.findRenderObject() as RenderBox?;
               if (box != null && box.hasSize && box.size.width > 0) {
-                _zoom = min(0.02, 8 / box.size.width);
+                _zoom = min(0.04, 8 / box.size.width);
               }
               setState(() => _focused = f);
               if (f) widget.onFocused?.call();
@@ -232,11 +233,17 @@ class _HeaderAboveState extends State<HeaderAbove> {
     final keys =
         FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
     if (!entered || _inside || !keys) return;
-    scheduleMicrotask(
-      () => FocusManager.instance.primaryFocus?.focusInDirection(
-        TraversalDirection.down,
-      ),
-    );
+    scheduleMicrotask(() {
+      if (mounted) firstShown(_body)?.requestFocus();
+    });
+  }
+
+  final _body = FocusNode(canRequestFocus: false, skipTraversal: true);
+
+  @override
+  void dispose() {
+    _body.dispose();
+    super.dispose();
   }
 
   @override
@@ -252,9 +259,14 @@ class _HeaderAboveState extends State<HeaderAbove> {
             canRequestFocus: false,
             skipTraversal: true,
             onFocusChange: _headerFocused,
-            child: widget.header,
+            child: PaneHeader(child: widget.header),
           ),
-          Expanded(child: widget.body),
+          Expanded(
+            child: Focus.withExternalFocusNode(
+              focusNode: _body,
+              child: widget.body,
+            ),
+          ),
         ],
       ),
     );

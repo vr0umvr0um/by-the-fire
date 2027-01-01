@@ -15,6 +15,7 @@ import 'src/ui/focus_tile.dart';
 import 'src/ui/home_screen.dart';
 import 'src/ui/keyboard_help.dart';
 import 'src/ui/reminder_watcher.dart';
+import 'src/ui/remote_focus.dart';
 import 'src/ui/settings_screen.dart' show reduceMotionKey;
 import 'src/ui/watch_link.dart';
 
@@ -78,6 +79,17 @@ class ByTheFireTvApp extends ConsumerWidget {
       theme = theme.copyWith(
         textButtonTheme: TextButtonThemeData(style: focusRing),
         filledButtonTheme: FilledButtonThemeData(style: focusRing),
+        outlinedButtonTheme: OutlinedButtonThemeData(style: focusRing),
+        iconButtonTheme: IconButtonThemeData(style: focusRing),
+        chipTheme: theme.chipTheme.copyWith(
+          side: WidgetStateBorderSide.resolveWith(
+            (states) => states.contains(WidgetState.focused)
+                ? focusSide
+                : const BorderSide(color: BtfColors.dusk),
+          ),
+        ),
+        // List lines, switches and menus: no border of their own.
+        focusColor: BtfColors.rose.withValues(alpha: 0.35),
       );
     }
     return MaterialApp(
@@ -156,7 +168,12 @@ class ByTheFireTvApp extends ConsumerWidget {
                 disableAnimations:
                     reduceMotion || MediaQuery.disableAnimationsOf(context),
               ),
-              child: ReminderWatcher(navigator: _navigator, child: child!),
+              child: ReminderWatcher(
+                navigator: _navigator,
+                child: ref.watch(formFactorProvider).isTv
+                    ? RevealFocus(child: child!)
+                    : child!,
+              ),
             ),
           ),
         ),

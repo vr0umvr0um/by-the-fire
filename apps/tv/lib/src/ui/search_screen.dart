@@ -12,6 +12,7 @@ import 'focus_tile.dart';
 import 'live_screen.dart';
 import 'person_screen.dart';
 import 'player_screen.dart';
+import 'remote_focus.dart';
 import 'screen_message.dart';
 import 'work_screen.dart';
 import 'works_screen.dart';
@@ -389,8 +390,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               ? Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _keyboard(),
-                    Expanded(child: _body(people)),
+                    Pane(child: _keyboard()),
+                    Expanded(child: Pane(child: _body(people))),
                   ],
                 )
               : _body(people),

@@ -91,7 +91,8 @@ Pas de forme en pilule par défaut. Pas d'ombre portée : les surfaces sont pos�
 
 ### Android TV (télécommande)
 
-- Tout se fait au pavé directionnel. L'élément focalisé a une bordure `rose` de 3 px et un léger zoom (2 % au plus, 120 ms).
+- Tout se fait au pavé directionnel. L'élément focalisé a une bordure `rose` de 4 px, un voile `rose` et un léger zoom (4 % au plus, 120 ms). Une ligne de réglage ou de menu, sans bordure, prend un fond `rose` à 35 %.
+- Il y a toujours un élément focalisé, entièrement visible. Haut et Bas restent dans la zone (`Pane`) ; Gauche et Droite passent à la zone voisine, là où on l'avait laissée. Gauche mène toujours à l'onglet ouvert.
 - L'action principale d'un écran ou d'une boîte de dialogue a le focus à l'ouverture (`autofocus`).
 - Rien ne dépend du survol ou de l'appui long seul : un appui long ouvre un menu qui reste joignable autrement.
 - Pas de téléchargement sur la TV (stockage limité).

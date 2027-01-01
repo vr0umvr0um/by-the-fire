@@ -16,6 +16,7 @@ import 'focus_tile.dart';
 import 'followed_screen.dart' show followedProvider;
 import 'live_screen.dart' show ChannelLogo;
 import 'player_screen.dart';
+import 'remote_focus.dart';
 import 'vod_player_screen.dart';
 import 'watch_link.dart';
 import 'work_screen.dart';
@@ -725,19 +726,22 @@ class CardRow extends StatelessWidget {
   final List<Widget> cards;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      SectionTitle(title, padding: const EdgeInsets.fromLTRB(16, 16, 16, 6)),
-      SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: cards,
+  Widget build(BuildContext context) => Pane(
+    row: true,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SectionTitle(title, padding: const EdgeInsets.fromLTRB(16, 16, 16, 6)),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: cards,
+          ),
         ),
-      ),
-    ],
+      ],
+    ),
   );
 }
 

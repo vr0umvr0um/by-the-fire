@@ -13,6 +13,7 @@ import 'category_browser.dart'
     show BrowsingArea, CroppedRight, browsingProvider, menuMotion;
 import 'focus_tile.dart';
 import 'followed_screen.dart';
+import 'remote_focus.dart';
 import 'home_rows.dart' show HomeTab;
 import 'live_screen.dart';
 import 'player_screen.dart';
@@ -71,8 +72,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   Timer? _refreshTimer;
 
+  final _railNodes = [for (final _ in _destinations) FocusNode()];
+
   @override
   void dispose() {
+    for (final node in _railNodes) {
+      node.dispose();
+    }
     _refreshTimer?.cancel();
     super.dispose();
   }
@@ -166,8 +172,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               width: reduced ? _Rail.reducedWidth : _Rail.width,
               child: BrowsingArea(
                 browsing: false,
-                child: FocusTraversalGroup(
+                child: Pane(
+                  entry: () => _railNodes[_tab],
                   child: _Rail(
+                    nodes: _railNodes,
                     selected: _tab,
                     reduced: reduced,
                     onSelect: (i) => setState(() {
@@ -195,7 +203,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       reduces && !reduced
                           ? _Rail.width - _Rail.reducedWidth
                           : 0,
-                      child: FocusTraversalGroup(child: body),
+                      child: Pane(child: body),
                     ),
                   ),
                 ],
@@ -212,6 +220,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 /// else in the app: rose border, violet when chosen.
 class _Rail extends StatelessWidget {
   const _Rail({
+    required this.nodes,
     required this.selected,
     required this.reduced,
     required this.onSelect,
@@ -220,6 +229,7 @@ class _Rail extends StatelessWidget {
   static const width = 88.0;
   static const reducedWidth = 56.0;
 
+  final List<FocusNode> nodes;
   final int selected;
 
   /// The icons alone, in entries as high.
@@ -261,6 +271,7 @@ class _Rail extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 child: FocusTile(
+                  focusNode: nodes[i],
                   selected: i == selected,
                   onTap: () => onSelect(i),
                   padding: const EdgeInsets.symmetric(
