@@ -159,12 +159,7 @@ class TmdbSheet {
     Map<String, Object?> j, {
     String country = 'FR',
   }) {
-    final runtimes = j['episode_run_time'];
-    final runtime = kind == TmdbKind.movie
-        ? asInt(j['runtime'])
-        : runtimes is List && runtimes.isNotEmpty
-        ? asInt(runtimes.first)
-        : null;
+    final runtime = _runtimeOf(kind, j);
     final credits = j['credits'];
     final videos = j['videos'];
     final clips = [
@@ -368,6 +363,14 @@ class TmdbException implements Exception {
   String toString() => 'TmdbException(${statusCode ?? '-'}): $message';
 }
 
+/// Minutes of a movie, or of an episode; null when TMDB does not say.
+int? _runtimeOf(TmdbKind kind, Map<String, Object?> j) =>
+    switch ((kind, j['episode_run_time'])) {
+      (TmdbKind.movie, _) => asInt(j['runtime']),
+      (_, [final first, ...]) => asInt(first),
+      _ => null,
+    };
+
 /// Minimal TMDB client (API v3). Accepts an API key or a read access
 /// token; the key never appears in error messages.
 class TmdbClient {
@@ -453,12 +456,7 @@ class TmdbClient {
         'append_to_response': credits,
       });
       final cast = (j[credits] as Map?)?['cast'];
-      final runtimes = j['episode_run_time'];
-      final runtime = kind == TmdbKind.movie
-          ? asInt(j['runtime'])
-          : runtimes is List && runtimes.isNotEmpty
-          ? asInt(runtimes.first)
-          : null;
+      final runtime = _runtimeOf(kind, j);
       return TmdbFacts(
         runtime: runtime == null || runtime <= 0 ? null : runtime,
         genres: [
